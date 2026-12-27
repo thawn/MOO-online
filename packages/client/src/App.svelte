@@ -56,6 +56,8 @@
   import ShipPickerMenu from './lib/ShipPickerMenu.svelte';
   import InterceptModal from './lib/InterceptModal.svelte';
   import ConfirmHost from './lib/ConfirmHost.svelte';
+  import GovernorTutorial from './lib/GovernorTutorial.svelte';
+  import { hasSeenGovernorTutorial } from './lib/governorTutorial.js';
   import StarSidebar from './lib/StarSidebar.svelte';
   import {
     computeExploredStarIds,
@@ -143,6 +145,12 @@
   );
   let techTreeCategory = $state<TechCategory | null>(null);
   let victoryDismissed = $state(false);
+  let governorTutorialOpen = $state(false);
+  let tutorialForcePlayersFocus = $state(false);
+  let tutorialPrevSelection = $state<{
+    star: number | null;
+    planet: number | null;
+  } | null>(null);
 
   // Navigation & focus
   let systemFocusSaving = $state(false);
@@ -215,6 +223,60 @@
   });
 
   const pendingTreatyOffer = $derived($pendingTreatyOffersStore[0] ?? null);
+
+  const blockingModalForTutorial = $derived(
+    settingsOpen ||
+      planetsOpen ||
+      shipsListOpen ||
+      financesOpen ||
+      playersModalOpen ||
+      researchOpen ||
+      wasteModalOpen ||
+      battlesListOpen ||
+      menuOpen ||
+      diplomacyModalOpponent !== null ||
+      selectedBattle !== null ||
+      selectedEnemyShip !== null ||
+      selectedTransitShipId !== null ||
+      interceptingShipId !== null ||
+      pendingTreatyOffer !== null
+  );
+
+  $effect(() => {
+    if (loading || governorTutorialOpen) return;
+    if (blockingModalForTutorial) return;
+    const player = $currentPlayerData;
+    if (!player || (player.governors_enabled ?? 0) <= 0) return;
+    if (hasSeenGovernorTutorial()) return;
+    tutorialPrevSelection = { star: selectedStar, planet: selectedPlanetId };
+    governorTutorialOpen = true;
+  });
+
+  function ensureTutorialSidebar() {
+    navActions.selectHomeworld(session);
+    activeTab = 'sidebar';
+  }
+
+  function setTutorialPlayersOpen(open: boolean) {
+    tutorialForcePlayersFocus = open;
+    playersModalOpen = open;
+  }
+
+  function finishGovernorTutorial() {
+    governorTutorialOpen = false;
+    tutorialForcePlayersFocus = false;
+    const previous = tutorialPrevSelection;
+    tutorialPrevSelection = null;
+    if (previous?.star != null) {
+      navActions.handleSelectStar(session, previous.star);
+      if (previous.planet != null) {
+        const planet =
+          $ownedPlanets.find((p) => p.id === previous.planet) ??
+          $exploredPlanets.find((p) => p.id === previous.planet);
+        if (planet) navActions.handleSelectPlanet(session, planet);
+      }
+    }
+  }
 
   async function handleResolveTreatyOffer(
     offerId: number,
@@ -1093,7 +1155,6 @@
     onOpenPlayers={() => (playersModalOpen = true)}
     onOpenFinances={() => (financesOpen = true)}
     onOpenBattles={openBattles}
-    onSetEmpireFocus={(focus: string) => navActions.setEmpireFocus(session, focus)}
     onToggleMenu={() => (menuOpen = !menuOpen)}
   />
 
@@ -1245,8 +1306,6 @@
           {invadeCounts}
           onSelectStar={(id: number) => navActions.handleSelectStar(session, id)}
           onSelectPlanet={(p: PlanetWithStats) => navActions.handleSelectPlanet(session, p)}
-          onSetSystemFocus={(starId: number, focus: string | null) =>
-            navActions.setSystemFocus(session, starId, focus)}
           onSliderChange={(planetId, sliders) => {
             livePlanetSliders = { ...livePlanetSliders, [planetId]: sliders };
           }}
@@ -1347,8 +1406,8 @@
       opponents={$opponents}
       diplomaticStates={$diplomaticStatesStore}
       focusDisabled={loading || empireFocusSaving}
+      forceFocusOpen={tutorialForcePlayersFocus}
       onClose={() => (playersModalOpen = false)}
-      onSetEmpireFocus={(focus: string) => navActions.setEmpireFocus(session, focus)}
       onOpenDiplomacy={(opp) => {
         playersModalOpen = false;
         diplomacyModalOpponent = opp;
@@ -1581,6 +1640,14 @@
         onCounter={(counter) => handleResolveTreatyOffer(pendingTreatyOffer.id, 'counter', counter)}
       />
     {/key}
+  {/if}
+
+  {#if governorTutorialOpen}
+    <GovernorTutorial
+      onDone={finishGovernorTutorial}
+      onEnsureSidebar={ensureTutorialSidebar}
+      onOpenPlayers={setTutorialPlayersOpen}
+    />
   {/if}
 
   <ConfirmHost />

@@ -16,6 +16,8 @@ export interface Planet extends Omit<
   | 'troops'
   | 'pollution'
   | 'focus'
+  | 'governor'
+  | 'governor_defense_target'
   | 'lockedSliders'
   | 'shipResources'
   | 'defenseResources'
@@ -37,6 +39,10 @@ export interface Planet extends Omit<
   troops: number;
   pollution: number;
   focus: string;
+  /** Governor assignment: inherit, none, ship, research, terraform, or defense. */
+  governor?: string;
+  /** Number of planetary defenses to build when the governor is defense. */
+  governor_defense_target?: number;
   /** Comma-separated locked slider keys, e.g. "shipResources,ecoResources" or "" */
   lockedSliders: string;
   shipResources: number;

@@ -16,6 +16,7 @@ import { calculatePlanetStats } from '@mooo/shared';
 
 const PLAYER: Player = {
   id: 1,
+  diplomacy_enabled: 1,
   name: 'AI Player',
   color: '#abcdef',
   species: 'Human',

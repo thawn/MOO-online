@@ -1,8 +1,11 @@
 <script lang="ts">
   import type { Player, PlayerPublic, DiplomaticState } from '@mooo/shared';
+  import { GOVERNOR_TYPES } from '@mooo/shared';
   import { getDiplomaticStatus } from './diplomacy.js';
   import { formatStanding } from './format.js';
   import { EMPIRE_FOCUS_OPTIONS, FOCUS_LABELS } from './uiConstants.js';
+  import { setEmpireDefenseTarget, setEmpireFocusOrGovernor } from './governorActions.js';
+  import { GOVERNOR_LABELS, getEmpireChoiceValue, governorChoiceValue } from './governorFocus.js';
 
   let {
     player,
@@ -10,19 +13,40 @@
     diplomaticStates = [],
     showFocusHint = false,
     focusDisabled = false,
-    onSetEmpireFocus,
     onOpenDiplomacy,
+    forceFocusOpen = false,
   }: {
     player: Player | null;
     opponents?: PlayerPublic[];
     diplomaticStates?: DiplomaticState[];
     showFocusHint?: boolean;
     focusDisabled?: boolean;
-    onSetEmpireFocus: (focus: string) => void;
     onOpenDiplomacy?: (opponent: PlayerPublic) => void;
+    forceFocusOpen?: boolean;
   } = $props();
 
   let focusOpen = $state(false);
+  const governorsEnabled = $derived((player?.governors_enabled ?? 0) > 0);
+  $effect(() => {
+    if (!forceFocusOpen) return;
+    focusOpen = true;
+  });
+  async function changeEmpireChoice(value: string) {
+    if (!player) return;
+    try {
+      await setEmpireFocusOrGovernor(player.id, value);
+    } catch {
+      // Keep the current assignment if rejected.
+    }
+  }
+  async function changeDefenseTarget(target: number) {
+    if (!player) return;
+    try {
+      await setEmpireDefenseTarget(player.id, target);
+    } catch {
+      // Keep the current target if rejected.
+    }
+  }
 
   const diplomacyMap = $derived(
     new Map(diplomaticStates.map((d: DiplomaticState) => [d.opponentId, d]))
@@ -56,14 +80,42 @@
       <label class="focus-selector">
         Empire focus
         <select
-          value={player.empire_focus}
+          data-governor-chooser="empire"
+          value={getEmpireChoiceValue(player)}
           disabled={focusDisabled}
-          onchange={(e) => onSetEmpireFocus((e.target as HTMLSelectElement).value)}
+          onchange={(e) => changeEmpireChoice((e.target as HTMLSelectElement).value)}
         >
-          {#each EMPIRE_FOCUS_OPTIONS as option}
-            <option value={option.value}>{option.label}</option>
-          {/each}
+          {#if governorsEnabled}
+            <optgroup label="No governor (manual focus)">
+              {#each EMPIRE_FOCUS_OPTIONS as option}
+                <option value={option.value}>{option.label}</option>
+              {/each}
+            </optgroup>
+            <optgroup label="Governors">
+              {#each GOVERNOR_TYPES as governor}
+                <option value={governorChoiceValue(governor)}>{GOVERNOR_LABELS[governor]}</option>
+              {/each}
+            </optgroup>
+          {:else}
+            {#each EMPIRE_FOCUS_OPTIONS as option}
+              <option value={option.value}>{option.label}</option>
+            {/each}
+          {/if}
         </select>
+        {#if governorsEnabled && player.empire_governor === 'defense'}
+          <input
+            class="empire-defense-target"
+            type="number"
+            min="0"
+            step="1"
+            title="Planetary defenses to build"
+            aria-label="Empire defense target"
+            value={player.empire_governor_defense_target ?? 1}
+            disabled={focusDisabled}
+            onchange={(e) =>
+              changeDefenseTarget(Number((e.currentTarget as HTMLInputElement).value))}
+          />
+        {/if}
       </label>
     {/if}
   {/if}
@@ -139,6 +191,36 @@
     flex-direction: column;
     gap: 0.25rem;
     align-self: center;
+    color: #58a6ff;
+  }
+
+  .focus-selector select {
+    background: #102a43;
+    border: 1px solid #58a6ff;
+    border-radius: 4px;
+    color: #58a6ff;
+    padding: 0.2rem 0.35rem;
+    cursor: pointer;
+  }
+
+  .focus-selector select:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .focus-selector select option,
+  .focus-selector select optgroup {
+    background: #0d1117;
+    color: #c9d1d9;
+  }
+
+  .empire-defense-target {
+    background: #102a43;
+    border: 1px solid #58a6ff;
+    border-radius: 4px;
+    color: #58a6ff;
+    padding: 0.2rem 0.35rem;
+    width: 5rem;
   }
 
   .opponent {

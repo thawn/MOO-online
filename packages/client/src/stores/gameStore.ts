@@ -19,6 +19,7 @@ import {
 } from '@mooo/shared';
 import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
 import { api } from '../api/client.js';
+import { resetGovernorTutorialSeen } from '../lib/governorTutorial.js';
 // ---- Constants ----
 const STORAGE_KEY = 'mooo_pending_input';
 const INPUT_CONTEXT_KEY = 'mooo_pending_input_context';
@@ -208,6 +209,7 @@ function createGameStore() {
         difficulties,
         mode
       );
+      resetGovernorTutorialSeen();
       const playerId = Number(Object.keys(data.players.player)[0]);
       if (!isNaN(playerId)) {
         currentPlayerId.set(playerId);
@@ -499,16 +501,31 @@ const emptyResearch: ApiResearchState = {
     defense: 20,
     planetology: 20,
     propulsion: 20,
+    sociology: 0,
     focus: 'industry' as import('@mooo/shared').TechCategory,
     lockedCategories: '',
   },
-  progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-  currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-  maxLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+  progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, sociology: 0 },
+  currentLevels: {
+    industry: 0,
+    research: 0,
+    defense: 0,
+    planetology: 0,
+    propulsion: 0,
+    sociology: 0,
+  },
+  maxLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, sociology: 0 },
   researchedTechIds: [],
   researchedTechNames: [],
   visibleTechs: [],
-  categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
+  categoryTechs: {
+    industry: [],
+    research: [],
+    defense: [],
+    planetology: [],
+    propulsion: [],
+    sociology: [],
+  },
   completedTechs: [],
 };
 export const researchState = derived(

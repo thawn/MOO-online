@@ -24,6 +24,7 @@ import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
 import { FleetsRepo } from '../db/repositories/FleetsRepo.js';
 import { BattleResultsRepo } from '../db/repositories/BattleResultsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
+import { pool } from '../db/connection.js';
 
 export {
   StarsRepo,
@@ -171,6 +172,7 @@ export async function buildMinimalApp() {
 /** 2 players with ship designs, 2 far-apart stars, 1 owned planet each. */
 export async function seedMinimalGame() {
   await PlayersRepo.createPlayers(2);
+  await pool.execute('UPDATE players SET diplomacy_enabled = 1');
   await ShipDesignsRepo.copyDefaultsForPlayer(1);
   await ShipDesignsRepo.copyDefaultsForPlayer(2);
   const [star1] = await StarsRepo.insertMany([

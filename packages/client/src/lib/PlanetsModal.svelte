@@ -121,6 +121,7 @@
     onSelectPlanet(p);
   }
 
+  const starsById = $derived(new Map(stars.map((star) => [star.id, star])));
   const selectedPlanetData = $derived(
     selectedPlanetId !== null ? (planets.find((p) => p.id === selectedPlanetId) ?? null) : null
   );
@@ -337,6 +338,8 @@
         onLandPodCountChange={setLandPodCount}
         onInvadeCountChange={setInvadeCount}
         {onSliderChange}
+        starGovernor={starsById.get(p.star_id)?.governor ?? 'inherit'}
+        starGovernorDefenseTarget={starsById.get(p.star_id)?.governor_defense_target ?? 1}
       />
     {/each}
   </div>

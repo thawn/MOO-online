@@ -749,3 +749,14 @@ describe('trade technology research state', () => {
     expect(get(researchState).researchedTechNames).toEqual(['Existing', 'Computing']);
   });
 });
+
+describe('governor tutorial reset on new galaxy', () => {
+  it('writes tutorial seen=false after a new galaxy is created', async () => {
+    localStorage.setItem('mooo_governor_tutorial_v1', 'true');
+    vi.mocked(api.newGalaxy).mockResolvedValueOnce(makeGameState({}));
+
+    await gameStore.newGalaxy(10, 2, 1);
+
+    expect(localStorage.getItem('mooo_governor_tutorial_v1')).toBe('false');
+  });
+});

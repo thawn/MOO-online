@@ -209,28 +209,31 @@ describe('applyResearchAllocationChange', () => {
   it('distributes delta equally among unlocked others when focus slider is moved', () => {
     const alloc: import('../../types/tech.js').PlayerResearchAllocation = {
       industry: 20,
-      research: 20,
-      defense: 20,
-      planetology: 20,
-      propulsion: 20,
+      research: 16,
+      defense: 16,
+      planetology: 16,
+      propulsion: 16,
+      sociology: 16,
       focus: 'industry',
       lockedCategories: '',
     };
     const result = applyResearchAllocationChange(alloc, 'industry', 80, 'industry', new Set());
     expect(result.industry).toBe(80);
-    expect(result.research).toBeCloseTo(5);
-    expect(result.defense).toBeCloseTo(5);
-    expect(result.planetology).toBeCloseTo(5);
-    expect(result.propulsion).toBeCloseTo(5);
+    expect(result.research).toBeCloseTo(4);
+    expect(result.defense).toBeCloseTo(4);
+    expect(result.planetology).toBeCloseTo(4);
+    expect(result.propulsion).toBeCloseTo(4);
+    expect(result.sociology).toBeCloseTo(4);
   });
 
   it('respects locked categories', () => {
     const alloc: import('../../types/tech.js').PlayerResearchAllocation = {
       industry: 20,
-      research: 20,
-      defense: 20,
-      planetology: 20,
-      propulsion: 20,
+      research: 16,
+      defense: 16,
+      planetology: 16,
+      propulsion: 16,
+      sociology: 16,
       focus: 'industry',
       lockedCategories: '',
     };
@@ -242,10 +245,11 @@ describe('applyResearchAllocationChange', () => {
       new Set(['defense'])
     );
     expect(result.industry).toBeCloseTo(80);
-    expect(result.defense).toBe(20);
-    expect(result.research).toBeCloseTo(0);
-    expect(result.planetology).toBeCloseTo(0);
-    expect(result.propulsion).toBeCloseTo(0);
+    expect(result.defense).toBe(16);
+    expect(result.research).toBeCloseTo(1);
+    expect(result.planetology).toBeCloseTo(1);
+    expect(result.propulsion).toBeCloseTo(1);
+    expect(result.sociology).toBeCloseTo(1);
   });
 
   it('preserves focus and lockedCategories fields', () => {

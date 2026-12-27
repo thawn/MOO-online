@@ -1,6 +1,8 @@
 import {
   SLIDER_KEYS,
   isWritableColumn,
+  isGovernorAssignment,
+  isGovernorType,
   validateLockedSliders,
   validateSliderValue,
   ensureSliderSum,
@@ -15,9 +17,14 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { pool } from '../db/connection.js';
 import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
 import { fail, ok } from './types.js';
+import { applyGovernorAssignments } from './applyGovernorAssignments.js';
 import type { ServiceResult } from './types.js';
 
 const NUMERIC_SLIDER_COLUMNS = new Set<string>(SLIDER_KEYS);
+const DEFENSE_TARGET_COLUMNS = new Set<string>([
+  'governor_defense_target',
+  'empire_governor_defense_target',
+]);
 
 export async function storeUserInput(
   currentPlayer: number,
@@ -26,6 +33,8 @@ export async function storeUserInput(
   let totalUpdated = 0;
   const details: Record<string, number> = {};
   const tables = Object.keys(body) as UserWritableTable[];
+  const actingPlayer = await PlayersRepo.getById(currentPlayer);
+  let governorAssignmentChanged = false;
 
   const result = await withTransaction(pool as unknown as PoolWithTransactions, async () => {
     for (const table of tables) {
@@ -76,8 +85,58 @@ export async function storeUserInput(
           }
         }
 
+        const hasGovernorUpdate =
+          (table === 'planets' &&
+            ('governor' in updateRecord || 'governor_defense_target' in updateRecord)) ||
+          (table === 'stars' &&
+            ('governor' in updateRecord || 'governor_defense_target' in updateRecord)) ||
+          (table === 'players' &&
+            ('empire_governor' in updateRecord ||
+              'empire_governor_defense_target' in updateRecord));
+        if (hasGovernorUpdate) {
+          governorAssignmentChanged = true;
+          if (table === 'stars') {
+            const starPlanets = await PlanetsRepo.getByStarId(id);
+            if (!starPlanets.some((p) => p.owner_id === currentPlayer)) {
+              return fail(403, `Player ${currentPlayer} does not own a planet in star ${id}`);
+            }
+          }
+        }
+
         for (const [col, value] of Object.entries(updateRecord)) {
           if (!isWritableColumn(table, col)) continue;
+
+          if (col === 'governor') {
+            if (!isGovernorAssignment(value as string)) {
+              return fail(400, `Invalid governor assignment: ${String(value)}`);
+            }
+            if (isGovernorType(value as string) && (actingPlayer?.governors_enabled ?? 0) <= 0) {
+              return fail(403, 'Administrative Governors (Sociology level 6) required');
+            }
+          }
+          if (col === 'empire_governor') {
+            if (!isGovernorAssignment(value as string) || value === 'inherit') {
+              return fail(400, `Invalid empire governor assignment: ${String(value)}`);
+            }
+            if (isGovernorType(value as string) && (actingPlayer?.governors_enabled ?? 0) <= 0) {
+              return fail(403, 'Administrative Governors (Sociology level 6) required');
+            }
+          }
+
+          if (DEFENSE_TARGET_COLUMNS.has(col)) {
+            const target = value;
+            if (
+              typeof target !== 'number' ||
+              !Number.isInteger(target) ||
+              target < 0 ||
+              target > 100000
+            ) {
+              return fail(400, `Invalid defense target: ${String(value)}`);
+            }
+            if ((actingPlayer?.governors_enabled ?? 0) <= 0) {
+              return fail(403, 'Administrative Governors (Sociology level 6) required');
+            }
+          }
 
           if (NUMERIC_SLIDER_COLUMNS.has(col)) {
             const err = validateSliderValue(col, value);
@@ -132,6 +191,10 @@ export async function storeUserInput(
 
     return ok({ totalUpdated, details });
   });
+
+  if (result.ok && governorAssignmentChanged) {
+    await applyGovernorAssignments(currentPlayer);
+  }
 
   return result;
 }

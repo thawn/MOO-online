@@ -91,7 +91,12 @@
   });
 
   const adjustedAiBudget = $derived(
-    counterCompensationBudget(offer.treatyType, counterTreaty, offer.sweetenerValue)
+    counterCompensationBudget(
+      offer.treatyType,
+      counterTreaty,
+      offer.sweetenerValue,
+      offer.proposerThresholdFactor ?? 1
+    )
   );
   const acceptanceChance = $derived(
     counterOfferAcceptanceProbability(
@@ -99,7 +104,8 @@
       counterTreaty,
       offer.sweetenerValue,
       requestedValue,
-      playerOfferedValue
+      playerOfferedValue,
+      offer.proposerThresholdFactor ?? 1
     )
   );
   const acceptancePercent = $derived(Math.round(acceptanceChance * 100));

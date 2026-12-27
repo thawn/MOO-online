@@ -325,10 +325,11 @@ export async function buildResearchStateForPlayer(
     defense: 0,
     planetology: 0,
     propulsion: 0,
+    sociology: 0,
   };
   for (const techId of researchedTechIds) {
     const t = allTechsResolved.find((x) => x.id === techId);
-    if (t) maxLevels[t.category] = Math.max(maxLevels[t.category], t.level);
+    if (t) maxLevels[t.category] = Math.max(maxLevels[t.category] ?? 0, t.level);
   }
 
   const visibleTechIds = computeVisibleTechIds(allTechsResolved, maxLevels);
@@ -339,6 +340,7 @@ export async function buildResearchStateForPlayer(
     defense: [],
     planetology: [],
     propulsion: [],
+    sociology: [],
   };
   for (const cat of [...TECH_CATEGORIES] as TechCategory[]) {
     const catTechs = visibleTechs.filter((t) => t.category === cat);

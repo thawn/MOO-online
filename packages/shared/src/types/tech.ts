@@ -11,7 +11,9 @@ export interface Tech extends Omit<TechRow, 'category' | 'operation' | 'target_v
 }
 
 /** Per-category numeric values keyed by research category. */
-export type TechCategoryNumberMap = Record<TechCategory, number>;
+export type TechCategoryNumberMap = Record<Exclude<TechCategory, 'sociology'>, number> & {
+  sociology?: number;
+};
 
 export type PlayerResearchAllocation = TechCategoryNumberMap & {
   /** Focus category - absorbs remainder when other sliders change. */
@@ -49,7 +51,9 @@ export interface ResearchState {
   /** All techs visible to the player (given their current levels). */
   visibleTechs: Tech[];
   /** Techs grouped by category for tree display. */
-  categoryTechs: Record<TechCategory, CategoryLevelTechs[]>;
+  categoryTechs: Record<Exclude<TechCategory, 'sociology'>, CategoryLevelTechs[]> & {
+    sociology?: CategoryLevelTechs[];
+  };
 }
 
 /**
@@ -81,5 +85,10 @@ export const CATEGORY_CONFIG = {
     pctKey: 'propulsion_pct' as const,
     currentKey: 'current_propulsion_tech_level' as const,
     progressKey: 'propulsion_progress' as const,
+  },
+  sociology: {
+    pctKey: 'sociology_pct' as const,
+    currentKey: 'current_sociology_tech_level' as const,
+    progressKey: 'sociology_progress' as const,
   },
 } as const;

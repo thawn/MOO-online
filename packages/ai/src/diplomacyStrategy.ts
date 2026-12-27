@@ -24,6 +24,8 @@ export function getDiplomacyActions(
   const { turn, diplomaticStates } = state;
 
   if (!diplomaticStates) return actions;
+  const diplomacyEnabled = (state.player.diplomacy_enabled ?? 0) > 0;
+  const thresholdFactor = state.player.treaty_threshold_factor ?? 1;
 
   for (const dipState of diplomaticStates) {
     if (excludeOpponentIds?.has(dipState.opponentId)) continue;
@@ -57,10 +59,10 @@ export function getDiplomacyActions(
     // transition rules (e.g. no 'peace' while not at war); if the ideal treaty
     // is not offerable from the current state, skip rather than proposing a
     // worse fallback like an unintended war declaration.
-    const rawProposal = getIdealTreaty(proposalStanding);
+    const rawProposal = getIdealTreaty(proposalStanding, thresholdFactor);
     const proposeIdealTreaty =
       rawProposal && canOfferTreaty(treaty, rawProposal) ? rawProposal : null;
-    const breakIdealTreaty = getIdealTreaty(breakStanding);
+    const breakIdealTreaty = getIdealTreaty(breakStanding, thresholdFactor);
 
     if (!proposeIdealTreaty && !breakIdealTreaty && !treaty && tradeActive) continue;
 
@@ -74,13 +76,13 @@ export function getDiplomacyActions(
       continue;
 
     const canSweeten = (type: TreatyType): boolean => {
-      const deficit = treatyStandingDeficit(type, standing);
+      const deficit = treatyStandingDeficit(type, standing, thresholdFactor);
       return deficit <= 0 || capacity + 0.005 >= deficit;
     };
     const feasibleProposal = (type: TreatyType, threshold: number): boolean => {
-      const deficit = treatyStandingDeficit(type, standing);
+      const deficit = treatyStandingDeficit(type, standing, thresholdFactor);
       if (deficit > 0) return canSweeten(type);
-      return treatyAcceptanceProbability(standing, type) > threshold;
+      return treatyAcceptanceProbability(standing, type, thresholdFactor) > threshold;
     };
 
     let chosenProposal: TreatyType | null = null;
@@ -117,7 +119,7 @@ export function getDiplomacyActions(
     if ((!treaty || treaty === 'trade') && proposeIdealTreaty) {
       if (proposeIdealTreaty === 'war') {
         if (
-          treatyAcceptanceProbability(standing, proposeIdealTreaty) >
+          treatyAcceptanceProbability(standing, proposeIdealTreaty, thresholdFactor) >
           config.diplomacy.proposeProbabilityThreshold
         ) {
           chosenProposal = proposeIdealTreaty;
@@ -148,7 +150,7 @@ export function getDiplomacyActions(
       }
     }
 
-    if (chosenProposal) {
+    if (chosenProposal && (diplomacyEnabled || chosenProposal === 'war')) {
       actions.push({ type: 'offerTreaty', opponentId, treatyType: chosenProposal });
     }
 
@@ -174,6 +176,7 @@ export function getDiplomacyActions(
     }
 
     if (
+      diplomacyEnabled &&
       !tradeActive &&
       canOfferTreaty(treaty, 'trade') &&
       actions.length === actionCount &&
@@ -191,11 +194,11 @@ export function getDiplomacyActions(
  * rules. Used for break decisions.
  * Uses the sigmoid to find the highest treaty type where acceptance probability > 50%.
  */
-function getIdealTreaty(standing: number): TreatyType | null {
+function getIdealTreaty(standing: number, thresholdFactor = 1): TreatyType | null {
   // Check from highest to lowest
   for (let i = TREATY_HIERARCHY.length - 1; i >= 0; i--) {
     const treatyType = TREATY_HIERARCHY[i];
-    const prob = treatyAcceptanceProbability(standing, treatyType);
+    const prob = treatyAcceptanceProbability(standing, treatyType, thresholdFactor);
     if (prob >= 0.5) {
       return treatyType;
     }

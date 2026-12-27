@@ -14,6 +14,8 @@
     getEnvironmentTier,
     getPlanetSizeClass,
     isEnvironmentColonizable,
+    resolveEffectiveGovernorAssignment,
+    GOVERNOR_TYPES,
   } from '@mooo/shared';
   import { Coins, Factory, Radiation, Shield, Sprout, Sword, User } from '@lucide/svelte';
   import Icon from './Icon.svelte';
@@ -21,6 +23,7 @@
   import InlineRename from './InlineRename.svelte';
   import PlanetPanel from './PlanetPanel.svelte';
   import { opponentName } from './diplomacy.js';
+  import { setPlanetDefenseTarget, setPlanetGovernor } from './governorActions.js';
 
   interface Props {
     planet: PlanetWithStats;
@@ -53,6 +56,8 @@
     onLandPodCountChange: (planetId: number, count: number) => void;
     onInvadeCountChange: (planetId: number, count: number) => void;
     onSliderChange: (planetId: number, sliders: Record<SliderKey, number>) => void;
+    starGovernor?: string;
+    starGovernorDefenseTarget?: number;
   }
 
   let {
@@ -86,6 +91,8 @@
     onLandPodCountChange,
     onInvadeCountChange,
     onSliderChange,
+    starGovernor = 'inherit',
+    starGovernorDefenseTarget = 1,
   }: Props = $props();
 
   const ownerColor = $derived(playerColors[p.owner_id ?? -1] ?? '#8b949e');
@@ -93,6 +100,49 @@
     currentPlayerData ? calculatePlanetStats(p, currentPlayerData, planetSpecials) : null
   );
   const isOwned = $derived(p.owner_id === currentPlayerId);
+  const governorsEnabled = $derived((currentPlayerData?.governors_enabled ?? 0) > 0);
+  const effectiveGovernorInfo = $derived(
+    isOwned && currentPlayerData
+      ? resolveEffectiveGovernorAssignment(
+          p,
+          {
+            governor: starGovernor,
+            governor_defense_target: starGovernorDefenseTarget,
+          },
+          currentPlayerData
+        )
+      : null
+  );
+  const effectiveGovernor = $derived(effectiveGovernorInfo?.governor ?? null);
+  const governorLabels: Record<string, string> = {
+    ship: 'Ship',
+    defense: 'Defense',
+    research: 'Research',
+    terraform: 'Terraform',
+  };
+  const governorBadge = $derived(
+    effectiveGovernorInfo
+      ? effectiveGovernorInfo.governor === 'defense'
+        ? `Defense ${effectiveGovernorInfo.defenseTarget}`
+        : governorLabels[effectiveGovernorInfo.governor]
+      : 'No governor'
+  );
+  let governorMenuOpen = $state(false);
+  async function chooseGovernor(value: string) {
+    governorMenuOpen = value === 'defense';
+    try {
+      await setPlanetGovernor(currentPlayerId, p.id, value);
+    } catch {
+      // Keep current assignment if the server rejects it.
+    }
+  }
+  async function chooseDefenseTarget(target: number) {
+    try {
+      await setPlanetDefenseTarget(currentPlayerId, p.id, target);
+    } catch {
+      // Keep current target if the server rejects it.
+    }
+  }
   const isColonizable = $derived(
     currentPlayerData !== null && isEnvironmentColonizable(p.environment, currentPlayerData)
   );
@@ -116,20 +166,83 @@
       }
     }}
   >
-    <ImageWithFallback
-      className="planet-image {getPlanetSizeClass(p.size)}"
-      src="/images/planets/{p.environment}.jpg"
-      alt="{p.environment} {p.size} planet"
-      fallback="/images/planets/terran.jpg"
-    />
+    <div class="planet-symbol-wrap">
+      <button
+        type="button"
+        class="planet-symbol-btn"
+        title="Select planet {p.name ?? ''}"
+        aria-label="Select planet {p.name ?? ''}"
+        onclick={(e) => {
+          e.stopPropagation();
+          onSelect();
+        }}
+      >
+        <ImageWithFallback
+          className="planet-image {getPlanetSizeClass(p.size)}"
+          src="/images/planets/{p.environment}.jpg"
+          alt="{p.environment} {p.size} planet"
+          fallback="/images/planets/terran.jpg"
+        />
+      </button>
+    </div>
     <div class="planet-entry-info">
-      <span class="planet-entry-name">
-        {#if isOwned}
-          <InlineRename value={p.name ?? ''} onSave={(n) => onRename(p.id, n)} />
-        {:else}
-          <span ondblclick={(e) => e.stopPropagation()} role="presentation">{p.name}</span>
+      <div class="planet-name-row">
+        <span class="planet-entry-name">
+          {#if isOwned}
+            <InlineRename value={p.name ?? ''} onSave={(n) => onRename(p.id, n)} />
+          {:else}
+            <span ondblclick={(e) => e.stopPropagation()} role="presentation">{p.name}</span>
+          {/if}
+        </span>
+        {#if isOwned && governorsEnabled}
+          <div class="planet-governor-wrap">
+            <button
+              type="button"
+              class="governor-badge"
+              class:no-governor={!effectiveGovernor}
+              data-governor-chooser="planet"
+              title="Click to choose governor"
+              aria-label="Planet {p.name ?? ''} governor"
+              onclick={(e) => {
+                e.stopPropagation();
+                governorMenuOpen = !governorMenuOpen;
+              }}
+            >
+              {governorBadge}
+            </button>
+            {#if governorMenuOpen}
+              <div
+                class="governor-menu"
+                role="menu"
+                onclick={(e) => e.stopPropagation()}
+                onkeydown={(e) => e.stopPropagation()}
+              >
+                <button type="button" onclick={() => chooseGovernor('inherit')}>Inherit</button>
+                <button type="button" onclick={() => chooseGovernor('none')}>No governor</button>
+                {#each GOVERNOR_TYPES as governor}
+                  <button type="button" onclick={() => chooseGovernor(governor)}>
+                    {governorLabels[governor]}
+                  </button>
+                {/each}
+                {#if p.governor === 'defense'}
+                  <label class="governor-target" onclick={(e) => e.stopPropagation()}>
+                    <span>Defenses to build</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={p.governor_defense_target ?? 1}
+                      onclick={(e) => e.stopPropagation()}
+                      onchange={(e) =>
+                        chooseDefenseTarget(Number((e.currentTarget as HTMLInputElement).value))}
+                    />
+                  </label>
+                {/if}
+              </div>
+            {/if}
+          </div>
         {/if}
-      </span>
+      </div>
       <div class="planet-entry-meta">
         <span class="tag">{p.size}</span>
         <span
@@ -222,6 +335,8 @@
           onsliderchange={(planetId, sliders) => onSliderChange(planetId, sliders)}
           {highlightSlider}
           {isStandDown}
+          {starGovernor}
+          {starGovernorDefenseTarget}
         />
       </div>
     {:else}
@@ -334,11 +449,22 @@
     flex: 1;
     min-width: 0;
   }
+  .planet-name-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.15rem;
+  }
   .planet-entry-name {
-    display: block;
+    display: inline-block;
     font-weight: 600;
     color: #e6edf3;
-    margin-bottom: 0.15rem;
+    min-width: 0;
+  }
+  .planet-governor-wrap {
+    position: relative;
+    display: inline-flex;
   }
   .planet-entry-meta {
     display: flex;
@@ -471,5 +597,75 @@
     margin-top: 0.4rem;
     font-size: 0.72rem;
     color: #79c0ff;
+  }
+
+  .planet-symbol-wrap {
+    display: inline-flex;
+    align-items: center;
+  }
+  .governor-badge {
+    background: #102a43;
+    border: 1px solid #58a6ff;
+    border-radius: 3px;
+    color: #58a6ff;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.62rem;
+    line-height: 1.2;
+    padding: 0.08rem 0.35rem;
+    white-space: nowrap;
+  }
+  .governor-badge:hover {
+    background: #163a5f;
+  }
+  .governor-badge.no-governor {
+    opacity: 0.7;
+  }
+  .planet-symbol-btn {
+    border: none;
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+  }
+  .governor-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    min-width: 7rem;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 4px;
+    padding: 0.2rem;
+  }
+  .governor-menu button {
+    text-align: left;
+    background: transparent;
+    border: none;
+    color: #c9d1d9;
+    padding: 0.25rem 0.4rem;
+    font-size: 0.7rem;
+    cursor: pointer;
+  }
+  .governor-menu button:hover {
+    background: #21262d;
+  }
+  .governor-target {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.3rem 0.4rem;
+    color: #58a6ff;
+    font-size: 0.65rem;
+  }
+  .governor-target input {
+    background: #102a43;
+    border: 1px solid #58a6ff;
+    border-radius: 3px;
+    color: #58a6ff;
+    width: 5rem;
+    padding: 0.15rem 0.25rem;
   }
 </style>

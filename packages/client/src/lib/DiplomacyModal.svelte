@@ -91,9 +91,10 @@
       defense: 0,
       planetology: 0,
       propulsion: 0,
+      sociology: 0,
     };
     for (const t of researchedTechs) {
-      maxLevels[t.category] = Math.max(maxLevels[t.category], t.level);
+      maxLevels[t.category] = Math.max(maxLevels[t.category] ?? 0, t.level);
     }
     const meanCost = computeMeanNextLevelCost(researchedTechs, maxLevels);
     const delta = computeTradeStandingDelta(wantedTech.cost, offeredTech.cost, stand, meanCost);

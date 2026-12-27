@@ -51,6 +51,46 @@ Any slider can be **locked**, freezing its value. Locked sliders are excluded
 from the focus-distribution calculation. Changing the focus when sliders are
 locked caps the focus at 100 minus the locked sum.
 
+### AI governors
+
+After researching Sociology level 6, players can assign an AI governor to a
+planet, an entire star system, or their empire. Effective assignments resolve
+planet → system → empire; explicit `none` disables inheritance. Governor
+allocations are calculated and persisted immediately when an assignment
+changes, and recomputed again before each turn:
+
+- **Ship**: during industry ramp-up, balances the ecology and industry sliders
+  to maximize the next-turn GDP projection (using the same next-turn simulation
+  shown in the planet panel), never allocating below the pollution-safe ecology
+  minimum; once max industry is reached, switches to minimum ecology plus ship
+  production.
+- **Defense**: uses the same GDP-optimal ramp-up as Ship, then allocates
+  minimum ecology plus defense production until it reaches its configured
+  planetary-defense target, after which it behaves like the Ship governor.
+  Defense targets are inherited from the scope that supplies the governor
+  (planet, system, or empire).
+- **Research**: 100% ecology while population is at or below 60% of max
+  population, then minimum ecology plus research.
+- **Terraforming**: during industry ramp-up, uses the same GDP-optimal
+  ecology/industry split as the ship governor; once max industry is reached,
+  switches to 100% ecology until the next environment is reached, repeats for
+  each available environment level, and finally behaves as the ship governor.
+
+With no governor, sliders remain manually controlled. Owned planets in the
+side panel and planets modal always show the active effective governor or a
+muted **No governor** label next to the planet name, and clicking that label
+opens the planet governor menu. The system and empire focus dropdowns combine manual resource focus
+choices with the governor choices; selecting a manual focus clears the governor
+at that scope, while system-level inheritance and explicit no-governor states
+remain available.
+
+When AI governors are researched for the first time, a one-time tutorial shows
+an explanation modal followed by tooltips on the planet, system, and empire
+governor choosers. Local storage is the single source of truth: completion
+writes `true`, and starting a new game writes `false` so the tutorial can appear
+again on the next unlock.
+Focus and governor choosers use a consistent blue accent in all states.
+
 ### Auto-switch focus
 
 At end of turn, the planet automatically switches focus when the current focus
@@ -178,10 +218,24 @@ If an armed player is blockading the star, colonization is blocked.
 
 ### Categories
 
-There are five research categories: `industry`, `research`, `defense`,
-`planetology`, and `propulsion`. The player allocates their research effort
-across these categories with a 100% total slider (same mechanics as planet
-sliders). Each category has a current tech the player is researching.
+There are six research categories: `industry`, `research`, `defense`,
+`planetology`, `propulsion`, and `sociology`. The player allocates their
+research effort across these categories with a 100% total slider (same mechanics
+as planet sliders). Each category has a current tech the player is researching.
+
+Sociology unlocks diplomacy and governors:
+
+- Level 1 enables the player to initiate peaceful diplomatic actions. The
+  recipient does not need Sociology, and war/combat are never gated by it.
+- Levels 3, 5, 7, 9, and 11 reduce positive treaty thresholds by factors
+  0.9, 0.8, 0.7, 0.6, and 0.5. Negative and zero thresholds are unchanged.
+- Levels 2, 4, 6, 8, and 10 increase trade revenue by factors 1.2, 1.4, 1.6,
+  1.8, and 2.0. The higher factor of either trade partner applies to both.
+- Level 6 enables AI governors.
+
+AI players keep Sociology at 0% allocation until they encounter another
+player, then immediately rush Sociology level 1 at the configured first-contact
+allocation (100% by default before resuming normal research).
 
 ### Tech tree
 
@@ -746,6 +800,17 @@ follows these thresholds:
 | -30 to -1      | Alert |
 | < -30          | War   |
 
+Peaceful diplomatic actions (normal treaties, trade agreements, gifts, tribute,
+and technology sharing/trading) can only be initiated by a player who has
+researched Sociology level 1 (`Diplomatic Protocols`). Incoming offers may be
+viewed and answered by any player. War declarations and combat are unrestricted.
+
+The initiating player's `treaty_threshold_factor` from Sociology scales only
+positive treaty acceptance thresholds. For example, at factor 0.5 the alliance
+threshold drops from 50 to 25 while peace remains at -7. The effective threshold
+is used consistently for acceptance, standing deficits, goodwill targets, and
+counter-offer budgets.
+
 ### Actions that affect standing
 
 | Action                     | Effect                                                                                       |
@@ -808,8 +873,8 @@ both partners' standing by 2.5 when established. Trade agreements coexist with
 other treaties except war; declaring war ends trade. Each planet contributes
 its species' base trade share of normal credit income (50% by default), halved for each turn of FTL travel to the
 nearest planet of its trade partner. Travel time uses the faster partner's
-researched FTL speed, and each planet's trade revenue is at least 2.5% of its
-normal income. Trade revenue is paid to both partners each turn and improves
+researched FTL speed, the higher Sociology trade factor of either partner
+applies, and each planet's trade revenue is at least 2.5% of its normal income. Trade revenue is paid to both partners each turn and improves
 the recipient's standing toward the other partner using the credit-gift formula.
 Breaking a trade agreement costs the breaking player 5 standing, including when
 declaring war ends the agreement.

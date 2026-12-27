@@ -30,6 +30,8 @@
     canTerraform,
     estimateTerraformingTurns,
     TERRAFORM_POP_THRESHOLD,
+    computeGovernorAllocation,
+    resolveEffectiveGovernorAssignment,
   } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate, pendingPlanetUpdates } from '../stores/gameStore.js';
@@ -45,6 +47,8 @@
     onsliderchange,
     highlightSlider,
     isStandDown = false,
+    starGovernor = 'inherit',
+    starGovernorDefenseTarget = 1,
   }: {
     planet: PlanetWithStats;
     player: Player;
@@ -58,6 +62,8 @@
     highlightSlider?: SliderKey | null;
     /** True when the player has issued a defend-only order at this star system. */
     isStandDown?: boolean;
+    starGovernor?: string;
+    starGovernorDefenseTarget?: number;
   } = $props();
 
   /**
@@ -94,8 +100,44 @@
         : 'industryResources';
   }
 
-  const effectiveSliders = $derived(sliderStateFromPlanet(planet));
-  const effectiveFocus = $derived(focusFromPlanet(planet));
+  // Terraforming projection helpers
+  const popFactors = $derived(
+    Object.fromEntries(planetEnvironments.map((e) => [e.environment, e.population_factor]))
+  );
+  const sizePop = $derived(planetSizes.find((s) => s.size === planet.size)?.population ?? 8);
+  const tfParams = $derived({
+    terraformLevel: player.terraform_level,
+    populationFactors: popFactors,
+    sizePopulation: sizePop,
+    terraformProgress: planet.terraform_progress,
+    terraformCount: planet.terraform_count,
+  });
+
+  const activeGovernor = $derived(
+    resolveEffectiveGovernorAssignment(
+      planet,
+      { governor: starGovernor, governor_defense_target: starGovernorDefenseTarget },
+      player
+    )
+  );
+  const governedAllocation = $derived(
+    activeGovernor
+      ? computeGovernorAllocation(
+          planet,
+          player,
+          planetSpecials,
+          techBonuses,
+          { governor: starGovernor, governor_defense_target: starGovernorDefenseTarget },
+          tfParams
+        )
+      : null
+  );
+  const effectiveSliders = $derived(
+    governedAllocation ? governedAllocation.sliders : sliderStateFromPlanet(planet)
+  );
+  const effectiveFocus = $derived(
+    governedAllocation ? governedAllocation.focus : focusFromPlanet(planet)
+  );
   const effectiveLocked = $derived(
     parseLockedSliders(
       ($pendingPlanetUpdates[planet.id]?.lockedSliders as string | undefined) ??
@@ -113,18 +155,6 @@
 
   const effectiveMaxPop = $derived(Math.max(0.1, planet.max_pop - planet.pollution / 10));
 
-  // Terraforming projection helpers
-  const popFactors = $derived(
-    Object.fromEntries(planetEnvironments.map((e) => [e.environment, e.population_factor]))
-  );
-  const sizePop = $derived(planetSizes.find((s) => s.size === planet.size)?.population ?? 8);
-  const tfParams = $derived({
-    terraformLevel: player.terraform_level,
-    populationFactors: popFactors,
-    sizePopulation: sizePop,
-    terraformProgress: planet.terraform_progress,
-    terraformCount: planet.terraform_count,
-  });
   const isTerraforming = $derived(
     tfParams.terraformLevel > 0 &&
       canTerraform(planet.environment, tfParams.terraformLevel) &&
@@ -344,12 +374,14 @@
           class="focus-label"
           class:is-focus={effectiveFocus === key}
           onclick={() => handleFocusClick(key)}
+          disabled={activeGovernor !== null}
           title="Click to set as focus (absorbs remainder)"
           >{SLIDER_LABELS[key]}{effectiveFocus === key ? '*' : ''}</button
         >
         <input
           id="slider-{planet.id}-{key}"
           type="range"
+          disabled={activeGovernor !== null}
           min="0"
           max="100"
           step="1"

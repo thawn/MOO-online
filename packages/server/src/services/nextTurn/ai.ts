@@ -118,11 +118,18 @@ export async function buildAiGameState(
   }
 
   // Build max levels per category from researched techs
-  const aiMaxLevels = { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 };
+  const aiMaxLevels = {
+    industry: 0,
+    research: 0,
+    defense: 0,
+    planetology: 0,
+    propulsion: 0,
+    sociology: 0,
+  };
   for (const techId of aiPlayerTechs) {
     const t = sharedConfig.allTechs.find((x: Tech) => x.id === techId);
     if (t) {
-      aiMaxLevels[t.category] = Math.max(aiMaxLevels[t.category], t.level);
+      aiMaxLevels[t.category] = Math.max(aiMaxLevels[t.category] ?? 0, t.level);
     }
   }
 
@@ -139,6 +146,7 @@ export async function buildAiGameState(
     defense: [],
     planetology: [],
     propulsion: [],
+    sociology: [],
   };
   for (const cat of TECH_CATEGORIES) {
     const catTechs = visibleTechList.filter((t) => t.category === cat);
