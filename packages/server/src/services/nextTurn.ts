@@ -194,6 +194,7 @@ export async function executeNextTurn(
 
   // Clear one-turn attack orders for ships that resolved combat (keep transit orders)
   await ShipsRepo.clearResolvedAttackTargets();
+  await StarsRepo.clearResolvedPdAttackTargets();
 
   // Phase 6: Diplomacy
   await processDiplomacy(

@@ -466,6 +466,12 @@ equal-tier weapons always penetrate. Destroyed defense ships remove their full
 defense contribution, while damaged ships reduce defense proportionally to
 their remaining HP.
 
+Planetary defense installations are **defend-only by default**: they do not
+initiate combat against ships in their star system and only fight back when
+attacked. The Ship Panel **Attack** button can explicitly authorize them to
+attack selected opponents for one turn (see
+[Attack target selection](#attack-target-selection)).
+
 ### Armed vs unarmed encounters
 
 When an armed fleet encounters an unarmed fleet, no combat rounds occur.
@@ -542,6 +548,13 @@ A ship can carry a one-turn attack order in its `attack_targets` column:
 - CSV of player IDs — only engage those owners (and other owners implicitly
   targeting this ship)
 
+Planetary defense also supports a per-owner one-turn attack order stored in
+`stars.pd_attack_targets`. Without an order, PD is defend-only and will not
+initiate combat. Selecting targets with the Ship Panel **Attack** button
+authorizes PD at that star to engage only the selected owners for that turn;
+the order is cleared after combat resolves. An explicit star-level defend-only
+order overrides PD attack authorization.
+
 Whenever a battle-capable action could encounter opponents (moving or
 redirecting armed ships, setting a deployment target, queueing/repeating an
 armed FTL ship, the Ship Panel **Attack** button, interception, and invasion),
@@ -558,8 +571,8 @@ even if the attacker is at war with them or their ships are aggressive.
 
 The Ship Panel's **Attack** button calls
 `POST /api/set_attack_targets` with `{ currentPlayer, star_id, opponent_ids }`.
-Orders are cleared for stationary ships after the next turn's combat resolves;
-ships still in transit keep their orders until arrival.
+Orders are cleared for stationary ships and planetary defense after the next
+turn's combat resolves; ships still in transit keep their orders until arrival.
 
 Deployment targets store a persistent per-system order in
 `stars.deployment_attack_targets` (same encoding as `ship.attack_targets`).
@@ -578,16 +591,18 @@ by repeat queues.
 
 Unarmed ships (e.g. Scout without weapons) can move freely into a NAG+ partner's
 star system without breaking the pact; they do not choose attack targets.
-Allocating resources to planetary defense is passive (it never initiates combat),
-so it does not open a target dialog; planetary defense only participates when the
-star system is attacked.
+Allocating resources to planetary defense is passive by default, so it does not
+open a target dialog; PD only participates when the star system is attacked. The
+Ship Panel **Attack** button can explicitly opt PD into attacking selected
+opponents for that turn.
 
 **UI behavior**: When any opponent's ships or planets are present at the same
 star system, the Ship Panel shows an "Attack" button (when the player has armed
 ships or planetary defense there). Clicking it opens the target dialog;
-confirming sets attack orders via `POST /api/set_attack_targets`, breaks
-selected NAP+ treaties, and deactivates defend-only mode, allowing combat to
-resolve on the next turn. Issuing an attack order against a planet's owner also
+confirming sets attack orders for ships and planetary defense via
+`POST /api/set_attack_targets`, breaks selected NAP+ treaties, and deactivates
+defend-only mode, allowing combat to resolve on the next turn. Issuing an attack
+order against a planet's owner also
 authorizes preparing an invasion of that planet while the defender's combat
 ships are still present: space combat resolves first, and ground combat only
 proceeds if the defenders are eliminated.

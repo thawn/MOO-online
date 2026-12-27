@@ -1,11 +1,11 @@
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import { pool, resetAutoIncrement } from '../connection.js';
-import type { Star } from '@mooo/shared';
+import { parsePdAttackOrders, serializePdAttackOrders, type Star } from '@mooo/shared';
 
 export const StarsRepo = {
   async getAll(): Promise<Star[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT id, type, name, x, y, system_focus, governor, governor_defense_target, deployment_target_star_id, deployment_attack_targets, defend_only_owners FROM stars'
+      'SELECT id, type, name, x, y, system_focus, governor, governor_defense_target, deployment_target_star_id, deployment_attack_targets, defend_only_owners, pd_attack_targets FROM stars'
     );
     return rows as Star[];
   },
@@ -20,7 +20,7 @@ export const StarsRepo = {
     const inserted: Star[] = [];
     for (const star of stars) {
       const [result] = await pool.execute<ResultSetHeader>(
-        'INSERT INTO stars (type, name, x, y, governor, defend_only_owners, deployment_attack_targets) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO stars (type, name, x, y, governor, defend_only_owners, deployment_attack_targets, pd_attack_targets) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [
           star.type,
           star.name,
@@ -29,6 +29,7 @@ export const StarsRepo = {
           star.governor ?? 'inherit',
           star.defend_only_owners ?? '',
           star.deployment_attack_targets ?? null,
+          star.pd_attack_targets ?? '',
         ]
       );
       inserted.push({
@@ -36,6 +37,7 @@ export const StarsRepo = {
         ...star,
         system_focus: null,
         deployment_attack_targets: star.deployment_attack_targets ?? null,
+        pd_attack_targets: star.pd_attack_targets ?? '',
       });
     }
     return inserted;
@@ -68,5 +70,35 @@ export const StarsRepo = {
       [owners.join(','), starId]
     );
     return result.affectedRows;
+  },
+
+  async setPdAttackTargets(
+    starId: number,
+    ownerId: number,
+    targets: number[] | null
+  ): Promise<number> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT pd_attack_targets FROM stars WHERE id = ?',
+      [starId]
+    );
+    if (rows.length === 0) return 0;
+    const orders = parsePdAttackOrders(rows[0].pd_attack_targets as string | null);
+    if (targets && targets.length > 0) {
+      orders.set(ownerId, targets);
+    } else {
+      orders.delete(ownerId);
+    }
+    const [result] = await pool.execute<ResultSetHeader>(
+      'UPDATE stars SET pd_attack_targets = ? WHERE id = ?',
+      [serializePdAttackOrders(orders), starId]
+    );
+    return result.affectedRows;
+  },
+
+  async clearResolvedPdAttackTargets(): Promise<void> {
+    await pool.execute(
+      'UPDATE stars SET pd_attack_targets = ? WHERE pd_attack_targets IS NOT NULL AND pd_attack_targets != ?',
+      ['', '']
+    );
   },
 };

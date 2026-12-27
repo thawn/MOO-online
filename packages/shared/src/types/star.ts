@@ -13,6 +13,7 @@ export interface Star extends Omit<
   | 'governor_defense_target'
   | 'defend_only_owners'
   | 'deployment_attack_targets'
+  | 'pd_attack_targets'
 > {
   governor?: string;
   governor_defense_target?: number;
@@ -38,4 +39,9 @@ export interface Star extends Omit<
    * and not initiate combat against the star's owner.
    */
   defend_only_owners: string;
+  /**
+   * JSON map of player ID to target player IDs for one-turn planetary defense
+   * attack orders. Missing entry means planetary defense is defend-only.
+   */
+  pd_attack_targets?: string | null;
 }

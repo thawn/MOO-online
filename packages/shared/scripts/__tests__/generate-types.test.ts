@@ -195,9 +195,10 @@ describe('generateTypes', () => {
     });
 
     it('has correct column count for stars', () => {
-      expect(tableColumns['stars'].length).toBe(11);
+      expect(tableColumns['stars'].length).toBe(12);
       expect(tableColumns['stars']).toContain('defend_only_owners');
       expect(tableColumns['stars']).toContain('deployment_attack_targets');
+      expect(tableColumns['stars']).toContain('pd_attack_targets');
     });
 
     it('emits runtime and default design tables', () => {

@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   aggregateAttackTargets,
+  combineAttackTargetOrders,
+  getPdAttackTargets,
   getPresentOwnersAtStar,
+  parsePdAttackOrders,
+  serializePdAttackOrders,
   hasExplicitAttackOrderAgainst,
   parseAttackTargets,
   serializeAttackTargets,
@@ -43,6 +47,32 @@ describe('attack target helpers', () => {
     expect(hasExplicitAttackOrderAgainst(ships, 2)).toBe(false);
     expect(hasExplicitAttackOrderAgainst(ships, 3)).toBe(true);
     expect(hasExplicitAttackOrderAgainst([{ attack_targets: '2,3' }] as Ship[], 2)).toBe(true);
+  });
+
+  it('parses and serializes per-owner planetary defense attack orders', () => {
+    const raw = JSON.stringify({ 2: [3, 2, 3], 4: [] });
+    expect(parsePdAttackOrders(raw)).toEqual(new Map([[2, [2, 3]]]));
+    expect(parsePdAttackOrders('')).toEqual(new Map());
+    expect(parsePdAttackOrders('not json')).toEqual(new Map());
+    expect(
+      serializePdAttackOrders(
+        new Map([
+          [4, [5, 2]],
+          [2, []],
+        ])
+      )
+    ).toBe(JSON.stringify({ 4: [2, 5] }));
+    expect(serializePdAttackOrders(new Map())).toBe('');
+    expect(getPdAttackTargets(raw, 2)).toEqual([2, 3]);
+    expect(getPdAttackTargets(raw, 3)).toBeNull();
+  });
+
+  it('combines PD attack targets with ship orders', () => {
+    expect(combineAttackTargetOrders(null, null)).toBeNull();
+    expect(combineAttackTargetOrders(new Set([2]), null)).toEqual(new Set([2]));
+    expect(combineAttackTargetOrders(null, [3])).toEqual(new Set([3]));
+    expect(combineAttackTargetOrders(new Set([2]), [3])).toEqual(new Set([2, 3]));
+    expect(combineAttackTargetOrders(new Set(), [3])).toEqual(new Set([3]));
   });
 
   it('engages everyone when neither side has an explicit order', () => {

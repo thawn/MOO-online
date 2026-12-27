@@ -17,7 +17,14 @@ const TEXT_COLUMNS: Partial<Record<RuntimeTable, Set<string>>> = {
     'status',
     'ai_difficulty',
   ]),
-  stars: new Set(['type', 'name', 'system_focus', 'governor', 'defend_only_owners']),
+  stars: new Set([
+    'type',
+    'name',
+    'system_focus',
+    'governor',
+    'defend_only_owners',
+    'pd_attack_targets',
+  ]),
   planets: new Set([
     'name',
     'environment',

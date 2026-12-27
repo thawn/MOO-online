@@ -324,7 +324,7 @@
     </div>
     {#if planet.defense > 0 && isStandDown}
       <div class="pd-standdown-warning">
-        <Icon icon={Shield} size="1em" /> Defend only active — PD will not initiate combat
+        <Icon icon={Shield} size="1em" /> Defend only active — ships and PD will not initiate combat
       </div>
     {/if}
     <div class="stat">

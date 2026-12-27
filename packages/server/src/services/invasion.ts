@@ -17,6 +17,7 @@ import {
   shipLoadedTroops,
   resolveOrphanSurvivors,
   aggregateAttackTargets,
+  parsePdAttackOrders,
   shouldOwnersEngage,
 } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
@@ -298,6 +299,7 @@ export async function resolveOrphanCleanup(
     const defendOnlyOwners = new Set(
       (star?.defend_only_owners ?? '').split(',').filter(Boolean).map(Number)
     );
+    const pdAttackOrders = parsePdAttackOrders(star?.pd_attack_targets);
 
     const ownerHasArmedAtStar = new Set<number>();
     const armedAtStarOpponents: (Ship & { design?: ShipDesign })[] = [];
@@ -314,8 +316,12 @@ export async function resolveOrphanCleanup(
 
     for (const planet of allPlanetsById.values()) {
       if (planet.star_id === starId && planet.owner_id !== null && (planet.defense ?? 0) > 0) {
-        // Defend-only owners also do not count via planet defense
-        if (!defendOnlyOwners.has(planet.owner_id)) {
+        // Planetary defense is defend-only by default and only counts as armed
+        // presence when an explicit PD attack order is active for this owner.
+        if (
+          !defendOnlyOwners.has(planet.owner_id) &&
+          (pdAttackOrders.get(planet.owner_id)?.length ?? 0) > 0
+        ) {
           ownerHasArmedAtStar.add(planet.owner_id);
         }
       }
