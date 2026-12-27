@@ -1,6 +1,7 @@
 import { treatyAllowsCombat } from '@mooo/shared';
 import type { TreatyType } from '@mooo/shared';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
+import { evaluateAttackCampaign } from './attackCampaign.js';
 import type { AiAction, AiGameState } from './types.js';
 import { getKnownOpponentIds, hasMilitaryAdvantageOver, isArmedShip } from './scoring.js';
 import { isInitialExpansionComplete } from './expansion.js';
@@ -200,6 +201,9 @@ export function getTreatyBreakTargets(
     if (!treaty || treatyAllowsCombat(treaty)) continue;
     if (!canAttackOpponent(state, opponentId, config)) continue;
     if (!hasVisibleAttackTarget(state, opponentId)) continue;
+    if (!dipState.underAttack && !evaluateAttackCampaign(state, opponentId, config).approved) {
+      continue;
+    }
     targets.push(opponentId);
   }
   return targets;
@@ -233,6 +237,11 @@ export function getOffensiveWarDeclarationActions(
 
   return [...getOffensiveOpponentIds(state, config)]
     .filter((opponentId) => getOpponentTreaty(state, opponentId) !== 'war')
+    .filter((opponentId) => {
+      const dip = state.diplomaticStates?.find((d) => d.opponentId === opponentId);
+      if (dip?.underAttack) return true;
+      return evaluateAttackCampaign(state, opponentId, config).approved;
+    })
     .map((opponentId) => ({
       type: 'offerTreaty' as const,
       opponentId,

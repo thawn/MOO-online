@@ -1,8 +1,8 @@
 import { isEnvironmentColonizable } from '@mooo/shared';
 import type { AiGameState } from '../types.js';
-import { assessInvasionFeasibility } from '../combatEstimate.js';
-import { hasMilitaryAdvantageOver, scoreColonizePlanet } from '../scoring.js';
-import { isHostileOpponent, isOffenseUnlocked, isTreatyBlockingAttack } from '../treaties.js';
+import { evaluateAllAttackCampaigns, type AttackCampaign } from '../attackCampaign.js';
+import { scoreColonizePlanet } from '../scoring.js';
+import { canAttackOpponent, isOffenseUnlocked } from '../treaties.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
 
 /** Gather all scored colonizable targets across explored planets */
@@ -51,61 +51,35 @@ export function scoreInvadePlanet(
   return score * config.military.aggression;
 }
 
-/** Gather all scored enemy-owned invasion targets */
+/** Profitable campaigns against hostile opponents the AI is allowed to attack. */
+export function getApprovedInvasionCampaigns(
+  state: AiGameState,
+  config: AiConfig = DEFAULT_AI_CONFIG
+): AttackCampaign[] {
+  if (!isOffenseUnlocked(state, config)) return [];
+  return [...evaluateAllAttackCampaigns(state, config).values()].filter(
+    (campaign) =>
+      campaign.approved &&
+      campaign.targetPlanetIds.length > 0 &&
+      canAttackOpponent(state, campaign.opponentId, config)
+  );
+}
+
+/** Gather all cost-beneficial enemy-owned invasion targets */
 export function getInvasionTargets(
   state: AiGameState,
   config: AiConfig = DEFAULT_AI_CONFIG
 ): Array<{ planetId: number; starId: number; score: number }> {
-  if (!isOffenseUnlocked(state, config)) return [];
   const targets: Array<{ planetId: number; starId: number; score: number }> = [];
-  const seenPlanets = new Set<number>();
-
-  const processPlanet = (planet: {
-    id: number;
-    star_id: number;
-    max_pop: number;
-    population: number;
-    owner_id: number | null;
-    defense: number;
-  }) => {
-    if (planet.owner_id === null || planet.owner_id === state.player.id) return;
-    if (seenPlanets.has(planet.id)) return;
-    seenPlanets.add(planet.id);
-
-    const s = scoreInvadePlanet(planet, state.player, state, config);
-    if (s === -Infinity) return;
-
-    const ownerId = planet.owner_id;
-    if (ownerId === null) return;
-    if (!isHostileOpponent(state, ownerId) || isTreatyBlockingAttack(state, ownerId, config))
-      return;
-    const weaker = hasMilitaryAdvantageOver(state, ownerId, config.military.offensiveMilitaryRatio);
-
-    // Use actual combat feasibility — block suicidal invasions against peers,
-    // but when the opponent is visibly weaker overall the AI can bring its
-    // superior fleet to clear the system first.
-    const assessment = assessInvasionFeasibility(state, planet.id);
-    if (assessment.isSuicidal && !weaker) return;
-
-    let adjustedScore = s + assessment.attackerSurvivors * 10;
-    if (!assessment.viable) {
-      adjustedScore -= 200 * config.military.invasionRiskAversion;
+  for (const campaign of getApprovedInvasionCampaigns(state, config)) {
+    for (const planet of campaign.planets) {
+      targets.push({
+        planetId: planet.planetId,
+        starId: planet.starId,
+        score: planet.gain - planet.troopCostStanding,
+      });
     }
-    if (weaker) {
-      adjustedScore += config.military.weakerOpponentBonus;
-    }
-
-    targets.push({ planetId: planet.id, starId: planet.star_id, score: adjustedScore });
-  };
-
-  for (const [, planet] of Object.entries(state.planets)) {
-    processPlanet(planet);
   }
-
-  for (const [, planet] of Object.entries(state.exploredPlanets)) {
-    processPlanet(planet);
-  }
-
   targets.sort((a, b) => b.score - a.score);
   return targets;
 }

@@ -53,6 +53,21 @@ export function standingDeltaFromCredits(amount: number, opponentIncomePerTurn: 
 }
 
 /**
+ * Uncapped planning-only standing equivalent of a credit amount. Uses the same
+ * 1 income/turn = 2 standing slope as standingDeltaFromCredits, but does not
+ * apply the single-gift cap so large fleet/trade costs are not flattened.
+ */
+export function standingValueOfCredits(amount: number, incomePerTurn: number): number {
+  if (!incomePerTurn) return 0;
+  return round2((amount / incomePerTurn) * 2);
+}
+
+/** Uncapped planning-only standing equivalent of production-point value. */
+export function standingValueOfPp(pp: number, incomePerTurn: number): number {
+  return standingValueOfCredits(ppToCredits(pp), incomePerTurn);
+}
+
+/**
  * Standing delta from sharing/trading a tech.
  * `cost` is the "effective cost" — for sharing it's the tech cost,
  * for trading it's the offer tech cost minus the required offer based on standing.

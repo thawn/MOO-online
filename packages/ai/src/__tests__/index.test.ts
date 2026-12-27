@@ -3,7 +3,7 @@ import { runAITurn, getPlanetSliderActions, getResearchActions, getShipActions }
 import { scoreColonizePlanet, getBuildActions, getMovementActions } from '../shipStrategy.js';
 import { isExpansionPhase, hasDetectedTroopShips } from '../scoring.js';
 import type { AiGameState, AiAction } from '../types.js';
-import type { PlanetWithStats, Player } from '@mooo/shared';
+import type { PlanetWithStats, Player, Ship } from '@mooo/shared';
 import { calculatePlanetStats } from '@mooo/shared';
 import type { Planet } from '@mooo/shared';
 import type { Tech } from '@mooo/shared';
@@ -1264,6 +1264,10 @@ describe('offensive AI strategy', () => {
         },
       ],
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
+      ships: [
+        { id: 1, owner_id: 1, design: { components: ['ftl_drive', 'weapon_laser'] } } as Ship,
+        { id: 2, owner_id: 1, design: { components: ['ftl_drive', 'weapon_laser'] } } as Ship,
+      ],
     });
     const buildActions = getBuildActions(state);
     const troopBuilds = buildActions.filter((a) => a.type === 'buildShip' && a.designId === 2);
@@ -1606,6 +1610,18 @@ describe('industry-first: ship builds blocked until industry maxed', () => {
       },
       stars: base.stars,
       player: { ...BASE_PLAYER, max_ship_range: 0.5 },
+      ships: [
+        {
+          id: 1,
+          owner_id: 1,
+          design: { components: ['ftl_drive', 'weapon_laser'] },
+        } as Ship,
+        {
+          id: 2,
+          owner_id: 1,
+          design: { components: ['ftl_drive', 'weapon_laser'] },
+        } as Ship,
+      ],
     });
     const buildActions = getBuildActions(state);
     const troopBuilds = buildActions.filter((a) => a.type === 'buildShip' && a.designId === 2);

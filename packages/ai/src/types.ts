@@ -44,6 +44,14 @@ export interface AiGameState {
   battleResults: BattleReport[];
   lastTurnPlanetsLost: number;
   diplomaticStates: AiDiplomaticState[];
+  /** Own GDP-based credit income per turn (same basis as combat standing losses). */
+  creditIncomePerTurn?: number;
+  /** Current trade income received from each partner, keyed by player id. */
+  tradeIncomeByOpponent?: Record<string, number>;
+  /** Static default ship designs (used to value default troop transports). */
+  defaultShipDesigns?: Array<{ name: string; hull_size: string; components: string[] }>;
+  /** Researched tech names per player, used to estimate planetary-defense stats. */
+  techNamesByPlayer?: Record<string, string[]>;
 }
 
 export type AiDiplomaticPosture = 'neutral' | 'friendly' | 'hostile' | 'war' | 'seeking_peace';

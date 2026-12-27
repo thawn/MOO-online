@@ -18,6 +18,8 @@ import {
   calculatePlanetStats,
   calculateResearchOutput,
   computeTechBonuses,
+  computeTotalCreditGeneration,
+  computeTradeIncome,
   computeVisibleShips,
   computeVisibleTechIds,
   getCategoryLevelCost,
@@ -174,6 +176,41 @@ export async function buildAiGameState(
   }
 
   const aiBattleResults = prevBattlesByOwnerId.get(aiPlayer.id) ?? [];
+  const aiCreditIncomePerTurn = computeTotalCreditGeneration(
+    aiPlanets,
+    aiPlayer,
+    sharedConfig.planetSpecials,
+    techBonuses
+  );
+  const aiTreaties = await TreatiesRepo.getPlayerTreaties(aiPlayer.id);
+  const tradePairs = [...aiTreaties.entries()]
+    .filter(([, treaty]) => treaty.tradeActive)
+    .map(([opponentId]) => ({
+      player1Id: Math.min(aiPlayer.id, opponentId),
+      player2Id: Math.max(aiPlayer.id, opponentId),
+    }));
+  const techBonusesByPlayer = new Map(
+    allPlayers.map((player) => [player.id, playerTechData.get(player.id)?.techBonuses ?? {}])
+  );
+  const aiTradeIncome = computeTradeIncome(
+    allPlanets,
+    allPlayers,
+    sharedConfig.stars,
+    tradePairs,
+    sharedConfig.planetSpecials,
+    techBonusesByPlayer
+  );
+  const aiTradeIncomeFromPartners = aiTradeIncome.byPartner.get(aiPlayer.id);
+  const tradeIncomeByOpponent: Record<string, number> = {};
+  for (const [opponentId, treaty] of aiTreaties) {
+    tradeIncomeByOpponent[String(opponentId)] = treaty.tradeActive
+      ? (aiTradeIncomeFromPartners?.get(opponentId) ?? 0)
+      : 0;
+  }
+  const defaultShipDesigns = await ShipDesignsRepo.getDefaultDesigns();
+  const techNamesByPlayer = Object.fromEntries(
+    allPlayers.map((player) => [String(player.id), playerTechData.get(player.id)?.techNames ?? []])
+  );
 
   const lastTurnPlanetsLost = (() => {
     const lostPlanetIds = new Set<number>();
@@ -254,6 +291,10 @@ export async function buildAiGameState(
     warState: aiWarStateResolved,
     battleResults: aiBattleResults,
     lastTurnPlanetsLost,
+    creditIncomePerTurn: aiCreditIncomePerTurn,
+    tradeIncomeByOpponent,
+    defaultShipDesigns,
+    techNamesByPlayer,
     diplomaticStates: await buildDiplomaticStates(
       aiPlayer.id,
       allShips,

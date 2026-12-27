@@ -180,6 +180,8 @@ falling back to the `"difficulty"` field in the config file, then
 |             | `aggression`                    | `1`                                                  | Multiplier on invasion desirability                                         |
 |             | `invasionRiskAversion`          | `1`                                                  | Penalty multiplier for non-viable invasions                                 |
 |             | `maxInvasionTargets`            | `0`                                                  | Max invasion targets assigned per turn (0 = unlimited)                      |
+|             | `attackTradeHorizonTurns`       | `10`                                                 | Turns of lost trade income counted against an attack                        |
+|             | `attackProfitMargin`            | `0.1`                                                | Required fractional net margin before approving an attack                   |
 |             | `creditBuyEnabled`              | `true`                                               | Allow spending credits to instant-buy ships                                 |
 |             | `creditBuyMinReserve`           | `200`                                                | Credits kept unspent for upkeep and diplomacy                               |
 |             | `creditBuyMaxFraction`          | `0.5`                                                | Fraction of credits above the reserve spendable on ships per turn (0–1)     |
@@ -407,6 +409,45 @@ threshold it avoids targeting or moving against that treaty partner.
   runs. Locked opponents are skipped by diplomacy proposals and treaty breaks
   and cannot be targeted offensively (`canAttackOpponent` returns false). A
   player attack that breaks the treaty clears the lock.
+
+### Attack cost-benefit analysis
+
+Before declaring an offensive war, breaking a treaty, invading a planet, or
+building extra troop transports, the AI evaluates a campaign against each
+known opponent in standing-equivalent points:
+
+- **Gain:** `planetCompensationValue(population, aiIncome, planetSpecial)` for
+  every selected known enemy planet. Planets of the same star system are
+  evaluated together so the space battle and orbital defense are counted once.
+- **Troops:** use `estimateMinimumInvasionTroops` (deterministic ground combat
+  estimator) after projecting defender troops/defense with
+  `projectPlanetDefenseAfterTurn`. Troop losses are valued using the default
+  **non-FTL** `Troop Transport` design from `default_ship_designs` (hull +
+  `troop_pod` cost per carried troop), not an interstellar variant, because the
+  FTL hull is reusable.
+- **Ships:** simulate the attack fleet against visible defenders and planetary
+  defenses with `estimateSpaceBattleLosses` (deterministic
+  `resolveLocationCombatWithDefense`). Lost own ships are valued with
+  `computeShipCost` and converted to standing-equivalent cost.
+- **Trade:** if trade is active with the target, add the trade-break standing
+  penalty and current trade income from that partner × `attackTradeHorizonTurns`
+  (default 10), converted to standing-equivalent value.
+- **Diplomatic transition:** add the existing treaty-break penalty, trade-break
+  penalty, and the attacker-side war-declaration standing penalty. The
+  defender's standing loss from losing a planet (`battlePlanetLossExtra`) is
+  deliberately excluded; otherwise conquest could never pay for itself.
+
+A campaign is approved only when total gain exceeds
+`totalCost × (1 + attackProfitMargin)`. Profitable systems are selected first,
+reusing surviving ships for subsequent systems so one fleet is not counted
+against multiple targets. Without an approved campaign the AI does not declare
+offensive war, break a treaty to attack, invade, or queue transports beyond its
+baseline reserve. Wars declared because the AI is already under attack remain
+defensive exceptions.
+
+Fog-of-war applies: only explored/known planets and detected enemy ships are
+modeled. Spotted ships without component details are not included.
+
 - Trainer runs track `warsDeclared`, `treatiesFormed`, `treatiesBroken`, and
   `failedActions` per contestant; the CLI summary prints `Wars`, `Treaties`,
   and `Broken` totals. Full counts are also in the results JSON.

@@ -57,5 +57,11 @@ export { getResearchActions } from './researchStrategy.js';
 export { getShipActions } from './shipStrategy.js';
 export { getDiplomacyActions } from './diplomacyStrategy.js';
 export { advanceDiplomaticIntents } from './diplomacyIntent.js';
+export { evaluateAttackCampaign, evaluateAllAttackCampaigns } from './attackCampaign.js';
+export type {
+  AttackCampaign,
+  PlanetAssaultEstimate,
+  SystemAssaultEstimate,
+} from './attackCampaign.js';
 export type { DiplomaticIntentUpdate } from './diplomacyIntent.js';
 export { assessInvasionFeasibility, computeThreatLevel } from './combatEstimate.js';

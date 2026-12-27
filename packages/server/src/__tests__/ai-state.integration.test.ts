@@ -90,5 +90,14 @@ describe('buildAiGameState', () => {
       players[0].troop_regeneration
     );
     expect(state.opponents[String(players[0].id)].techBonuses).toEqual({});
+    expect(state.creditIncomePerTurn).toBe(0);
+    expect(state.defaultShipDesigns?.length).toBeGreaterThan(0);
+    expect(
+      state.defaultShipDesigns?.some(
+        (d) => d.components.includes('troop_pod') && !d.components.includes('ftl_drive')
+      )
+    ).toBe(true);
+    expect(state.techNamesByPlayer?.[String(players[0].id)]).toEqual([]);
+    expect(state.tradeIncomeByOpponent).toBeDefined();
   });
 });

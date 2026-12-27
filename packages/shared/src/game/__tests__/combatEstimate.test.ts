@@ -7,7 +7,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { computeShipDps, computeFleetStrength, computeFleetCapacity } from '../combatEstimate';
-import { estimateInvasionFeasibility } from '../combatEstimate';
+import {
+  estimateInvasionFeasibility,
+  estimateMinimumInvasionTroops,
+  estimateSpaceBattleLosses,
+} from '../combatEstimate';
 import type { Ship, ShipDesign, ShipComponent } from '../../types/ship';
 
 // ─── Local fixtures ───────────────────────────────────────────────────────
@@ -262,5 +266,93 @@ describe('estimateInvasionFeasibility', () => {
     const r2 = estimateInvasionFeasibility(50, 5, 20, 3, 10);
     expect(r1.viable).toBe(r2.viable);
     expect(r1.attackerSurvivors).toBe(r2.attackerSurvivors);
+  });
+});
+
+describe('estimateMinimumInvasionTroops', () => {
+  it('finds a winning force and reports survivors/losses', () => {
+    const result = estimateMinimumInvasionTroops(1, 5, 1, 0);
+    expect(result.viable).toBe(true);
+    expect(result.requiredTroops).toBeGreaterThan(5);
+    expect(result.troopLosses).toBeGreaterThan(0);
+    expect(result.requiredTroops).toBeGreaterThanOrEqual(result.attackerSurvivors);
+    expect(estimateInvasionFeasibility(result.requiredTroops, 1, 5, 1, 0).viable).toBe(true);
+  });
+
+  it('requires more troops when planet defense boosts defenders', () => {
+    const noDefense = estimateMinimumInvasionTroops(1, 5, 1, 0);
+    const defended = estimateMinimumInvasionTroops(1, 5, 1, 5);
+    expect(defended.requiredTroops).toBeGreaterThan(noDefense.requiredTroops);
+  });
+
+  it('is deterministic', () => {
+    expect(estimateMinimumInvasionTroops(1, 5, 1, 2)).toEqual(
+      estimateMinimumInvasionTroops(1, 5, 1, 2)
+    );
+  });
+
+  it('handles non-monotonic deterministic combat near the threshold', () => {
+    // These combinations previously made binary search return viable=false
+    // even though a winning force exists.
+    for (const [defenderTroops, defense] of [
+      [1, 1],
+      [9, 1],
+      [20, 5],
+    ] as const) {
+      const result = estimateMinimumInvasionTroops(1, defenderTroops, 1, defense);
+      expect(result.viable).toBe(true);
+      expect(
+        estimateInvasionFeasibility(result.requiredTroops, 1, defenderTroops, 1, defense).viable
+      ).toBe(true);
+    }
+  });
+});
+
+describe('estimateSpaceBattleLosses', () => {
+  const hulls = [{ name: 'small', slots: 4, base_cost: 100, base_hp: 20 }] as never[];
+  const components = TEST_CONFIGS.map((c) =>
+    c.name === 'weapon_laser' ? { ...c, effects: { attack: 10 } } : c
+  );
+
+  it('reports own losses and whether defenders remain', () => {
+    const attackers = [
+      makeShip({ owner_id: 1, hp: 20, max_hp: 20, design: makeDesign(['weapon_laser']) }),
+      makeShip({ owner_id: 1, hp: 20, max_hp: 20, design: makeDesign(['weapon_laser']) }),
+    ];
+    const defenders = [
+      makeShip({ owner_id: 2, hp: 20, max_hp: 20, design: makeDesign(['weapon_laser']) }),
+    ];
+    const result = estimateSpaceBattleLosses({
+      attackers,
+      defenders,
+      componentConfigs: components,
+      hullConfigs: hulls,
+      starName: 'Test',
+      starId: 1,
+    });
+    expect(result.attackerWon).toBe(true);
+    expect(result.defenderLostShipIds).toHaveLength(1);
+    expect(result.attackerLostShipIds.length).toBeLessThanOrEqual(1);
+  });
+
+  it('includes planetary defense in the defender-remaining check', () => {
+    const attacker = makeShip({
+      owner_id: 1,
+      hp: 20,
+      max_hp: 20,
+      design: makeDesign(['weapon_laser']),
+    });
+    const result = estimateSpaceBattleLosses({
+      attackers: [attacker],
+      defenders: [],
+      componentConfigs: components,
+      hullConfigs: hulls,
+      starName: 'Test',
+      starId: 1,
+      planetDefenses: [{ planetId: 10, planetName: 'P', ownerId: 2, defense: 5 }],
+    });
+    expect(result.attackerWon).toBe(false);
+    expect(result.defenseRemaining[10]).toBeGreaterThan(0);
+    expect(result.attackerLostShipIds).toContain(attacker.id);
   });
 });

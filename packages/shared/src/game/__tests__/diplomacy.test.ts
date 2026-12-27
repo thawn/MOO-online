@@ -4,6 +4,8 @@ import {
   round2,
   stateFromStanding,
   standingDeltaFromCredits,
+  standingValueOfCredits,
+  standingValueOfPp,
   standingDeltaFromTech,
   computeMeanNextLevelCost,
   computeTradeStandingDelta,
@@ -588,6 +590,18 @@ describe('treatyOfferAccepted', () => {
       if (treatyOfferAccepted(100, 'non_aggression')) accepts++;
     }
     expect(accepts).toBeGreaterThan(90);
+  });
+});
+
+describe('uncapped planning standing conversions', () => {
+  it('uses the standing slope without the single-gift cap', () => {
+    expect(standingValueOfCredits(100, 100)).toBe(2);
+    expect(standingValueOfCredits(10000, 100)).toBe(200);
+    expect(standingValueOfCredits(100, 0)).toBe(0);
+  });
+
+  it('converts production points through their credit value', () => {
+    expect(standingValueOfPp(50, 100)).toBe(2);
   });
 });
 

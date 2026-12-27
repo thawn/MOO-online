@@ -23,7 +23,7 @@ import {
 } from '../expansion.js';
 import {
   getColonizableTargets,
-  getInvasionTargets,
+  getApprovedInvasionCampaigns,
   getColonizablePlanetsAtStar,
 } from './targets.js';
 
@@ -337,20 +337,12 @@ export function getBuildActions(
     queueWarships();
 
     if (troopTransportDesign) {
-      const invasionTargets = getInvasionTargets(state, config);
-      const reachableInvasionTargets = invasionTargets.filter((t) =>
-        reachableStarIds.has(t.starId)
-      ).length;
-
-      if (isAtWar || state.warState === 'alert') {
-        const neededTroopShips = Math.max(
-          config.military.minTroopShips,
-          reachableInvasionTargets,
-          state.warState === 'war' ? config.military.warTroopShips : config.military.minTroopShips
-        );
-        queueTransports(neededTroopShips);
-      } else if (invasionTargets.length > 0) {
-        queueTransports(Math.max(config.military.minTroopShips, reachableInvasionTargets));
+      const requiredTransports = getApprovedInvasionCampaigns(state, config).reduce(
+        (sum, campaign) => sum + campaign.requiredTransports,
+        0
+      );
+      if (requiredTransports > 0) {
+        queueTransports(Math.max(config.military.minTroopShips, requiredTransports));
       } else if (expansionComplete) {
         queueTransports(config.military.minTroopShips);
       }

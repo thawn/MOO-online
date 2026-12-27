@@ -114,6 +114,10 @@ export interface AiMilitaryConfig {
   invasionRiskAversion: number;
   /** Maximum invasion targets assigned per turn. 0 = unlimited. */
   maxInvasionTargets: number;
+  /** Turns of lost trade income counted as an attack cost. */
+  attackTradeHorizonTurns: number;
+  /** Required fractional net margin: gain must exceed cost * (1 + margin). */
+  attackProfitMargin: number;
   /** Allow the AI to spend credits to instant-buy ships. */
   creditBuyEnabled: boolean;
   /** Credits kept unspent as a reserve for upkeep and diplomacy. */
@@ -275,6 +279,8 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
     aggression: 1,
     invasionRiskAversion: 1,
     maxInvasionTargets: 0,
+    attackTradeHorizonTurns: 10,
+    attackProfitMargin: 0.1,
     creditBuyEnabled: true,
     creditBuyMinReserve: 200,
     creditBuyMaxFraction: 0.5,

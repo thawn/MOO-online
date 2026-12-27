@@ -906,6 +906,12 @@ sweetener, and treaty-effect rules, without a dialog:
   hostilities. Acknowledging applies the war declaration and resumes the turn.
   Declaring war lowers both players' standing toward each other, and an AI will
   not seek peace until its war commitment has elapsed.
+- Offensive AI wars, treaty breaks, invasions, and extra troop-transport builds
+  require an approved cost-benefit campaign: diplomatic planet value must exceed
+  projected ship losses, troop losses, lost trade income over 10 turns, and
+  diplomatic transition penalties. Standing loss caused by the defender losing a
+  planet is not charged against the campaign. Wars against an attacker that is
+  already attacking the AI are exempt.
 - **Non-war offers** show the proposed treaty, any compensation, and the
   consequences of acceptance. The player can accept, decline, or make one
   counter-offer.

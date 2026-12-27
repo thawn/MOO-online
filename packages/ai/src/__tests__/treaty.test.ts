@@ -249,7 +249,7 @@ describe('treaty attack thresholds', () => {
     const state = buildState({
       ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
       detectedEnemyShips: [armedShip(10, 2, 2)],
-      exploredPlanets: { '10': enemyPlanet() },
+      exploredPlanets: { '10': enemyPlanet({ population: 10, max_pop: 12 }) },
       diplomaticStates: [{ opponentId: 2, standing: 50, treaty: 'non_aggression' }],
     });
 
@@ -281,7 +281,7 @@ describe('treaty attack thresholds', () => {
     const state = buildState({
       ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
       detectedEnemyShips: [armedShip(10, 2, 2)],
-      exploredPlanets: { '10': enemyPlanet() },
+      exploredPlanets: { '10': enemyPlanet({ population: 10, max_pop: 12 }) },
       diplomaticStates: [{ opponentId: 2, standing: 50, treaty: 'non_aggression' }],
     });
     expect(getTreatyBreakTargets(state)).toEqual([2]);
@@ -302,7 +302,7 @@ describe('treaty attack thresholds', () => {
     const state = buildState({
       ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
       detectedEnemyShips: [armedShip(10, 2, 2)],
-      exploredPlanets: { '10': enemyPlanet() },
+      exploredPlanets: { '10': enemyPlanet({ population: 10, max_pop: 12 }) },
       diplomaticStates: [{ opponentId: 2, standing: 50, treaty: 'non_aggression' }],
     });
 
@@ -394,6 +394,7 @@ describe('offensive war declarations', () => {
     const state = buildState({
       ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
       detectedEnemyShips: [armedShip(10, 2, 2)],
+      exploredPlanets: { '10': enemyPlanet({ population: 10, max_pop: 12 }) },
     });
     const warActions = getOffensiveWarDeclarationActions(state);
     expect(warActions).toContainEqual({
@@ -441,6 +442,7 @@ describe('offensive war declarations', () => {
     const state = buildState({
       ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
       detectedEnemyShips: [armedShip(10, 2, 2)],
+      exploredPlanets: { '10': enemyPlanet({ population: 10, max_pop: 12 }) },
       diplomaticStates: [{ opponentId: 2, standing: -45, posture: 'hostile' }],
     });
     expect(getOffensiveWarDeclarationActions(state)).toContainEqual({
