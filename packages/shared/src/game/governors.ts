@@ -5,6 +5,7 @@ import type { Star } from '../types/star.js';
 import { calculatePlanetStats, computeMinEcoPct, type PlanetSpecialBonus } from './planetStats.js';
 import type { SliderKey, Sliders } from './sliders.js';
 import { canTerraform } from './terraforming.js';
+import { applyPlanetTurnCore, type TurnTerraformingParams } from './planetTurnCore.js';
 
 export const GOVERNOR_TYPES = ['ship', 'research', 'terraform'] as const;
 export type GovernorType = (typeof GOVERNOR_TYPES)[number];
@@ -76,19 +77,134 @@ function allocate(
   return sliders;
 }
 
+function resolveTerraformingParams(
+  planet: Planet,
+  player: Player,
+  terraforming?: TurnTerraformingParams
+): TurnTerraformingParams {
+  if (terraforming) return terraforming;
+  return {
+    terraformLevel: player.terraform_level ?? 0,
+    populationFactors: {},
+    sizePopulation: 0,
+    terraformProgress: planet.terraform_progress ?? 0,
+    terraformCount: planet.terraform_count ?? 0,
+  };
+}
+
+function projectedGdpForSliders(
+  planet: Planet,
+  player: Player,
+  planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+  techBonuses: Record<string, number> | undefined,
+  tf: TurnTerraformingParams,
+  ecoPct: number
+): number {
+  const candidate: Planet = {
+    ...planet,
+    shipResources: 0,
+    defenseResources: 0,
+    industryResources: 100 - ecoPct,
+    ecoResources: ecoPct,
+    researchResources: 0,
+    focus: 'industryResources',
+  };
+  const { planet: projected } = applyPlanetTurnCore(
+    candidate,
+    player,
+    planetSpecials,
+    techBonuses,
+    tf,
+    { governed: true, effectiveFocus: 'industryResources', skipTroopCap: true }
+  );
+  return calculatePlanetStats(projected, player, planetSpecials, techBonuses).current_gdp;
+}
+
+/**
+ * In the industry ramp-up phase, choose the ECO/industry split that maximizes
+ * projected GDP after one turn. Ecology is floored at the amount needed to
+ * avoid generating new pollution.
+ */
+function optimizeRampUpSliders(
+  planet: Planet,
+  player: Player,
+  planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+  techBonuses?: Record<string, number>,
+  terraforming?: TurnTerraformingParams
+): Sliders {
+  const tf = resolveTerraformingParams(planet, player, terraforming);
+  const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
+  const minEco = Math.min(100, Math.max(0, computeMinEcoPct(stats)));
+  const cache = new Map<number, number>();
+  let bestEco = minEco;
+  let bestGdp = -Infinity;
+
+  const evaluate = (ecoPct: number) => {
+    const rounded = Math.round(ecoPct * 100) / 100;
+    let gdp = cache.get(rounded);
+    if (gdp === undefined) {
+      gdp = projectedGdpForSliders(planet, player, planetSpecials, techBonuses, tf, rounded);
+      cache.set(rounded, gdp);
+    }
+    if (gdp > bestGdp + 1e-9 || (Math.abs(gdp - bestGdp) <= 1e-9 && rounded < bestEco)) {
+      bestGdp = gdp;
+      bestEco = rounded;
+    }
+  };
+
+  // Coarse search across integer percentages plus the exact pollution-safe floor.
+  evaluate(minEco);
+  for (let pct = Math.ceil(minEco); pct <= 100; pct++) evaluate(pct);
+  evaluate(100);
+
+  // Refine around the best coarse candidate in 0.01 percentage-point steps.
+  const fineStart = Math.max(minEco, bestEco - 1);
+  const fineEnd = Math.min(100, bestEco + 1);
+  for (let step = Math.ceil(fineStart * 100); step <= Math.floor(fineEnd * 100); step++) {
+    evaluate(step / 100);
+  }
+
+  const ecoResources = bestEco;
+  return {
+    shipResources: 0,
+    defenseResources: 0,
+    industryResources: 100 - ecoResources,
+    ecoResources,
+    researchResources: 0,
+  };
+}
+
+function rampUpAllocation(
+  governor: GovernorType,
+  planet: Planet,
+  player: Player,
+  planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+  techBonuses?: Record<string, number>,
+  terraforming?: TurnTerraformingParams
+): GovernorAllocation {
+  return {
+    governor,
+    sliders: optimizeRampUpSliders(planet, player, planetSpecials, techBonuses, terraforming),
+    focus: 'industryResources',
+  };
+}
+
 function shipAllocation(
   planet: Planet,
   player: Player,
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
-  techBonuses?: Record<string, number>
+  techBonuses?: Record<string, number>,
+  terraforming?: TurnTerraformingParams
 ): GovernorAllocation {
   const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
   const industryCapped = planet.industry >= stats.max_industry;
-  const target: SliderKey = industryCapped ? 'shipResources' : 'industryResources';
+  if (!industryCapped) {
+    return rampUpAllocation('ship', planet, player, planetSpecials, techBonuses, terraforming);
+  }
   return {
     governor: 'ship',
-    sliders: allocate(target, planet, player, planetSpecials, techBonuses),
-    focus: target,
+    sliders: allocate('shipResources', planet, player, planetSpecials, techBonuses),
+    focus: 'shipResources',
   };
 }
 
@@ -98,13 +214,14 @@ export function computeGovernorAllocation(
   player: Player,
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
   techBonuses?: Record<string, number>,
-  star?: Pick<Star, 'governor'> | null
+  star?: Pick<Star, 'governor'> | null,
+  terraforming?: TurnTerraformingParams
 ): GovernorAllocation | null {
   const governor = resolveEffectiveGovernor(planet, star, player);
   if (!governor) return null;
 
   if (governor === 'ship') {
-    return shipAllocation(planet, player, planetSpecials, techBonuses);
+    return shipAllocation(planet, player, planetSpecials, techBonuses, terraforming);
   }
 
   if (governor === 'research') {
@@ -118,16 +235,18 @@ export function computeGovernorAllocation(
   }
 
   if (!canTerraform(planet.environment, player.terraform_level)) {
-    return shipAllocation(planet, player, planetSpecials, techBonuses);
+    return shipAllocation(planet, player, planetSpecials, techBonuses, terraforming);
   }
 
   const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
   const industryCapped = planet.industry >= stats.max_industry;
-  const target: SliderKey = industryCapped ? 'ecoResources' : 'industryResources';
+  if (!industryCapped) {
+    return rampUpAllocation(governor, planet, player, planetSpecials, techBonuses, terraforming);
+  }
   return {
     governor,
-    sliders: allocate(target, planet, player, planetSpecials, techBonuses),
-    focus: target,
+    sliders: allocate('ecoResources', planet, player, planetSpecials, techBonuses),
+    focus: 'ecoResources',
   };
 }
 
@@ -137,9 +256,17 @@ export function applyGovernorToPlanet(
   player: Player,
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
   techBonuses?: Record<string, number>,
-  star?: Pick<Star, 'governor'> | null
+  star?: Pick<Star, 'governor'> | null,
+  terraforming?: TurnTerraformingParams
 ): Planet {
-  const allocation = computeGovernorAllocation(planet, player, planetSpecials, techBonuses, star);
+  const allocation = computeGovernorAllocation(
+    planet,
+    player,
+    planetSpecials,
+    techBonuses,
+    star,
+    terraforming
+  );
   if (!allocation) return planet;
   return {
     ...planet,

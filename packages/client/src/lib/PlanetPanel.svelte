@@ -99,14 +99,32 @@
         : 'industryResources';
   }
 
+  // Terraforming projection helpers
+  const popFactors = $derived(
+    Object.fromEntries(planetEnvironments.map((e) => [e.environment, e.population_factor]))
+  );
+  const sizePop = $derived(planetSizes.find((s) => s.size === planet.size)?.population ?? 8);
+  const tfParams = $derived({
+    terraformLevel: player.terraform_level,
+    populationFactors: popFactors,
+    sizePopulation: sizePop,
+    terraformProgress: planet.terraform_progress,
+    terraformCount: planet.terraform_count,
+  });
+
   const activeGovernor = $derived(
     resolveEffectiveGovernor(planet, { governor: starGovernor }, player)
   );
   const governedAllocation = $derived(
     activeGovernor
-      ? computeGovernorAllocation(planet, player, planetSpecials, techBonuses, {
-          governor: starGovernor,
-        })
+      ? computeGovernorAllocation(
+          planet,
+          player,
+          planetSpecials,
+          techBonuses,
+          { governor: starGovernor },
+          tfParams
+        )
       : null
   );
   const effectiveSliders = $derived(
@@ -132,18 +150,6 @@
 
   const effectiveMaxPop = $derived(Math.max(0.1, planet.max_pop - planet.pollution / 10));
 
-  // Terraforming projection helpers
-  const popFactors = $derived(
-    Object.fromEntries(planetEnvironments.map((e) => [e.environment, e.population_factor]))
-  );
-  const sizePop = $derived(planetSizes.find((s) => s.size === planet.size)?.population ?? 8);
-  const tfParams = $derived({
-    terraformLevel: player.terraform_level,
-    populationFactors: popFactors,
-    sizePopulation: sizePop,
-    terraformProgress: planet.terraform_progress,
-    terraformCount: planet.terraform_count,
-  });
   const isTerraforming = $derived(
     tfParams.terraformLevel > 0 &&
       canTerraform(planet.environment, tfParams.terraformLevel) &&

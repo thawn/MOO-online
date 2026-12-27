@@ -58,13 +58,17 @@ planet, an entire star system, or their empire. Effective assignments resolve
 planet → system → empire; explicit `none` disables inheritance. A governor
 recomputes the planet's sliders before each turn:
 
-- **Ship**: minimum ecology to avoid pollution plus industry until max industry
-  is reached, then minimum ecology plus ship production.
+- **Ship**: during industry ramp-up, balances the ecology and industry sliders
+  to maximize the next-turn GDP projection (using the same next-turn simulation
+  shown in the planet panel), never allocating below the pollution-safe ecology
+  minimum; once max industry is reached, switches to minimum ecology plus ship
+  production.
 - **Research**: 100% ecology while population is at or below 60% of max
   population, then minimum ecology plus research.
-- **Terraforming**: builds industry to its cap, switches to 100% ecology until
-  the next environment is reached, repeats for each available environment level,
-  and finally behaves as the ship governor.
+- **Terraforming**: during industry ramp-up, uses the same GDP-optimal
+  ecology/industry split as the ship governor; once max industry is reached,
+  switches to 100% ecology until the next environment is reached, repeats for
+  each available environment level, and finally behaves as the ship governor.
 
 With no governor, sliders remain manually controlled. Owned planet symbols in
 the side panel and planets modal always show the active effective governor or a
