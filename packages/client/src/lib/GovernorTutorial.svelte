@@ -36,21 +36,21 @@
       case 'planet':
         return {
           title: 'Planet governor',
-          text: "Click a planet's symbol to assign a governor just to that planet, or return it to manual sliders. The blue label shows its active governor, or “No governor” when manual control is in effect.",
+          text: "Click a planet's symbol to assign a governor just to that planet, or return it to manual sliders. The blue label shows its active governor, its defense target when applicable, or “No governor” when manual control is in effect.",
           step: '1 of 3',
           button: 'Next',
         };
       case 'system':
         return {
           title: 'System governor',
-          text: 'This dropdown controls the whole system. Choose a governor, a manual focus with no governor, or inherit the empire default.',
+          text: 'This dropdown controls the whole system. Choose a governor, a manual focus with no governor, or inherit the empire default. Choosing Defense also shows a target input for the number of defenses to build.',
           step: '2 of 3',
           button: 'Next',
         };
       default:
         return {
           title: 'Empire governor',
-          text: 'This dropdown applies a governor or manual focus to every planet without a planet or system override.',
+          text: 'This dropdown applies a governor or manual focus to every planet without a planet or system override. Choosing Defense also shows an empire-wide defense target input.',
           step: '3 of 3',
           button: 'Done',
         };
@@ -165,6 +165,10 @@
       <p>AI governors automatically adjust a planet's resource sliders every turn:</p>
       <ul>
         <li><strong>Ship</strong> — builds industry to its cap, then focuses ship production.</li>
+        <li>
+          <strong>Defense</strong> — builds toward a chosen number of defenses, then switches to ship
+          production.
+        </li>
         <li><strong>Research</strong> — grows population with ecology, then focuses research.</li>
         <li>
           <strong>Terraforming</strong> — alternates industry and ecology to improve the environment.

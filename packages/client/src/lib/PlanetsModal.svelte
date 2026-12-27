@@ -339,6 +339,7 @@
         onInvadeCountChange={setInvadeCount}
         {onSliderChange}
         starGovernor={starsById.get(p.star_id)?.governor ?? 'inherit'}
+        starGovernorDefenseTarget={starsById.get(p.star_id)?.governor_defense_target ?? 1}
       />
     {/each}
   </div>

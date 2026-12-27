@@ -42,6 +42,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "environment",
       "focus",
       "governor",
+      "governor_defense_target",
       "id",
       "industry",
       "industryResources",
@@ -138,6 +139,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "diplomacy_enabled",
       "empire_focus",
       "empire_governor",
+      "empire_governor_defense_target",
       "ftl_speed",
       "gdp",
       "governors_enabled",
@@ -263,6 +265,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "deployment_attack_targets",
       "deployment_target_star_id",
       "governor",
+      "governor_defense_target",
       "id",
       "name",
       "system_focus",
@@ -327,6 +330,7 @@ export interface PlanetsRow {
   'environment': string | null;
   'focus': string | null;
   'governor': string;
+  'governor_defense_target': number;
   'id': number;
   'industry': number | null;
   'industryResources': number | null;
@@ -423,6 +427,7 @@ export interface PlayersRow {
   'diplomacy_enabled': number;
   'empire_focus': string;
   'empire_governor': string;
+  'empire_governor_defense_target': number;
   'ftl_speed': number;
   'gdp': number;
   'governors_enabled': number;
@@ -551,6 +556,7 @@ export interface StarsRow {
   'deployment_attack_targets': string | null;
   'deployment_target_star_id': number | null;
   'governor': string;
+  'governor_defense_target': number;
   'id': number;
   'name': string | null;
   'system_focus': string | null;

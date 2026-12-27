@@ -10,6 +10,7 @@ export type PlanetInsert = Omit<
   | 'pollution'
   | 'focus'
   | 'governor'
+  | 'governor_defense_target'
   | 'lockedSliders'
   | 'shipResources'
   | 'defenseResources'
@@ -21,14 +22,14 @@ export type PlanetInsert = Omit<
 >;
 
 const SELECT_COLS = `id, star_id, name, environment, size, special, max_pop, owner_id,
-  industry, population, defense, troops, pollution, focus, governor, lockedSliders,
+  industry, population, defense, troops, pollution, focus, governor, governor_defense_target, lockedSliders,
   shipResources, defenseResources, industryResources, ecoResources, researchResources,
   terraform_progress, terraform_count`;
 
 const UPDATE_PLANET_SQL = `UPDATE planets SET
   name=?, environment=?, size=?, special=?, max_pop=?,
   owner_id=?, industry=?, population=?, defense=?, troops=?, pollution=?,
-  focus=?, governor=?, lockedSliders=?, shipResources=?, defenseResources=?, industryResources=?,
+  focus=?, governor=?, governor_defense_target=?, lockedSliders=?, shipResources=?, defenseResources=?, industryResources=?,
   ecoResources=?, researchResources=?, terraform_progress=?, terraform_count=?
   WHERE id=?`;
 
@@ -47,6 +48,7 @@ function planetUpdateParams(planet: Planet): any[] {
     planet.pollution,
     planet.focus,
     planet.governor ?? 'inherit',
+    planet.governor_defense_target ?? 1,
     planet.lockedSliders,
     planet.shipResources,
     planet.defenseResources,

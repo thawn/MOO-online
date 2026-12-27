@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS players (
    diplomacy_enabled INTEGER NOT NULL DEFAULT 0,
    governors_enabled INTEGER NOT NULL DEFAULT 0,
    empire_governor TEXT NOT NULL DEFAULT 'none',
+   empire_governor_defense_target INT NOT NULL DEFAULT 1,
    credits DOUBLE NOT NULL DEFAULT 1000,
    war_threshold_pp INTEGER NOT NULL DEFAULT 1000,
    aggression_factor REAL NOT NULL DEFAULT 1.0,
@@ -205,6 +206,7 @@ CREATE TABLE IF NOT EXISTS planets (
   pollution DOUBLE DEFAULT 0,
   focus TEXT DEFAULT 'industryResources',
   governor TEXT NOT NULL DEFAULT 'inherit',
+  governor_defense_target INT NOT NULL DEFAULT 1,
   lockedSliders TEXT DEFAULT '',
   shipResources DOUBLE DEFAULT 0,
   defenseResources DOUBLE DEFAULT 0,
@@ -246,6 +248,7 @@ CREATE TABLE IF NOT EXISTS stars (
   y DOUBLE NOT NULL,
   system_focus TEXT DEFAULT NULL,
   governor TEXT NOT NULL DEFAULT 'inherit',
+  governor_defense_target INT NOT NULL DEFAULT 1,
   deployment_target_star_id INT DEFAULT NULL,
   deployment_attack_targets TEXT DEFAULT NULL,
   defend_only_owners TEXT NOT NULL DEFAULT ''

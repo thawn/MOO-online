@@ -64,6 +64,11 @@ changes, and recomputed again before each turn:
   shown in the planet panel), never allocating below the pollution-safe ecology
   minimum; once max industry is reached, switches to minimum ecology plus ship
   production.
+- **Defense**: uses the same GDP-optimal ramp-up as Ship, then allocates
+  minimum ecology plus defense production until it reaches its configured
+  planetary-defense target, after which it behaves like the Ship governor.
+  Defense targets are inherited from the scope that supplies the governor
+  (planet, system, or empire).
 - **Research**: 100% ecology while population is at or below 60% of max
   population, then minimum ecology plus research.
 - **Terraforming**: during industry ramp-up, uses the same GDP-optimal

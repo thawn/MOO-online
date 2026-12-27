@@ -5,7 +5,7 @@ import type { Star } from '@mooo/shared';
 export const StarsRepo = {
   async getAll(): Promise<Star[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT id, type, name, x, y, system_focus, governor, deployment_target_star_id, deployment_attack_targets, defend_only_owners FROM stars'
+      'SELECT id, type, name, x, y, system_focus, governor, governor_defense_target, deployment_target_star_id, deployment_attack_targets, defend_only_owners FROM stars'
     );
     return rows as Star[];
   },

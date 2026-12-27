@@ -56,3 +56,35 @@ export async function setEmpireFocusOrGovernor(
   });
   await gameStore.load(currentPlayer);
 }
+
+export async function setPlanetDefenseTarget(
+  currentPlayer: number,
+  planetId: number,
+  target: number
+): Promise<void> {
+  await api.storeUserInput({
+    currentPlayer,
+    planets: { [planetId]: { governor_defense_target: target } },
+  });
+  await gameStore.load(currentPlayer);
+}
+
+export async function setSystemDefenseTarget(
+  currentPlayer: number,
+  starId: number,
+  target: number
+): Promise<void> {
+  await api.storeUserInput({
+    currentPlayer,
+    stars: { [starId]: { governor_defense_target: target } },
+  });
+  await gameStore.load(currentPlayer);
+}
+
+export async function setEmpireDefenseTarget(currentPlayer: number, target: number): Promise<void> {
+  await api.storeUserInput({
+    currentPlayer,
+    players: { [currentPlayer]: { empire_governor_defense_target: target } },
+  });
+  await gameStore.load(currentPlayer);
+}

@@ -13,7 +13,7 @@
   } from '@lucide/svelte';
   import Icon from './Icon.svelte';
   import { EMPIRE_FOCUS_OPTIONS } from './uiConstants.js';
-  import { setEmpireFocusOrGovernor } from './governorActions.js';
+  import { setEmpireDefenseTarget, setEmpireFocusOrGovernor } from './governorActions.js';
   import {
     GOVERNOR_LABELS,
     getEmpireChoiceLabel,
@@ -66,6 +66,14 @@
       await setEmpireFocusOrGovernor(currentPlayerData.id, value);
     } catch {
       // Keep the current assignment if rejected.
+    }
+  }
+  async function changeDefenseTarget(target: number) {
+    if (!currentPlayerData) return;
+    try {
+      await setEmpireDefenseTarget(currentPlayerData.id, target);
+    } catch {
+      // Keep the current target if rejected.
     }
   }
 </script>
@@ -165,6 +173,19 @@
           {/if}
         </select>
       </span>
+      {#if (currentPlayerData?.governors_enabled ?? 0) > 0 && currentPlayerData?.empire_governor === 'defense'}
+        <input
+          class="empire-defense-target"
+          type="number"
+          min="0"
+          step="1"
+          title="Planetary defenses to build"
+          aria-label="Empire defense target"
+          value={currentPlayerData.empire_governor_defense_target ?? 1}
+          disabled={loading || empireFocusSaving}
+          onchange={(e) => changeDefenseTarget(Number((e.currentTarget as HTMLInputElement).value))}
+        />
+      {/if}
       {@render creditsButton('')}
       {@render endTurnButton('')}
     </div>
@@ -369,6 +390,17 @@
   .empire-focus-label {
     color: #58a6ff;
     opacity: 0.8;
+  }
+
+  .empire-defense-target {
+    background: #102a43;
+    border: 1px solid #58a6ff;
+    border-radius: 4px;
+    color: #58a6ff;
+    font-family: monospace;
+    font-size: 0.75rem;
+    padding: 0.45rem 0.35rem;
+    width: 4.5rem;
   }
 
   .empire-focus-select {

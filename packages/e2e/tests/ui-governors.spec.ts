@@ -83,6 +83,7 @@ test('system and empire governors live in the existing focus dropdowns', async (
   expect(optionTexts).toContain('Use empire default');
   expect(optionTexts).toContain('No governor — use empire focus');
   expect(optionTexts).toContain('Governor: Ship');
+  expect(optionTexts).toContain('Governor: Defense');
 
   const systemSaved = page.waitForResponse(
     (response) => response.url().endsWith('/api/store_user_input') && response.ok()
@@ -115,6 +116,7 @@ test('system and empire governors live in the existing focus dropdowns', async (
   const empireSelect = playersDialog.locator('[data-governor-chooser="empire"]');
   const empireOptions = await empireSelect.locator('option').allTextContents();
   expect(empireOptions).toContain('Governor: Research');
+  expect(empireOptions).toContain('Governor: Defense');
   expect(empireOptions).toContain('Industry');
 
   const empireSaved = page.waitForResponse(
@@ -171,4 +173,89 @@ test('starting a new game resets tutorial seen to false', async ({ request, page
   await page.reload();
   await waitForReady(page);
   await expect(intro).toBeVisible();
+});
+
+test('defense governor exposes and persists planet, system, and empire targets', async ({
+  request,
+  page,
+}) => {
+  await seedWithOpts(request, {
+    grant_techs: { '1': ['Administrative Governors'] },
+  });
+  await page.addInitScript((key) => localStorage.setItem(key, 'true'), TUTORIAL_KEY);
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+
+  const systemSelect = page.locator('.sidebar .star-focus-select');
+  const systemSaved = page.waitForResponse(
+    (response) => response.url().endsWith('/api/store_user_input') && response.ok()
+  );
+  await systemSelect.selectOption('governor:defense');
+  await systemSaved;
+  const systemTarget = page.locator('.star-defense-target');
+  await expect(systemTarget).toBeVisible();
+  await expect(systemTarget).toHaveValue('1');
+
+  const targetSaved = page.waitForResponse(
+    (response) => response.url().endsWith('/api/store_user_input') && response.ok()
+  );
+  await systemTarget.fill('5');
+  await systemTarget.blur();
+  await targetSaved;
+  const state = (await getGameState(request, 1)) as {
+    stars: Array<{ id: number; governor: string; governor_defense_target: number }>;
+  };
+  expect(state.stars.find((s) => s.id === 1)?.governor).toBe('defense');
+  expect(state.stars.find((s) => s.id === 1)?.governor_defense_target).toBe(5);
+
+  const planetSymbol = page.locator('.sidebar .planet-symbol-btn').first();
+  await planetSymbol.click();
+  const planetSaved = page.waitForResponse(
+    (response) => response.url().endsWith('/api/store_user_input') && response.ok()
+  );
+  await page.locator('.governor-menu').getByRole('button', { name: 'Defense' }).click();
+  await planetSaved;
+  const planetTarget = page.locator('.governor-target input');
+  await expect(planetTarget).toBeVisible();
+  const planetTargetSaved = page.waitForResponse(
+    (response) => response.url().endsWith('/api/store_user_input') && response.ok()
+  );
+  await planetTarget.fill('2');
+  await planetTarget.blur();
+  await planetTargetSaved;
+  const planetState = (await getGameState(request, 1)) as {
+    planets: {
+      owned: Record<string, { governor: string; governor_defense_target: number }>;
+    };
+  };
+  expect(planetState.planets.owned['1'].governor).toBe('defense');
+  expect(planetState.planets.owned['1'].governor_defense_target).toBe(2);
+  await planetSymbol.click();
+
+  await page.locator('header').getByRole('button', { name: 'Players', exact: true }).click();
+  const playersDialog = page.getByRole('dialog', { name: 'Players' });
+  await playersDialog.locator('.own-player').click();
+  const empireSelect = playersDialog.locator('[data-governor-chooser="empire"]');
+  const empireSaved = page.waitForResponse(
+    (response) => response.url().endsWith('/api/store_user_input') && response.ok()
+  );
+  await empireSelect.selectOption('governor:defense');
+  await empireSaved;
+  const empireTarget = playersDialog.locator('.empire-defense-target');
+  await expect(empireTarget).toBeVisible();
+  await expect(page.locator('header .empire-defense-target')).toBeVisible();
+
+  const empireTargetSaved = page.waitForResponse(
+    (response) => response.url().endsWith('/api/store_user_input') && response.ok()
+  );
+  await empireTarget.fill('3');
+  await empireTarget.blur();
+  await empireTargetSaved;
+  const playerState = (await getGameState(request, 1)) as {
+    players: {
+      player: Record<string, { empire_governor: string; empire_governor_defense_target: number }>;
+    };
+  };
+  expect(playerState.players.player['1'].empire_governor).toBe('defense');
+  expect(playerState.players.player['1'].empire_governor_defense_target).toBe(3);
 });

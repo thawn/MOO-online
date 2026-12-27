@@ -14,7 +14,7 @@
     getEnvironmentTier,
     getPlanetSizeClass,
     isEnvironmentColonizable,
-    resolveEffectiveGovernor,
+    resolveEffectiveGovernorAssignment,
     GOVERNOR_TYPES,
   } from '@mooo/shared';
   import { Coins, Factory, Radiation, Shield, Sprout, Sword, User } from '@lucide/svelte';
@@ -23,7 +23,7 @@
   import InlineRename from './InlineRename.svelte';
   import PlanetPanel from './PlanetPanel.svelte';
   import { opponentName } from './diplomacy.js';
-  import { setPlanetGovernor } from './governorActions.js';
+  import { setPlanetDefenseTarget, setPlanetGovernor } from './governorActions.js';
 
   interface Props {
     planet: PlanetWithStats;
@@ -57,6 +57,7 @@
     onInvadeCountChange: (planetId: number, count: number) => void;
     onSliderChange: (planetId: number, sliders: Record<SliderKey, number>) => void;
     starGovernor?: string;
+    starGovernorDefenseTarget?: number;
   }
 
   let {
@@ -91,6 +92,7 @@
     onInvadeCountChange,
     onSliderChange,
     starGovernor = 'inherit',
+    starGovernorDefenseTarget = 1,
   }: Props = $props();
 
   const ownerColor = $derived(playerColors[p.owner_id ?? -1] ?? '#8b949e');
@@ -99,23 +101,46 @@
   );
   const isOwned = $derived(p.owner_id === currentPlayerId);
   const governorsEnabled = $derived((currentPlayerData?.governors_enabled ?? 0) > 0);
-  const effectiveGovernor = $derived(
+  const effectiveGovernorInfo = $derived(
     isOwned && currentPlayerData
-      ? resolveEffectiveGovernor(p, { governor: starGovernor }, currentPlayerData)
+      ? resolveEffectiveGovernorAssignment(
+          p,
+          {
+            governor: starGovernor,
+            governor_defense_target: starGovernorDefenseTarget,
+          },
+          currentPlayerData
+        )
       : null
   );
+  const effectiveGovernor = $derived(effectiveGovernorInfo?.governor ?? null);
   const governorLabels: Record<string, string> = {
     ship: 'Ship',
+    defense: 'Defense',
     research: 'Research',
     terraform: 'Terraform',
   };
+  const governorBadge = $derived(
+    effectiveGovernorInfo
+      ? effectiveGovernorInfo.governor === 'defense'
+        ? `Defense ${effectiveGovernorInfo.defenseTarget}`
+        : governorLabels[effectiveGovernorInfo.governor]
+      : 'No governor'
+  );
   let governorMenuOpen = $state(false);
   async function chooseGovernor(value: string) {
-    governorMenuOpen = false;
+    governorMenuOpen = value === 'defense';
     try {
       await setPlanetGovernor(currentPlayerId, p.id, value);
     } catch {
       // Keep current assignment if the server rejects it.
+    }
+  }
+  async function chooseDefenseTarget(target: number) {
+    try {
+      await setPlanetDefenseTarget(currentPlayerId, p.id, target);
+    } catch {
+      // Keep current target if the server rejects it.
     }
   }
   const isColonizable = $derived(
@@ -144,7 +169,7 @@
     <div class="planet-symbol-wrap">
       {#if isOwned && governorsEnabled}
         <span class="governor-badge" class:no-governor={!effectiveGovernor}>
-          {effectiveGovernor ? governorLabels[effectiveGovernor] : 'No governor'}
+          {governorBadge}
         </span>
       {/if}
       <button
@@ -180,6 +205,20 @@
               {governorLabels[governor]}
             </button>
           {/each}
+          {#if p.governor === 'defense'}
+            <label class="governor-target" onclick={(e) => e.stopPropagation()}>
+              <span>Defenses to build</span>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={p.governor_defense_target ?? 1}
+                onclick={(e) => e.stopPropagation()}
+                onchange={(e) =>
+                  chooseDefenseTarget(Number((e.currentTarget as HTMLInputElement).value))}
+              />
+            </label>
+          {/if}
         </div>
       {/if}
     </div>
@@ -284,6 +323,7 @@
           {highlightSlider}
           {isStandDown}
           {starGovernor}
+          {starGovernorDefenseTarget}
         />
       </div>
     {:else}
@@ -581,5 +621,21 @@
   }
   .governor-menu button:hover {
     background: #21262d;
+  }
+  .governor-target {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.3rem 0.4rem;
+    color: #58a6ff;
+    font-size: 0.65rem;
+  }
+  .governor-target input {
+    background: #102a43;
+    border: 1px solid #58a6ff;
+    border-radius: 3px;
+    color: #58a6ff;
+    width: 5rem;
+    padding: 0.15rem 0.25rem;
   }
 </style>

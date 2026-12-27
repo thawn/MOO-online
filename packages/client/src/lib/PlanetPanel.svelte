@@ -31,8 +31,7 @@
     estimateTerraformingTurns,
     TERRAFORM_POP_THRESHOLD,
     computeGovernorAllocation,
-    resolveEffectiveGovernor,
-    GOVERNOR_TYPES,
+    resolveEffectiveGovernorAssignment,
   } from '@mooo/shared';
   import type { SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate, pendingPlanetUpdates } from '../stores/gameStore.js';
@@ -49,6 +48,7 @@
     highlightSlider,
     isStandDown = false,
     starGovernor = 'inherit',
+    starGovernorDefenseTarget = 1,
   }: {
     planet: PlanetWithStats;
     player: Player;
@@ -63,6 +63,7 @@
     /** True when the player has issued a defend-only order at this star system. */
     isStandDown?: boolean;
     starGovernor?: string;
+    starGovernorDefenseTarget?: number;
   } = $props();
 
   /**
@@ -113,7 +114,11 @@
   });
 
   const activeGovernor = $derived(
-    resolveEffectiveGovernor(planet, { governor: starGovernor }, player)
+    resolveEffectiveGovernorAssignment(
+      planet,
+      { governor: starGovernor, governor_defense_target: starGovernorDefenseTarget },
+      player
+    )
   );
   const governedAllocation = $derived(
     activeGovernor
@@ -122,7 +127,7 @@
           player,
           planetSpecials,
           techBonuses,
-          { governor: starGovernor },
+          { governor: starGovernor, governor_defense_target: starGovernorDefenseTarget },
           tfParams
         )
       : null

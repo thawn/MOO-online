@@ -7,6 +7,7 @@ export const USER_WRITABLE_COLUMNS = {
     'name',
     'focus',
     'governor',
+    'governor_defense_target',
     'lockedSliders',
     'shipResources',
     'defenseResources',
@@ -14,9 +15,9 @@ export const USER_WRITABLE_COLUMNS = {
     'ecoResources',
     'researchResources',
   ],
-  stars: ['name', 'system_focus', 'governor'],
+  stars: ['name', 'system_focus', 'governor', 'governor_defense_target'],
   ships: ['name', 'is_retreating'],
-  players: ['empire_focus', 'empire_governor'],
+  players: ['empire_focus', 'empire_governor', 'empire_governor_defense_target'],
 } as const;
 
 export type UserWritableTable = keyof typeof USER_WRITABLE_COLUMNS;

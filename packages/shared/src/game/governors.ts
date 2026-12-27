@@ -1,13 +1,12 @@
 import { GOVERNOR_RESEARCH_POP_THRESHOLD } from '../config/generatedConstants.js';
 import type { Planet } from '../types/planet.js';
 import type { Player } from '../types/player.js';
-import type { Star } from '../types/star.js';
 import { calculatePlanetStats, computeMinEcoPct, type PlanetSpecialBonus } from './planetStats.js';
 import type { SliderKey, Sliders } from './sliders.js';
 import { canTerraform } from './terraforming.js';
 import { applyPlanetTurnCore, type TurnTerraformingParams } from './planetTurnCore.js';
 
-export const GOVERNOR_TYPES = ['ship', 'research', 'terraform'] as const;
+export const GOVERNOR_TYPES = ['ship', 'defense', 'research', 'terraform'] as const;
 export type GovernorType = (typeof GOVERNOR_TYPES)[number];
 
 export const GOVERNOR_ASSIGNMENTS = ['inherit', 'none', ...GOVERNOR_TYPES] as const;
@@ -23,12 +22,39 @@ export function isGovernorAssignment(
   return value != null && (GOVERNOR_ASSIGNMENTS as readonly string[]).includes(value);
 }
 
-/** Resolve the active governor for a planet: planet → system → empire. */
-export function resolveEffectiveGovernor(
-  planet: Pick<Planet, 'governor'>,
-  star: Pick<Star, 'governor'> | null | undefined,
-  player: Pick<Player, 'empire_governor' | 'governors_enabled'>
-): GovernorType | null {
+export interface PlanetGovernorSource {
+  governor?: string;
+  governor_defense_target?: number;
+}
+
+export interface StarGovernorSource {
+  governor?: string;
+  governor_defense_target?: number;
+}
+
+export interface PlayerGovernorSource {
+  empire_governor?: string;
+  empire_governor_defense_target?: number;
+  governors_enabled?: number;
+}
+
+export interface EffectiveGovernor {
+  governor: GovernorType;
+  source: 'planet' | 'system' | 'empire';
+  defenseTarget: number;
+}
+
+function normalizeDefenseTarget(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 1;
+  return Math.max(0, value);
+}
+
+/** Resolve the active governor and its source/target: planet → system → empire. */
+export function resolveEffectiveGovernorAssignment(
+  planet: PlanetGovernorSource,
+  star: StarGovernorSource | null | undefined,
+  player: PlayerGovernorSource
+): EffectiveGovernor | null {
   if ((player.governors_enabled ?? 0) <= 0) return null;
 
   const resolve = (value: string | null | undefined): GovernorType | 'inherit' | 'none' => {
@@ -37,13 +63,41 @@ export function resolveEffectiveGovernor(
   };
 
   const planetValue = resolve(planet.governor);
-  if (planetValue !== 'inherit') return planetValue === 'none' ? null : planetValue;
+  if (planetValue !== 'inherit') {
+    if (planetValue === 'none') return null;
+    return {
+      governor: planetValue,
+      source: 'planet',
+      defenseTarget: normalizeDefenseTarget(planet.governor_defense_target),
+    };
+  }
 
   const systemValue = resolve(star?.governor);
-  if (systemValue !== 'inherit') return systemValue === 'none' ? null : systemValue;
+  if (systemValue !== 'inherit') {
+    if (systemValue === 'none') return null;
+    return {
+      governor: systemValue,
+      source: 'system',
+      defenseTarget: normalizeDefenseTarget(star?.governor_defense_target),
+    };
+  }
 
   const empireValue = resolve(player.empire_governor);
-  return isGovernorType(empireValue) ? empireValue : null;
+  if (!isGovernorType(empireValue)) return null;
+  return {
+    governor: empireValue,
+    source: 'empire',
+    defenseTarget: normalizeDefenseTarget(player.empire_governor_defense_target),
+  };
+}
+
+/** Resolve the active governor type for a planet: planet → system → empire. */
+export function resolveEffectiveGovernor(
+  planet: PlanetGovernorSource,
+  star: StarGovernorSource | null | undefined,
+  player: PlayerGovernorSource
+): GovernorType | null {
+  return resolveEffectiveGovernorAssignment(planet, star, player)?.governor ?? null;
 }
 
 export interface GovernorAllocation {
@@ -189,6 +243,20 @@ function rampUpAllocation(
   };
 }
 
+function finalShipAllocation(
+  governor: GovernorType,
+  planet: Planet,
+  player: Player,
+  planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+  techBonuses?: Record<string, number>
+): GovernorAllocation {
+  return {
+    governor,
+    sliders: allocate('shipResources', planet, player, planetSpecials, techBonuses),
+    focus: 'shipResources',
+  };
+}
+
 function shipAllocation(
   planet: Planet,
   player: Player,
@@ -201,11 +269,30 @@ function shipAllocation(
   if (!industryCapped) {
     return rampUpAllocation('ship', planet, player, planetSpecials, techBonuses, terraforming);
   }
-  return {
-    governor: 'ship',
-    sliders: allocate('shipResources', planet, player, planetSpecials, techBonuses),
-    focus: 'shipResources',
-  };
+  return finalShipAllocation('ship', planet, player, planetSpecials, techBonuses);
+}
+
+function defenseAllocation(
+  planet: Planet,
+  player: Player,
+  planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+  defenseTarget: number,
+  techBonuses?: Record<string, number>,
+  terraforming?: TurnTerraformingParams
+): GovernorAllocation {
+  const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
+  const industryCapped = planet.industry >= stats.max_industry;
+  if (!industryCapped) {
+    return rampUpAllocation('defense', planet, player, planetSpecials, techBonuses, terraforming);
+  }
+  if (planet.defense < defenseTarget) {
+    return {
+      governor: 'defense',
+      sliders: allocate('defenseResources', planet, player, planetSpecials, techBonuses),
+      focus: 'defenseResources',
+    };
+  }
+  return finalShipAllocation('defense', planet, player, planetSpecials, techBonuses);
 }
 
 /** Compute the slider allocation and focus for the planet's effective governor. */
@@ -214,14 +301,26 @@ export function computeGovernorAllocation(
   player: Player,
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
   techBonuses?: Record<string, number>,
-  star?: Pick<Star, 'governor'> | null,
+  star?: StarGovernorSource | null,
   terraforming?: TurnTerraformingParams
 ): GovernorAllocation | null {
-  const governor = resolveEffectiveGovernor(planet, star, player);
-  if (!governor) return null;
+  const effective = resolveEffectiveGovernorAssignment(planet, star, player);
+  if (!effective) return null;
+  const governor = effective.governor;
 
   if (governor === 'ship') {
     return shipAllocation(planet, player, planetSpecials, techBonuses, terraforming);
+  }
+
+  if (governor === 'defense') {
+    return defenseAllocation(
+      planet,
+      player,
+      planetSpecials,
+      effective.defenseTarget,
+      techBonuses,
+      terraforming
+    );
   }
 
   if (governor === 'research') {
@@ -256,7 +355,7 @@ export function applyGovernorToPlanet(
   player: Player,
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
   techBonuses?: Record<string, number>,
-  star?: Pick<Star, 'governor'> | null,
+  star?: StarGovernorSource | null,
   terraforming?: TurnTerraformingParams
 ): Planet {
   const allocation = computeGovernorAllocation(

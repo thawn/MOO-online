@@ -21,6 +21,10 @@ import { applyGovernorAssignments } from './applyGovernorAssignments.js';
 import type { ServiceResult } from './types.js';
 
 const NUMERIC_SLIDER_COLUMNS = new Set<string>(SLIDER_KEYS);
+const DEFENSE_TARGET_COLUMNS = new Set<string>([
+  'governor_defense_target',
+  'empire_governor_defense_target',
+]);
 
 export async function storeUserInput(
   currentPlayer: number,
@@ -82,9 +86,13 @@ export async function storeUserInput(
         }
 
         const hasGovernorUpdate =
-          (table === 'planets' && 'governor' in updateRecord) ||
-          (table === 'stars' && 'governor' in updateRecord) ||
-          (table === 'players' && 'empire_governor' in updateRecord);
+          (table === 'planets' &&
+            ('governor' in updateRecord || 'governor_defense_target' in updateRecord)) ||
+          (table === 'stars' &&
+            ('governor' in updateRecord || 'governor_defense_target' in updateRecord)) ||
+          (table === 'players' &&
+            ('empire_governor' in updateRecord ||
+              'empire_governor_defense_target' in updateRecord));
         if (hasGovernorUpdate) {
           governorAssignmentChanged = true;
           if (table === 'stars') {
@@ -111,6 +119,21 @@ export async function storeUserInput(
               return fail(400, `Invalid empire governor assignment: ${String(value)}`);
             }
             if (isGovernorType(value as string) && (actingPlayer?.governors_enabled ?? 0) <= 0) {
+              return fail(403, 'Administrative Governors (Sociology level 6) required');
+            }
+          }
+
+          if (DEFENSE_TARGET_COLUMNS.has(col)) {
+            const target = value;
+            if (
+              typeof target !== 'number' ||
+              !Number.isInteger(target) ||
+              target < 0 ||
+              target > 100000
+            ) {
+              return fail(400, `Invalid defense target: ${String(value)}`);
+            }
+            if ((actingPlayer?.governors_enabled ?? 0) <= 0) {
               return fail(403, 'Administrative Governors (Sociology level 6) required');
             }
           }

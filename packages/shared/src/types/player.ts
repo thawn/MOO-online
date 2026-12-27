@@ -15,6 +15,7 @@ export interface Player extends Omit<
   | 'ai_difficulty'
   | 'diplomacy_enabled'
   | 'empire_governor'
+  | 'empire_governor_defense_target'
   | 'governors_enabled'
   | 'trade_revenue_factor'
   | 'treaty_threshold_factor'
@@ -28,6 +29,7 @@ export interface Player extends Omit<
   ai_difficulty: PlayerControlOption;
   diplomacy_enabled?: number;
   empire_governor?: string;
+  empire_governor_defense_target?: number;
   governors_enabled?: number;
   trade_revenue_factor?: number;
   treaty_threshold_factor?: number;

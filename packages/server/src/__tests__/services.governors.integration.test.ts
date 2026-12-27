@@ -162,3 +162,56 @@ describe('immediate governor application', () => {
     expect(manual!.ecoResources).toBe(governed!.ecoResources);
   });
 });
+
+describe('defense governor integration', () => {
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    await seedMinimalGame();
+    await pool.execute('UPDATE players SET governors_enabled = 1 WHERE id = 1');
+    await pool.execute(
+      'UPDATE planets SET max_pop = 9.6, industry = 100, defense = 0, defenseResources = 0, shipResources = 0, industryResources = 100, ecoResources = 0 WHERE id = 1'
+    );
+  });
+
+  afterEach(async () => {
+    await currentPool.close();
+  });
+
+  it('immediately converts resources to defense until the target is reached', async () => {
+    expect(
+      (
+        await storeUserInput(1, {
+          planets: { 1: { governor: 'defense', governor_defense_target: 5 } },
+        })
+      ).ok
+    ).toBe(true);
+    const building = await PlanetsRepo.getById(1);
+    expect(building!.defenseResources).toBeGreaterThan(0);
+    expect(building!.shipResources).toBe(0);
+
+    expect((await storeUserInput(1, { planets: { 1: { governor_defense_target: 0 } } })).ok).toBe(
+      true
+    );
+    const shipFallback = await PlanetsRepo.getById(1);
+    expect(shipFallback!.defenseResources).toBe(0);
+    expect(shipFallback!.shipResources).toBeGreaterThan(0);
+  });
+
+  it('uses inherited system defense targets and rejects invalid targets', async () => {
+    expect(
+      (
+        await storeUserInput(1, {
+          stars: { 1: { governor: 'defense', governor_defense_target: 3 } },
+        })
+      ).ok
+    ).toBe(true);
+    const planet = await PlanetsRepo.getById(1);
+    expect(planet!.defenseResources).toBeGreaterThan(0);
+    expect(planet!.shipResources).toBe(0);
+
+    const invalid = await storeUserInput(1, {
+      planets: { 1: { governor_defense_target: -1 } },
+    });
+    expect(invalid.ok).toBe(false);
+  });
+});

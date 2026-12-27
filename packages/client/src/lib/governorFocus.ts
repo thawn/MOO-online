@@ -3,6 +3,7 @@ import { EMPIRE_FOCUS_OPTIONS, FOCUS_LABELS } from './uiConstants.js';
 
 export const GOVERNOR_LABELS: Record<GovernorType, string> = {
   ship: 'Governor: Ship',
+  defense: 'Governor: Defense',
   research: 'Governor: Research',
   terraform: 'Governor: Terraform',
 };

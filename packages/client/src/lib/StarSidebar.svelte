@@ -17,7 +17,7 @@
   import ShipPanel from './ShipPanel.svelte';
   import { isDefendOnlyOwner } from './diplomacy.js';
   import { EMPIRE_FOCUS_OPTIONS } from './uiConstants.js';
-  import { setSystemFocusOrGovernor } from './governorActions.js';
+  import { setSystemDefenseTarget, setSystemFocusOrGovernor } from './governorActions.js';
   import {
     GOVERNOR_LABELS,
     SYSTEM_GOVERNOR_VALUE,
@@ -162,6 +162,13 @@
       // Ignore invalid assignment; server remains source of truth.
     }
   }
+  async function changeSystemDefenseTarget(starId: number, target: number) {
+    try {
+      await setSystemDefenseTarget(currentPlayerId, starId, target);
+    } catch {
+      // Ignore invalid target; server remains source of truth.
+    }
+  }
 
   const deploymentTargetStarId = $derived(sidebarStarData?.deployment_target_star_id ?? null);
 
@@ -270,6 +277,23 @@
             {/each}
           {/if}
         </select>
+        {#if governorsEnabled && sidebarStarData.governor === 'defense'}
+          <input
+            class="star-defense-target"
+            type="number"
+            min="0"
+            step="1"
+            title="Planetary defenses to build"
+            aria-label="System defense target"
+            value={sidebarStarData.governor_defense_target ?? 1}
+            onclick={(e) => e.stopPropagation()}
+            onchange={(e) =>
+              changeSystemDefenseTarget(
+                sidebarStarData.id,
+                Number((e.currentTarget as HTMLInputElement).value)
+              )}
+          />
+        {/if}
       </div>
     {/if}
   </div>
@@ -310,6 +334,7 @@
         {onInvadeCountChange}
         {onSliderChange}
         starGovernor={sidebarStarData?.governor ?? 'inherit'}
+        starGovernorDefenseTarget={sidebarStarData?.governor_defense_target ?? 1}
       />
     {/each}
   </div>
@@ -433,6 +458,17 @@
   .star-focus-select optgroup {
     background: #0d1117;
     color: #c9d1d9;
+  }
+
+  .star-defense-target {
+    background: #102a43;
+    border: 1px solid #58a6ff;
+    border-radius: 3px;
+    color: #58a6ff;
+    font-family: monospace;
+    font-size: 0.7rem;
+    padding: 0.15rem 0.3rem;
+    width: 4.5rem;
   }
 
   .star-focus-wrapper {

@@ -4,7 +4,7 @@
   import { getDiplomaticStatus } from './diplomacy.js';
   import { formatStanding } from './format.js';
   import { EMPIRE_FOCUS_OPTIONS, FOCUS_LABELS } from './uiConstants.js';
-  import { setEmpireFocusOrGovernor } from './governorActions.js';
+  import { setEmpireDefenseTarget, setEmpireFocusOrGovernor } from './governorActions.js';
   import { GOVERNOR_LABELS, getEmpireChoiceValue, governorChoiceValue } from './governorFocus.js';
 
   let {
@@ -37,6 +37,14 @@
       await setEmpireFocusOrGovernor(player.id, value);
     } catch {
       // Keep the current assignment if rejected.
+    }
+  }
+  async function changeDefenseTarget(target: number) {
+    if (!player) return;
+    try {
+      await setEmpireDefenseTarget(player.id, target);
+    } catch {
+      // Keep the current target if rejected.
     }
   }
 
@@ -94,6 +102,20 @@
             {/each}
           {/if}
         </select>
+        {#if governorsEnabled && player.empire_governor === 'defense'}
+          <input
+            class="empire-defense-target"
+            type="number"
+            min="0"
+            step="1"
+            title="Planetary defenses to build"
+            aria-label="Empire defense target"
+            value={player.empire_governor_defense_target ?? 1}
+            disabled={focusDisabled}
+            onchange={(e) =>
+              changeDefenseTarget(Number((e.currentTarget as HTMLInputElement).value))}
+          />
+        {/if}
       </label>
     {/if}
   {/if}
@@ -190,6 +212,15 @@
   .focus-selector select optgroup {
     background: #0d1117;
     color: #c9d1d9;
+  }
+
+  .empire-defense-target {
+    background: #102a43;
+    border: 1px solid #58a6ff;
+    border-radius: 4px;
+    color: #58a6ff;
+    padding: 0.2rem 0.35rem;
+    width: 5rem;
   }
 
   .opponent {
