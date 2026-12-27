@@ -36,7 +36,7 @@
       case 'planet':
         return {
           title: 'Planet governor',
-          text: "Click a planet's symbol to assign a governor just to that planet, or return it to manual sliders. The blue label shows its active governor, its defense target when applicable, or “No governor” when manual control is in effect.",
+          text: "Click the blue governor label next to a planet's name to assign a governor just to that planet, or return it to manual sliders. The label shows its active governor, its defense target when applicable, or “No governor” when manual control is in effect.",
           step: '1 of 3',
           button: 'Next',
         };

@@ -76,10 +76,10 @@ changes, and recomputed again before each turn:
   switches to 100% ecology until the next environment is reached, repeats for
   each available environment level, and finally behaves as the ship governor.
 
-With no governor, sliders remain manually controlled. Owned planet symbols in
-the side panel and planets modal always show the active effective governor or a
-muted **No governor** label, and clicking the symbol opens the planet governor
-menu. The system and empire focus dropdowns combine manual resource focus
+With no governor, sliders remain manually controlled. Owned planets in the
+side panel and planets modal always show the active effective governor or a
+muted **No governor** label next to the planet name, and clicking that label
+opens the planet governor menu. The system and empire focus dropdowns combine manual resource focus
 choices with the governor choices; selecting a manual focus clears the governor
 at that scope, while system-level inheritance and explicit no-governor states
 remain available.

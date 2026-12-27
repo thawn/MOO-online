@@ -167,26 +167,14 @@
     }}
   >
     <div class="planet-symbol-wrap">
-      {#if isOwned && governorsEnabled}
-        <span class="governor-badge" class:no-governor={!effectiveGovernor}>
-          {governorBadge}
-        </span>
-      {/if}
       <button
         type="button"
         class="planet-symbol-btn"
-        data-governor-chooser="planet"
-        title={governorsEnabled
-          ? 'Click to choose governor'
-          : 'AI governors require Sociology level 6'}
-        aria-label="Planet {p.name ?? ''} governor"
+        title="Select planet {p.name ?? ''}"
+        aria-label="Select planet {p.name ?? ''}"
         onclick={(e) => {
           e.stopPropagation();
-          if (isOwned && governorsEnabled) {
-            governorMenuOpen = !governorMenuOpen;
-          } else {
-            onSelect();
-          }
+          onSelect();
         }}
       >
         <ImageWithFallback
@@ -196,40 +184,65 @@
           fallback="/images/planets/terran.jpg"
         />
       </button>
-      {#if isOwned && governorsEnabled && governorMenuOpen}
-        <div class="governor-menu" role="menu">
-          <button type="button" onclick={() => chooseGovernor('inherit')}>Inherit</button>
-          <button type="button" onclick={() => chooseGovernor('none')}>No governor</button>
-          {#each GOVERNOR_TYPES as governor}
-            <button type="button" onclick={() => chooseGovernor(governor)}>
-              {governorLabels[governor]}
-            </button>
-          {/each}
-          {#if p.governor === 'defense'}
-            <label class="governor-target" onclick={(e) => e.stopPropagation()}>
-              <span>Defenses to build</span>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                value={p.governor_defense_target ?? 1}
-                onclick={(e) => e.stopPropagation()}
-                onchange={(e) =>
-                  chooseDefenseTarget(Number((e.currentTarget as HTMLInputElement).value))}
-              />
-            </label>
-          {/if}
-        </div>
-      {/if}
     </div>
     <div class="planet-entry-info">
-      <span class="planet-entry-name">
-        {#if isOwned}
-          <InlineRename value={p.name ?? ''} onSave={(n) => onRename(p.id, n)} />
-        {:else}
-          <span ondblclick={(e) => e.stopPropagation()} role="presentation">{p.name}</span>
+      <div class="planet-name-row">
+        <span class="planet-entry-name">
+          {#if isOwned}
+            <InlineRename value={p.name ?? ''} onSave={(n) => onRename(p.id, n)} />
+          {:else}
+            <span ondblclick={(e) => e.stopPropagation()} role="presentation">{p.name}</span>
+          {/if}
+        </span>
+        {#if isOwned && governorsEnabled}
+          <div class="planet-governor-wrap">
+            <button
+              type="button"
+              class="governor-badge"
+              class:no-governor={!effectiveGovernor}
+              data-governor-chooser="planet"
+              title="Click to choose governor"
+              aria-label="Planet {p.name ?? ''} governor"
+              onclick={(e) => {
+                e.stopPropagation();
+                governorMenuOpen = !governorMenuOpen;
+              }}
+            >
+              {governorBadge}
+            </button>
+            {#if governorMenuOpen}
+              <div
+                class="governor-menu"
+                role="menu"
+                onclick={(e) => e.stopPropagation()}
+                onkeydown={(e) => e.stopPropagation()}
+              >
+                <button type="button" onclick={() => chooseGovernor('inherit')}>Inherit</button>
+                <button type="button" onclick={() => chooseGovernor('none')}>No governor</button>
+                {#each GOVERNOR_TYPES as governor}
+                  <button type="button" onclick={() => chooseGovernor(governor)}>
+                    {governorLabels[governor]}
+                  </button>
+                {/each}
+                {#if p.governor === 'defense'}
+                  <label class="governor-target" onclick={(e) => e.stopPropagation()}>
+                    <span>Defenses to build</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={p.governor_defense_target ?? 1}
+                      onclick={(e) => e.stopPropagation()}
+                      onchange={(e) =>
+                        chooseDefenseTarget(Number((e.currentTarget as HTMLInputElement).value))}
+                    />
+                  </label>
+                {/if}
+              </div>
+            {/if}
+          </div>
         {/if}
-      </span>
+      </div>
       <div class="planet-entry-meta">
         <span class="tag">{p.size}</span>
         <span
@@ -436,11 +449,22 @@
     flex: 1;
     min-width: 0;
   }
+  .planet-name-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.15rem;
+  }
   .planet-entry-name {
-    display: block;
+    display: inline-block;
     font-weight: 600;
     color: #e6edf3;
-    margin-bottom: 0.15rem;
+    min-width: 0;
+  }
+  .planet-governor-wrap {
+    position: relative;
+    display: inline-flex;
   }
   .planet-entry-meta {
     display: flex;
@@ -576,17 +600,23 @@
   }
 
   .planet-symbol-wrap {
-    position: relative;
     display: inline-flex;
-    flex-direction: column;
     align-items: center;
-    gap: 0.1rem;
   }
   .governor-badge {
-    font-size: 0.6rem;
-    line-height: 1.1;
+    background: #102a43;
+    border: 1px solid #58a6ff;
+    border-radius: 3px;
     color: #58a6ff;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.62rem;
+    line-height: 1.2;
+    padding: 0.08rem 0.35rem;
     white-space: nowrap;
+  }
+  .governor-badge:hover {
+    background: #163a5f;
   }
   .governor-badge.no-governor {
     opacity: 0.7;
@@ -599,7 +629,7 @@
   }
   .governor-menu {
     position: absolute;
-    top: 100%;
+    top: calc(100% + 4px);
     left: 0;
     z-index: 20;
     display: flex;

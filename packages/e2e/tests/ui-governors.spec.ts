@@ -209,7 +209,10 @@ test('defense governor exposes and persists planet, system, and empire targets',
   expect(state.stars.find((s) => s.id === 1)?.governor_defense_target).toBe(5);
 
   const planetSymbol = page.locator('.sidebar .planet-symbol-btn').first();
+  const planetGovernor = page.locator('.sidebar [data-governor-chooser="planet"]').first();
   await planetSymbol.click();
+  await expect(page.locator('.governor-menu')).toBeHidden();
+  await planetGovernor.click();
   const planetSaved = page.waitForResponse(
     (response) => response.url().endsWith('/api/store_user_input') && response.ok()
   );
@@ -230,7 +233,7 @@ test('defense governor exposes and persists planet, system, and empire targets',
   };
   expect(planetState.planets.owned['1'].governor).toBe('defense');
   expect(planetState.planets.owned['1'].governor_defense_target).toBe(2);
-  await planetSymbol.click();
+  await planetGovernor.click();
 
   await page.locator('header').getByRole('button', { name: 'Players', exact: true }).click();
   const playersDialog = page.getByRole('dialog', { name: 'Players' });
