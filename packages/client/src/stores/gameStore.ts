@@ -19,6 +19,7 @@ import {
 } from '@mooo/shared';
 import { USER_WRITABLE_COLUMNS } from '@mooo/shared';
 import { api } from '../api/client.js';
+import { resetGovernorTutorialSeen } from '../lib/governorTutorial.js';
 // ---- Constants ----
 const STORAGE_KEY = 'mooo_pending_input';
 const INPUT_CONTEXT_KEY = 'mooo_pending_input_context';
@@ -208,6 +209,7 @@ function createGameStore() {
         difficulties,
         mode
       );
+      resetGovernorTutorialSeen();
       const playerId = Number(Object.keys(data.players.player)[0]);
       if (!isNaN(playerId)) {
         currentPlayerId.set(playerId);

@@ -57,7 +57,7 @@ test('first governor unlock shows intro modal and chooser tooltips once', async 
   await empireTip.getByRole('button', { name: 'Done' }).click();
   await expect(empireTip).toBeHidden();
   await expect(playersDialog).toBeHidden();
-  expect(await page.evaluate((key) => localStorage.getItem(key), TUTORIAL_KEY)).toBe('1');
+  expect(await page.evaluate((key) => localStorage.getItem(key), TUTORIAL_KEY)).toBe('true');
 
   await page.reload();
   await waitForReady(page);
@@ -71,7 +71,7 @@ test('system and empire governors live in the existing focus dropdowns', async (
   await seedWithOpts(request, {
     grant_techs: { '1': ['Administrative Governors'] },
   });
-  await page.addInitScript((key) => localStorage.setItem(key, '1'), TUTORIAL_KEY);
+  await page.addInitScript((key) => localStorage.setItem(key, 'true'), TUTORIAL_KEY);
   await page.goto(viteBaseUrl());
   await waitForReady(page);
 
@@ -141,4 +141,34 @@ test('system and empire governors live in the existing focus dropdowns', async (
   // Still blue after changing selections.
   expect(await empireSelect.evaluate((el) => getComputedStyle(el).color)).toBe(BLUE);
   expect(await systemSelect.evaluate((el) => getComputedStyle(el).color)).toBe(BLUE);
+});
+
+test('starting a new game resets tutorial seen to false', async ({ request, page }) => {
+  await seedWithOpts(request, {
+    grant_techs: { '1': ['Administrative Governors'] },
+  });
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  await page.evaluate((key) => localStorage.setItem(key, 'true'), TUTORIAL_KEY);
+  await page.reload();
+  await waitForReady(page);
+  const intro = page.getByRole('dialog', { name: 'AI Governors tutorial' });
+  await expect(intro).toBeHidden();
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('dialog', { name: 'Galaxy settings' })).toBeVisible();
+  const newGalaxyResponse = page.waitForResponse(
+    (response) => response.url().endsWith('/api/new_galaxy') && response.ok()
+  );
+  await page.getByRole('button', { name: 'Create Galaxy' }).click();
+  await newGalaxyResponse;
+  await waitForReady(page);
+  expect(await page.evaluate((key) => localStorage.getItem(key), TUTORIAL_KEY)).toBe('false');
+
+  await seedWithOpts(request, {
+    grant_techs: { '1': ['Administrative Governors'] },
+  });
+  await page.reload();
+  await waitForReady(page);
+  await expect(intro).toBeVisible();
 });

@@ -4,6 +4,7 @@ import {
   hasSeenGovernorTutorial,
   markGovernorTutorialSeen,
   nextGovernorTutorialPhase,
+  resetGovernorTutorialSeen,
 } from '../governorTutorial.js';
 
 function setupLocalStorage() {
@@ -37,10 +38,33 @@ describe('governor tutorial state', () => {
     expect(nextGovernorTutorialPhase('empire')).toBe('done');
   });
 
-  it('persists completion so the tutorial only shows once', () => {
+  it('treats missing and legacy values as not seen', () => {
     expect(hasSeenGovernorTutorial()).toBe(false);
+    localStorage.setItem(GOVERNOR_TUTORIAL_KEY, '1');
+    expect(hasSeenGovernorTutorial()).toBe(false);
+  });
+
+  it('persists completion as true and reset as false', () => {
     markGovernorTutorialSeen();
-    expect(localStorage.getItem(GOVERNOR_TUTORIAL_KEY)).toBe('1');
+    expect(localStorage.getItem(GOVERNOR_TUTORIAL_KEY)).toBe('true');
+    expect(hasSeenGovernorTutorial()).toBe(true);
+
+    resetGovernorTutorialSeen();
+    expect(localStorage.getItem(GOVERNOR_TUTORIAL_KEY)).toBe('false');
+    expect(hasSeenGovernorTutorial()).toBe(false);
+  });
+
+  it('fails closed when local storage cannot be read', () => {
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        getItem: () => {
+          throw new DOMException('Storage unavailable', 'SecurityError');
+        },
+        setItem: () => {},
+      },
+      writable: true,
+      configurable: true,
+    });
     expect(hasSeenGovernorTutorial()).toBe(true);
   });
 });

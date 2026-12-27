@@ -76,7 +76,9 @@ remain available.
 
 When AI governors are researched for the first time, a one-time tutorial shows
 an explanation modal followed by tooltips on the planet, system, and empire
-governor choosers. Completion is stored locally so it is not shown again.
+governor choosers. Local storage is the single source of truth: completion
+writes `true`, and starting a new game writes `false` so the tutorial can appear
+again on the next unlock.
 Focus and governor choosers use a consistent blue accent in all states.
 
 ### Auto-switch focus
