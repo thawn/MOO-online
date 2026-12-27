@@ -8,13 +8,15 @@ import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
-import type { Star } from '@mooo/shared';
+import { ADVANCED_EMPIRE, calculateMaxPop, type GalaxyMode, type Star } from '@mooo/shared';
 import {
   randInt,
   getWeightedProbability,
   getRandomPlanetProps,
   assignRandomSpecials,
   buildDomains,
+  buildStartingCluster,
+  pickStartingStarType,
   samplePlanetCount,
 } from './galaxyHelpers.js';
 
@@ -31,16 +33,29 @@ const DEFAULT_MAP = path.join(
 
 // ---- Main generator ----
 
+export interface GalaxyGenerationOptions {
+  mode?: Extract<GalaxyMode, 'standard' | 'advanced_empire'>;
+}
+
 export async function generateGalaxy(
   numStars = 50,
   numPlayers = 2,
   speciesNames?: string[],
   mapFilename = DEFAULT_MAP,
   age = 'average',
-  avgPlanetsPerStar = 5
+  avgPlanetsPerStar = 5,
+  options: GalaxyGenerationOptions = {}
 ): Promise<number> {
-  if (numStars < numPlayers) {
-    throw new Error('Number of players must be less than number of stars.');
+  const isAdvanced = options.mode === 'advanced_empire';
+  const requiredStartingStars = isAdvanced
+    ? numPlayers * ADVANCED_EMPIRE.systemsPerPlayer
+    : numPlayers;
+  if (numStars < requiredStartingStars) {
+    throw new Error(
+      isAdvanced
+        ? `Advanced Empire requires at least ${requiredStartingStars} stars for ${numPlayers} players.`
+        : 'Number of players must be less than number of stars.'
+    );
   }
 
   // Load PNG probability map (or fall back to a flat grey image)
@@ -75,6 +90,14 @@ export async function generateGalaxy(
   );
   const starNamePool = nameRows.map((r) => r.name);
   const usedNameCounts: Record<string, number> = {};
+  const nextStarName = (): string => {
+    const nameIdx = randInt(0, starNamePool.length - 1);
+    const baseName = starNamePool[nameIdx];
+    const count = usedNameCounts[baseName] ?? 0;
+    const name = count > 0 ? `${baseName} ${count}` : baseName;
+    usedNameCounts[baseName] = count + 1;
+    return name;
+  };
 
   const [starTypes, planetEnvironments, planetSizes, planetSpecials] = await Promise.all([
     GameConfigRepo.getStarTypes(),
@@ -106,6 +129,44 @@ export async function generateGalaxy(
   const starsToInsert: Omit<Star, 'id'>[] = [];
   let starCount = 0;
   let safeCounter = 0;
+  const reservedClusters: Array<{ x: number; y: number; radius: number }> = [];
+  const isReserved = (x: number, y: number): boolean =>
+    reservedClusters.some(
+      (cluster) => (x - cluster.x) ** 2 + (y - cluster.y) ** 2 <= (cluster.radius + 2) ** 2
+    );
+
+  if (isAdvanced) {
+    const unknownStarTypes = ADVANCED_EMPIRE.startingStarTypes.filter(
+      (type) => !(type in starTypes)
+    );
+    if (unknownStarTypes.length > 0) {
+      throw new Error(
+        `Unknown Advanced Empire starting star types: ${unknownStarTypes.join(', ')}`
+      );
+    }
+    for (let playerIndex = 0; playerIndex < numPlayers; playerIndex++) {
+      const domainIdx = randInt(0, availableDomains.length - 1);
+      const domain = availableDomains.splice(domainIdx, 1)[0];
+      const cluster = buildStartingCluster(domain, ADVANCED_EMPIRE.systemsPerPlayer);
+      reservedClusters.push({
+        x: cluster.center.x,
+        y: cluster.center.y,
+        radius: cluster.radius,
+      });
+      for (const position of cluster.stars) {
+        starsToInsert.push({
+          x: position.x / (xmax + starMargin),
+          y: position.y / (ymax + starMargin),
+          name: nextStarName(),
+          type: pickStartingStarType(ADVANCED_EMPIRE.startingStarTypes),
+          deployment_target_star_id: null,
+          defend_only_owners: '',
+        });
+        blackOut(position.x, position.y);
+        starCount++;
+      }
+    }
+  }
 
   // Generate stars until we have enough, or we've tried a million times (to prevent infinite loops if the map is too sparse or numStars is too high)
   // TODO: rather than random sampling xy coordinates, we could sample randomly from the pixels that are still available (non-blacked-out) to guarantee termination and better performance on sparse maps. If we run out of pixels before hitting numStars, we stop and throw a warning.
@@ -124,7 +185,7 @@ export async function generateGalaxy(
     } else {
       x = randInt(starMargin, xmax);
       y = randInt(starMargin, ymax);
-      if (isBlackedOut(x, y)) continue;
+      if (isBlackedOut(x, y) || isReserved(x, y)) continue;
       const { r, g, b } = getPixelRgb(x, y);
       if (r === 0 && g === 0 && b === 0) continue;
       type = starTypeKeys[randInt(0, starTypeKeys.length - 1)];
@@ -132,16 +193,10 @@ export async function generateGalaxy(
     }
 
     if (prob > threshold) {
-      const nameIdx = randInt(0, starNamePool.length - 1);
-      const baseName = starNamePool[nameIdx];
-      const count = usedNameCounts[baseName] ?? 0;
-      const name = count > 0 ? `${baseName} ${count}` : baseName;
-      usedNameCounts[baseName] = count + 1;
-
       starsToInsert.push({
         x: x / (xmax + starMargin),
         y: y / (ymax + starMargin),
-        name,
+        name: nextStarName(),
         type,
         deployment_target_star_id: null,
         defend_only_owners: '',
@@ -155,17 +210,70 @@ export async function generateGalaxy(
   await resetDb(pool as import('../db/sqlitePool.js').SqlitePool);
   const insertedStars = await StarsRepo.insertMany(starsToInsert);
 
+  // --- Create players ---
+  const players = await PlayersRepo.createPlayers(numPlayers, speciesNames);
+  if (players.length === 0)
+    throw new Error('No players were created — is the species table empty?');
+
   // --- Create planets for each star ---
   const letters = 'bcdefghijklmnopqrstuvwxyz'.split('');
   const planetsToInsert: Parameters<typeof PlanetsRepo.insertMany>[0] = [];
+  const startingStarCount = isAdvanced ? players.length * ADVANCED_EMPIRE.systemsPerPlayer : 0;
 
-  for (const star of insertedStars) {
+  if (isAdvanced) {
+    const sizeConfig = planetSizes.find((size) => size.size === ADVANCED_EMPIRE.planetSize);
+    const environmentConfig = planetEnvironments.find(
+      (environment) => environment.environment === ADVANCED_EMPIRE.planetEnvironment
+    );
+    if (!sizeConfig || !environmentConfig) {
+      throw new Error('Advanced Empire planet configuration is missing from the database');
+    }
+    if (ADVANCED_EMPIRE.systems.length !== ADVANCED_EMPIRE.systemsPerPlayer) {
+      throw new Error('Advanced Empire system configuration is invalid');
+    }
+    const knownSpecials = new Set(planetSpecials.map((special) => special.special));
+    const maxPop = calculateMaxPop(sizeConfig.population, environmentConfig.population_factor);
+
+    for (let playerIndex = 0; playerIndex < players.length; playerIndex++) {
+      const player = players[playerIndex];
+      for (let systemIndex = 0; systemIndex < ADVANCED_EMPIRE.systemsPerPlayer; systemIndex++) {
+        const star = insertedStars[playerIndex * ADVANCED_EMPIRE.systemsPerPlayer + systemIndex];
+        const specials = ADVANCED_EMPIRE.systems[systemIndex].specials;
+        for (let planetIndex = 0; planetIndex < specials.length; planetIndex++) {
+          const special = specials[planetIndex];
+          if (!knownSpecials.has(special)) {
+            throw new Error(`Unknown Advanced Empire planet special '${special}'`);
+          }
+          const isHomeworld = systemIndex === 0 && planetIndex === 0;
+          planetsToInsert.push({
+            star_id: star.id,
+            name: isHomeworld ? player.homeworld_name : `${star.name} ${letters[planetIndex]}`,
+            environment: ADVANCED_EMPIRE.planetEnvironment,
+            size: ADVANCED_EMPIRE.planetSize,
+            special,
+            max_pop: maxPop,
+            owner_id: player.id,
+            population: maxPop,
+            industry: Math.round(maxPop * player.industry_per_capita),
+            troops: 0,
+          });
+        }
+      }
+    }
+  }
+
+  for (let starIndex = 0; starIndex < insertedStars.length; starIndex++) {
+    const star = insertedStars[starIndex];
     const numPlanets = samplePlanetCount(avgPlanetsPerStar);
+    const letterOffset =
+      isAdvanced && starIndex < startingStarCount
+        ? ADVANCED_EMPIRE.systems[starIndex % ADVANCED_EMPIRE.systemsPerPlayer].specials.length
+        : 0;
     for (let i = 0; i < numPlanets; i++) {
       const props = getRandomPlanetProps(star.type, i, starTypes, planetEnvironments, planetSizes);
       planetsToInsert.push({
         star_id: star.id,
-        name: `${star.name} ${letters[i]}`,
+        name: `${star.name} ${letters[letterOffset + i]}`,
         environment: props.environment,
         size: props.size,
         special: assignRandomSpecials(
@@ -187,34 +295,31 @@ export async function generateGalaxy(
 
   await PlanetsRepo.insertMany(planetsToInsert);
 
-  // --- Create players ---
-  const players = await PlayersRepo.createPlayers(numPlayers, speciesNames);
-  if (players.length === 0)
-    throw new Error('No players were created — is the species table empty?');
+  if (!isAdvanced) {
+    // --- Create homeworlds ---
+    // Player i gets starting star i (the first numPlayers stars are yellow starting systems)
+    for (let i = 0; i < players.length; i++) {
+      const player = players[i];
+      const startingStar = insertedStars[i];
+      const starPlanets = await PlanetsRepo.getByStarId(startingStar.id);
 
-  // --- Create homeworlds ---
-  // Player i gets starting star i (the first numPlayers stars are yellow starting systems)
-  for (let i = 0; i < players.length; i++) {
-    const player = players[i];
-    const startingStar = insertedStars[i];
-    const starPlanets = await PlanetsRepo.getByStarId(startingStar.id);
-
-    if (starPlanets.length > 0) {
-      const planet = starPlanets[randInt(0, starPlanets.length - 1)];
-      await PlanetsRepo.updateHomeworld(
-        planet.id,
-        startingStar.id,
-        player.id,
-        player.species,
-        player.homeworld_name
-      );
-    } else {
-      await PlanetsRepo.insertHomeworld(
-        startingStar.id,
-        player.id,
-        player.species,
-        player.homeworld_name
-      );
+      if (starPlanets.length > 0) {
+        const planet = starPlanets[randInt(0, starPlanets.length - 1)];
+        await PlanetsRepo.updateHomeworld(
+          planet.id,
+          startingStar.id,
+          player.id,
+          player.species,
+          player.homeworld_name
+        );
+      } else {
+        await PlanetsRepo.insertHomeworld(
+          startingStar.id,
+          player.id,
+          player.species,
+          player.homeworld_name
+        );
+      }
     }
   }
 

@@ -78,7 +78,7 @@ uv run mooo-rl-train
 ```
 
 Evaluate a checkpoint against the heuristic (requires a running game server,
-default `GAME_SERVER_URL=http://localhost:3000`):
+default `GAME_SERVER_URL=http://localhost:3100`):
 
 ```bash
 cd packages/ai-rl

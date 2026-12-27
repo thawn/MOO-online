@@ -65,7 +65,7 @@ RL_MODEL_CHECKPOINT=models/checkpoint_epoch_50.pt uv run mooo-rl-serve
 # Train (spawns its own game-server subprocesses on ports 4000+)
 uv run mooo-rl-train
 
-# Evaluate (requires a running game server, default :3000)
+# Evaluate (requires a running game server, default :3100)
 uv run mooo-rl-eval --games 20
 ```
 
@@ -85,4 +85,4 @@ uv run python -m src.eval --games 20
 | `AI_STRATEGY`         | `heuristic`             | `heuristic`, `rl`, or `mixed` (even heuristic, odd RL) |
 | `AI_RL_PORT`          | `8080`                  | Port for the Flask inference server                    |
 | `RL_MODEL_CHECKPOINT` | (latest in `models/`)   | Specific checkpoint to load                            |
-| `GAME_SERVER_URL`     | `http://localhost:3000` | URL of the game server (used by training/eval)         |
+| `GAME_SERVER_URL`     | `http://localhost:3100` | URL of the game server (used by training/eval)         |

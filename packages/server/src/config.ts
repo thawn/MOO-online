@@ -1,6 +1,6 @@
 /** Server configuration — reads from environment variables with sensible defaults. */
 export const config = {
-  port: Number(process.env.PORT ?? 3000),
+  port: Number(process.env.PORT ?? 3100),
   host: process.env.HOST ?? '127.0.0.1',
   /**
    * Database driver. Defaults to 'sqlite' (a local `mooo.db` file, no MySQL

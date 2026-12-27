@@ -14,14 +14,14 @@
 ```bash
 npm install          # install all workspace dependencies
 npm run build        # compile all packages (shared → ai → server → client)
-npm run dev          # start server (:3000) + client (:5173) concurrently
+npm run dev          # start server (:3100) + client (:5173) concurrently
 ```
 
 ### Key commands
 
 ```bash
 npm run dev -w packages/server    # Fastify dev server only
-npm run dev -w packages/client    # Vite dev server only (proxies /api → :3000)
+npm run dev -w packages/client    # Vite dev server only (proxies /api → :3100)
 npm run build                     # full build (always build whole workspace)
 npm run codegen -w packages/shared  # regenerate types + constants from schema.sql
 npm run test                      # full test suite

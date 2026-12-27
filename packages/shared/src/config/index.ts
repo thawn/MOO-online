@@ -5,6 +5,7 @@ export * from './planetSizeClasses.js';
 export * from './galaxyScale.js';
 export * from './playerColors.js';
 export * from './startingFleets.js';
+export * from './advancedEmpire.js';
 
 // Re-export generated constants, excluding those already exported by other modules
 export {

@@ -1,6 +1,7 @@
-import type { Tech } from '@mooo/shared';
+import { TECH_CATEGORIES, type Tech, type TechCategory } from '@mooo/shared';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
+import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
 import { pool } from '../db/connection.js';
 import {
   getActiveTransactionConnection,
@@ -24,6 +25,62 @@ export async function grantTechsToPlayers(grantTechs: Record<string, string[]>):
       }
     }
   });
+}
+
+async function applyCompletedTechEffects(playerId: number, techs: Tech[]): Promise<void> {
+  for (const tech of techs) {
+    if (
+      tech.operation === 'set' &&
+      tech.target_table === 'players' &&
+      tech.target_column &&
+      tech.target_value
+    ) {
+      await pool.execute(`UPDATE players SET ${tech.target_column} = ? WHERE id = ?`, [
+        tech.target_value,
+        playerId,
+      ]);
+    } else if (
+      tech.operation === 'append' &&
+      tech.target_table === 'players' &&
+      tech.target_column &&
+      tech.target_value
+    ) {
+      await pool.execute(
+        `UPDATE players SET ${tech.target_column} = JSON_ARRAY_APPEND(${tech.target_column}, '$', ?) WHERE id = ?`,
+        [tech.target_value, playerId]
+      );
+    }
+  }
+}
+
+export async function grantTechsThroughLevel(
+  playerId: number,
+  maxLevel: number,
+  categories: readonly TechCategory[] = TECH_CATEGORIES as readonly TechCategory[]
+): Promise<void> {
+  await PlayerResearchAllocationRepo.ensureExists(playerId);
+  const [allTechs, maxLevels] = await Promise.all([
+    TechRepo.getAll(),
+    TechRepo.getMaxLevelsByCategory(),
+  ]);
+
+  for (let level = 1; level <= maxLevel; level++) {
+    for (const category of categories) {
+      const levelTechs = allTechs.filter(
+        (tech) => tech.category === category && tech.level === level
+      );
+      if (levelTechs.length === 0) continue;
+      await applyCompletedTechEffects(playerId, levelTechs);
+      await PlayerTechsRepo.addTechsForLevel(playerId, levelTechs);
+    }
+  }
+
+  for (const category of categories) {
+    await PlayerResearchAllocationRepo.updateProgress(playerId, category, 0);
+    const categoryMax = maxLevels[category] ?? 0;
+    const nextLevel = maxLevel < categoryMax ? maxLevel + 1 : 0;
+    await PlayerResearchAllocationRepo.setCurrentTechLevel(playerId, category, nextLevel);
+  }
 }
 
 export async function applyTechToPlayer(pid: number, tech: Tech): Promise<void> {
