@@ -44,6 +44,13 @@ export interface SystemAssaultEstimate {
   requiredTransports: number;
 }
 
+export interface AttackCampaignOptions {
+  /** Restrict evaluation to these planet IDs (fixed campaign targets). */
+  targetPlanetIds?: Set<number>;
+  /** When false, keep feasible systems even if gain does not exceed cost. */
+  requireProfit?: boolean;
+}
+
 export interface AttackCampaign {
   opponentId: number;
   approved: boolean;
@@ -72,7 +79,7 @@ interface FixedCampaignCosts {
   total: number;
 }
 
-function getCreditIncome(state: AiGameState): number {
+export function getCampaignCreditIncome(state: AiGameState): number {
   if (state.creditIncomePerTurn !== undefined) return Math.max(0, state.creditIncomePerTurn);
   let income = 0;
   for (const planet of Object.values(state.planets)) {
@@ -194,6 +201,37 @@ function evaluateDiplomaticDefender(
   };
 }
 
+export interface PlanetGroundRequirement {
+  requiredTroops: number;
+  attackerSurvivors: number;
+  troopLosses: number;
+  projectedDefenderTroops: number;
+  projectedDefenderDefense: number;
+}
+
+/** Ground-troop requirement for a known enemy planet under current state. */
+export function estimatePlanetGroundRequirement(
+  state: AiGameState,
+  planet: PlanetWithStats,
+  ownerId: number
+): PlanetGroundRequirement | null {
+  const defender = evaluateDiplomaticDefender(planet, ownerId, state);
+  const ground = estimateMinimumInvasionTroops(
+    state.player.troop_attack ?? DEFAULT_TROOP_ATTACK,
+    defender.troops,
+    defender.troopAttack,
+    defender.defense
+  );
+  if (!ground.viable) return null;
+  return {
+    requiredTroops: ground.requiredTroops,
+    attackerSurvivors: ground.attackerSurvivors,
+    troopLosses: ground.troopLosses,
+    projectedDefenderTroops: defender.troops,
+    projectedDefenderDefense: defender.defense,
+  };
+}
+
 /**
  * Evaluate a complete attack campaign against one opponent using expected
  * diplomatic gain versus military, trade and diplomatic costs.
@@ -201,9 +239,10 @@ function evaluateDiplomaticDefender(
 export function evaluateAttackCampaign(
   state: AiGameState,
   opponentId: number,
-  config: AiConfig = DEFAULT_AI_CONFIG
+  config: AiConfig = DEFAULT_AI_CONFIG,
+  options: AttackCampaignOptions = {}
 ): AttackCampaign {
-  const income = getCreditIncome(state);
+  const income = getCampaignCreditIncome(state);
   const transport = getTroopTransportValue(state);
   const fixed = computeFixedCampaignCosts(state, opponentId, income, config);
   const planetsById = collectKnownPlanets(state);
@@ -213,8 +252,10 @@ export function evaluateAttackCampaign(
     (p) =>
       p.owner_id === opponentId &&
       p.star_id !== undefined &&
-      (reachableStarIds.size === 0 || reachableStarIds.has(p.star_id))
+      (reachableStarIds.size === 0 || reachableStarIds.has(p.star_id)) &&
+      (!options.targetPlanetIds || options.targetPlanetIds.has(p.id))
   );
+  const requireProfit = options.requireProfit !== false;
 
   const byStar = new Map<number, PlanetWithStats[]>();
   for (const planet of enemyPlanets) {
@@ -263,7 +304,7 @@ export function evaluateAttackCampaign(
         ground.troopLosses * transport.perTroopPp,
         income
       );
-      if (gain <= troopCostStanding) continue;
+      if (requireProfit && gain <= troopCostStanding) continue;
 
       planetEstimates.push({
         planetId: planet.id,
@@ -349,7 +390,7 @@ export function evaluateAttackCampaign(
     const gain = planetEstimates.reduce((sum, p) => sum + p.gain, 0);
     const troopLossStanding = planetEstimates.reduce((sum, p) => sum + p.troopCostStanding, 0);
     const totalCost = shipLossStanding + troopLossStanding;
-    if (gain <= totalCost) continue;
+    if (requireProfit && gain <= totalCost) continue;
 
     const requiredTroopCapacity = planetEstimates.reduce((sum, p) => sum + p.requiredTroops, 0);
     selectedSystems.push({

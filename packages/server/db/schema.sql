@@ -467,6 +467,24 @@ CREATE TABLE IF NOT EXISTS player_treaties (
     PRIMARY KEY (player_id, opponent_id)
   );
 
+  -- ── AI attack campaigns (runtime) ──────────────────────────────────────
+  -- Persists the target planets selected when an offensive war is approved.
+  -- target_planets: JSON array of { planetId, starId, origin, addedTurn }.
+  -- status: 'pending', 'active', 'completed', or 'abandoned'.
+  CREATE TABLE IF NOT EXISTS ai_attack_campaigns (
+    player_id INT NOT NULL,
+    opponent_id INT NOT NULL,
+    target_planets TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'pending',
+    captured_initial_targets INT NOT NULL DEFAULT 0,
+    unwinnable_turns INT NOT NULL DEFAULT 0,
+    created_turn INT NOT NULL DEFAULT 0,
+    updated_turn INT NOT NULL DEFAULT 0,
+    abandoned_turn INT NOT NULL DEFAULT 0,
+    abandon_reason TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (player_id, opponent_id)
+  );
+
   -- ── Pending AI treaty offers (runtime) ──────────────────────────────────
   -- Non-war treaty offers from AI players to the human player wait here while
   -- next-turn processing is paused for a decision.

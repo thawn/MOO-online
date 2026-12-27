@@ -10,6 +10,7 @@ import { setPlanetSliders } from '../services/setPlanetSliders.js';
 import { setEmpireFocus } from '../services/setEmpireFocus.js';
 import { resolveAiTreatyOffer } from '../services/treatyNegotiation.js';
 import { breakTreaty } from '../services/breakTreaty.js';
+import { transferTroops } from '../services/transferTroops.js';
 import type { ServiceResult } from '../services/types.js';
 
 function reportFailure(playerId: number, action: AiAction, result: ServiceResult<unknown>): void {
@@ -97,6 +98,10 @@ export async function applyAiAction(
 
       case 'breakTreaty':
         result = await breakTreaty(playerId, action.opponentId);
+        break;
+
+      case 'transferTroops':
+        result = await transferTroops(playerId, action.targetShipId, action.donorShipIds);
         break;
     }
     reportFailure(playerId, action, result);

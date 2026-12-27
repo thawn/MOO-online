@@ -118,6 +118,8 @@ export interface AiMilitaryConfig {
   attackTradeHorizonTurns: number;
   /** Required fractional net margin: gain must exceed cost * (1 + margin). */
   attackProfitMargin: number;
+  /** Consecutive turns a campaign must be unwinnable before abandoning it. */
+  campaignAbandonHysteresisTurns: number;
   /** Allow the AI to spend credits to instant-buy ships. */
   creditBuyEnabled: boolean;
   /** Credits kept unspent as a reserve for upkeep and diplomacy. */
@@ -281,6 +283,7 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
     maxInvasionTargets: 0,
     attackTradeHorizonTurns: 10,
     attackProfitMargin: 0.1,
+    campaignAbandonHysteresisTurns: 3,
     creditBuyEnabled: true,
     creditBuyMinReserve: 200,
     creditBuyMaxFraction: 0.5,

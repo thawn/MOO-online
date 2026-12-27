@@ -58,6 +58,21 @@ export { getShipActions } from './shipStrategy.js';
 export { getDiplomacyActions } from './diplomacyStrategy.js';
 export { advanceDiplomaticIntents } from './diplomacyIntent.js';
 export { evaluateAttackCampaign, evaluateAllAttackCampaigns } from './attackCampaign.js';
+export {
+  evaluateCampaignCanWin,
+  reconcileAttackCampaigns,
+  getActiveCampaignAgainst,
+  getCampaignAgainst,
+  isCampaignAbandonedAgainst,
+  getRemainingCampaignTargets,
+} from './attackCampaignLifecycle.js';
+export type { AttackCampaignUpdate } from './attackCampaignLifecycle.js';
+export {
+  getActiveCampaignNeeds,
+  getActiveCampaignStarIds,
+  getCampaignTransportStatus,
+  getCampaignTransferTroopActions,
+} from './attackCampaignExecution.js';
 export type {
   AttackCampaign,
   PlanetAssaultEstimate,

@@ -129,88 +129,89 @@ falling back to the `"difficulty"` field in the config file, then
 
 ### Configuration options
 
-| Group       | Option                          | Default                                              | Description                                                                 |
-| ----------- | ------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------- |
-| `economy`   | `industryPriority`              | `1`                                                  | Multiplier on industry slider scoring/boost                                 |
-|             | `minResearchPct`                | `20`                                                 | Minimum research slider percentage                                          |
-|             | `inspiringMinResearchPct`       | `15`                                                 | Minimum research on inspiring planets                                       |
-|             | `researchWeight`                | `1`                                                  | Multiplier on research slider scoring                                       |
-|             | `ecoGrowthWeight`               | `0.5`                                                | Eco weight on growing inspiring planets                                     |
-|             | `ecoSteadyWeight`               | `0.2`                                                | Eco weight on near-max-pop inspiring planets                                |
-|             | `defenseWeight`                 | `1`                                                  | Multiplier on defense slider scoring                                        |
-|             | `shipWeightEarly`               | `2`                                                  | Ship slider weight before `earlyGameTurns`                                  |
-|             | `shipWeightColonize`            | `4`                                                  | Ship slider weight when colonizable targets exist                           |
-|             | `shipWeightMilitary`            | `3`                                                  | Ship slider weight after expansion, on contact, or while rearming           |
-|             | `minMilitaryShipPct`            | `15`                                                 | Minimum ship slider percentage while rearming                               |
-|             | `earlyGameTurns`                | `15`                                                 | Turn cutoff for early ship weighting                                        |
-|             | `expansionMinStarsForDefense`   | `3`                                                  | Skip defense sliders below this owned-star count                            |
-|             | `pollutionEcoForcePct`          | `60`                                                 | Forced eco percentage under critical pollution                              |
-| `research`  | `baseAllocation`                | 17/17/17/16/16/17                                    | Base category allocation percentages                                        |
-|             | `noColonizableAllocation`       | —                                                    | Allocation when no colonizable targets are reachable                        |
-|             | `expansionColonizingAllocation` | —                                                    | Allocation during expansion with colonizable targets                        |
-|             | `expansionDefenseAllocation`    | `5`                                                  | Defense allocation during expansion                                         |
-|             | `warDefenseMinAllocation`       | `30`                                                 | Minimum defense allocation after contact                                    |
-|             | `propulsionRangeMinAllocation`  | `35`                                                 | Minimum propulsion allocation when range is limited                         |
-|             | `planetologyHarshMinAllocation` | `30`                                                 | Minimum planetology allocation when harsh planets exist                     |
-|             | `sociologyContactAllocation`    | `100`                                                | Research allocation shifted to Sociology after first contact                |
-|             | `focusPriority`                 | defense, planetology, propulsion                     | Ordered conditions for research focus                                       |
-|             | `categoryPriority`              | order×5                                              | Additive per-category score bonus                                           |
-|             | `rangeTechBonus`                | `60`                                                 | Bonus for range tech when range is limited                                  |
-|             | `ftlTechBonus`                  | `30`                                                 | Bonus for FTL speed tech when range is limited                              |
-|             | `habitableTechBonus`            | `50`                                                 | Bonus for habitable-environment tech with harsh planets                     |
-|             | `propulsionBonus`               | `15`                                                 | Flat propulsion bonus                                                       |
-|             | `rangeStarFraction`             | `0.3`                                                | Reachable-star fraction below which range is limited                        |
-|             | `costWeight`                    | `0.2`                                                | Weight of tech cost in scoring                                              |
-|             | `levelRecencyWeight`            | `2`                                                  | Weight of lower tech levels in scoring                                      |
-| `military`  | `maxQueueItems`                 | `3`                                                  | Max build queue items per star                                              |
-|             | `requireMaxIndustry`            | `true`                                               | Wait for max industry before most ship builds                               |
-|             | `minWarships`                   | `4`                                                  | Minimum desired warships                                                    |
-|             | `warshipBuffer`                 | `2`                                                  | Extra warships over the strongest visible opponent target                   |
-|             | `militaryRatioToOpponent`       | `1`                                                  | Desired ratio vs strongest visible opponent fleet (0 = count-based)         |
-|             | `offensiveMilitaryRatio`        | `1`                                                  | Required own/visible-enemy ratio before going on offense                    |
-|             | `weakerOpponentBonus`           | `100`                                                | Invasion score bonus against visibly weaker opponents                       |
-|             | `warWarshipMultiplier`          | `1`                                                  | Warship target multiplier at war                                            |
-|             | `minTroopShips`                 | `2`                                                  | Minimum troop transports                                                    |
-|             | `warTroopShips`                 | `5`                                                  | Desired troop transports at war                                             |
-|             | `warColonyShipCap`              | `2`                                                  | Colony ship cap at war                                                      |
-|             | `colonyShipBuffer`              | `2`                                                  | Extra colony ships over known targets                                       |
-|             | `minColonyShips`                | `3`                                                  | Minimum colony ships while expanding                                        |
-|             | `maxScouts`                     | `2`                                                  | Maximum active/queued scouts                                                |
-|             | `scoutTurnLimit`                | `10`                                                 | Legacy scout turn cutoff; replacement scouts continue while needed          |
-|             | `aggression`                    | `1`                                                  | Multiplier on invasion desirability                                         |
-|             | `invasionRiskAversion`          | `1`                                                  | Penalty multiplier for non-viable invasions                                 |
-|             | `maxInvasionTargets`            | `0`                                                  | Max invasion targets assigned per turn (0 = unlimited)                      |
-|             | `attackTradeHorizonTurns`       | `10`                                                 | Turns of lost trade income counted against an attack                        |
-|             | `attackProfitMargin`            | `0.1`                                                | Required fractional net margin before approving an attack                   |
-|             | `creditBuyEnabled`              | `true`                                               | Allow spending credits to instant-buy ships                                 |
-|             | `creditBuyMinReserve`           | `200`                                                | Credits kept unspent for upkeep and diplomacy                               |
-|             | `creditBuyMaxFraction`          | `0.5`                                                | Fraction of credits above the reserve spendable on ships per turn (0–1)     |
-| `expansion` | `colonizePopWeight`             | `2`                                                  | Colonization score per max population                                       |
-|             | `optimalEnvBonus`               | `50`                                                 | Bonus for optimal environment                                               |
-|             | `specialBonus`                  | `10`                                                 | Bonus per planet special                                                    |
-|             | `invadePopWeight`               | `3`                                                  | Invasion score per max population                                           |
-|             | `invadePopulationWeight`        | `2`                                                  | Invasion score per current population                                       |
-|             | `invadeDefensePenalty`          | `25`                                                 | Penalty per planetary defense point                                         |
-|             | `warInvasionMultiplier`         | `1.5`                                                | Invasion score multiplier at war                                            |
-|             | `attractiveColonizeScore`       | `20`                                                 | Minimum reachable colony score that keeps initial expansion active          |
-|             | `requiredRangeTechLevel`        | `4`                                                  | Minimum propulsion level (Quantum Fuel Cells) before expansion can complete |
-| `diplomacy` | `proposalStandingOffset`        | `5`                                                  | Offset making proposals harder                                              |
-|             | `breakStandingOffset`           | `5`                                                  | Offset making breaks harder                                                 |
-|             | `proposeProbabilityThreshold`   | `0.5`                                                | Minimum acceptance probability to propose                                   |
-|             | `upgradeProbabilityThreshold`   | `0.6`                                                | Minimum acceptance probability to propose an upgrade                        |
-|             | `tradeProbabilityThreshold`     | `0.6`                                                | Minimum acceptance probability to offer trade                               |
-|             | `breakStandingDelta`            | `2`                                                  | Required standing drop before breaking (`delta < -N`)                       |
-|             | `minTreatyDowngrade`            | `2`                                                  | Minimum treaty hierarchy drop before breaking                               |
-|             | `treatyAggressiveness`          | `0`                                                  | Higher = harder to form treaties, easier to break                           |
-|             | `postureFriendlyStanding`       | `0`                                                  | Standing at or above which the AI wants a friendly posture                  |
-|             | `postureHostileStanding`        | `-30`                                                | Standing at or below which the AI wants a hostile posture                   |
-|             | `postureHysteresisTurns`        | `3`                                                  | Consecutive turns a posture change must hold before taking effect           |
-|             | `minWarTurns`                   | `8`                                                  | Minimum turns after war starts before seeking peace                         |
-|             | `maxWarTurns`                   | `20`                                                 | War length after which the AI seeks peace regardless of standing            |
-|             | `warPeaceStandingMargin`        | `10`                                                 | Extra standing above the ceasefire threshold needed to seek peace early     |
-|             | `aiProposalCooldownTurns`       | `5`                                                  | Turns the AI waits after any proposal, including rejected ones              |
-|             | `treatyChangeGraceTurns`        | `3`                                                  | Turns after a treaty change before the AI may change it again               |
-|             | `treatyThresholdMultiplier`     | ceasefire 1.25, peace 1.5, NAG 1.5, MD 2, alliance 3 | Multipliers on required military advantage before attacking treaty partners |
+| Group       | Option                           | Default                                              | Description                                                                 |
+| ----------- | -------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------- |
+| `economy`   | `industryPriority`               | `1`                                                  | Multiplier on industry slider scoring/boost                                 |
+|             | `minResearchPct`                 | `20`                                                 | Minimum research slider percentage                                          |
+|             | `inspiringMinResearchPct`        | `15`                                                 | Minimum research on inspiring planets                                       |
+|             | `researchWeight`                 | `1`                                                  | Multiplier on research slider scoring                                       |
+|             | `ecoGrowthWeight`                | `0.5`                                                | Eco weight on growing inspiring planets                                     |
+|             | `ecoSteadyWeight`                | `0.2`                                                | Eco weight on near-max-pop inspiring planets                                |
+|             | `defenseWeight`                  | `1`                                                  | Multiplier on defense slider scoring                                        |
+|             | `shipWeightEarly`                | `2`                                                  | Ship slider weight before `earlyGameTurns`                                  |
+|             | `shipWeightColonize`             | `4`                                                  | Ship slider weight when colonizable targets exist                           |
+|             | `shipWeightMilitary`             | `3`                                                  | Ship slider weight after expansion, on contact, or while rearming           |
+|             | `minMilitaryShipPct`             | `15`                                                 | Minimum ship slider percentage while rearming                               |
+|             | `earlyGameTurns`                 | `15`                                                 | Turn cutoff for early ship weighting                                        |
+|             | `expansionMinStarsForDefense`    | `3`                                                  | Skip defense sliders below this owned-star count                            |
+|             | `pollutionEcoForcePct`           | `60`                                                 | Forced eco percentage under critical pollution                              |
+| `research`  | `baseAllocation`                 | 17/17/17/16/16/17                                    | Base category allocation percentages                                        |
+|             | `noColonizableAllocation`        | —                                                    | Allocation when no colonizable targets are reachable                        |
+|             | `expansionColonizingAllocation`  | —                                                    | Allocation during expansion with colonizable targets                        |
+|             | `expansionDefenseAllocation`     | `5`                                                  | Defense allocation during expansion                                         |
+|             | `warDefenseMinAllocation`        | `30`                                                 | Minimum defense allocation after contact                                    |
+|             | `propulsionRangeMinAllocation`   | `35`                                                 | Minimum propulsion allocation when range is limited                         |
+|             | `planetologyHarshMinAllocation`  | `30`                                                 | Minimum planetology allocation when harsh planets exist                     |
+|             | `sociologyContactAllocation`     | `100`                                                | Research allocation shifted to Sociology after first contact                |
+|             | `focusPriority`                  | defense, planetology, propulsion                     | Ordered conditions for research focus                                       |
+|             | `categoryPriority`               | order×5                                              | Additive per-category score bonus                                           |
+|             | `rangeTechBonus`                 | `60`                                                 | Bonus for range tech when range is limited                                  |
+|             | `ftlTechBonus`                   | `30`                                                 | Bonus for FTL speed tech when range is limited                              |
+|             | `habitableTechBonus`             | `50`                                                 | Bonus for habitable-environment tech with harsh planets                     |
+|             | `propulsionBonus`                | `15`                                                 | Flat propulsion bonus                                                       |
+|             | `rangeStarFraction`              | `0.3`                                                | Reachable-star fraction below which range is limited                        |
+|             | `costWeight`                     | `0.2`                                                | Weight of tech cost in scoring                                              |
+|             | `levelRecencyWeight`             | `2`                                                  | Weight of lower tech levels in scoring                                      |
+| `military`  | `maxQueueItems`                  | `3`                                                  | Max build queue items per star                                              |
+|             | `requireMaxIndustry`             | `true`                                               | Wait for max industry before most ship builds                               |
+|             | `minWarships`                    | `4`                                                  | Minimum desired warships                                                    |
+|             | `warshipBuffer`                  | `2`                                                  | Extra warships over the strongest visible opponent target                   |
+|             | `militaryRatioToOpponent`        | `1`                                                  | Desired ratio vs strongest visible opponent fleet (0 = count-based)         |
+|             | `offensiveMilitaryRatio`         | `1`                                                  | Required own/visible-enemy ratio before going on offense                    |
+|             | `weakerOpponentBonus`            | `100`                                                | Invasion score bonus against visibly weaker opponents                       |
+|             | `warWarshipMultiplier`           | `1`                                                  | Warship target multiplier at war                                            |
+|             | `minTroopShips`                  | `2`                                                  | Minimum troop transports                                                    |
+|             | `warTroopShips`                  | `5`                                                  | Desired troop transports at war                                             |
+|             | `warColonyShipCap`               | `2`                                                  | Colony ship cap at war                                                      |
+|             | `colonyShipBuffer`               | `2`                                                  | Extra colony ships over known targets                                       |
+|             | `minColonyShips`                 | `3`                                                  | Minimum colony ships while expanding                                        |
+|             | `maxScouts`                      | `2`                                                  | Maximum active/queued scouts                                                |
+|             | `scoutTurnLimit`                 | `10`                                                 | Legacy scout turn cutoff; replacement scouts continue while needed          |
+|             | `aggression`                     | `1`                                                  | Multiplier on invasion desirability                                         |
+|             | `invasionRiskAversion`           | `1`                                                  | Penalty multiplier for non-viable invasions                                 |
+|             | `maxInvasionTargets`             | `0`                                                  | Max invasion targets assigned per turn (0 = unlimited)                      |
+|             | `attackTradeHorizonTurns`        | `10`                                                 | Turns of lost trade income counted against an attack                        |
+|             | `attackProfitMargin`             | `0.1`                                                | Required fractional net margin before approving an attack                   |
+|             | `campaignAbandonHysteresisTurns` | `3`                                                  | Consecutive unwinnable turns before abandoning an active campaign           |
+|             | `creditBuyEnabled`               | `true`                                               | Allow spending credits to instant-buy ships                                 |
+|             | `creditBuyMinReserve`            | `200`                                                | Credits kept unspent for upkeep and diplomacy                               |
+|             | `creditBuyMaxFraction`           | `0.5`                                                | Fraction of credits above the reserve spendable on ships per turn (0–1)     |
+| `expansion` | `colonizePopWeight`              | `2`                                                  | Colonization score per max population                                       |
+|             | `optimalEnvBonus`                | `50`                                                 | Bonus for optimal environment                                               |
+|             | `specialBonus`                   | `10`                                                 | Bonus per planet special                                                    |
+|             | `invadePopWeight`                | `3`                                                  | Invasion score per max population                                           |
+|             | `invadePopulationWeight`         | `2`                                                  | Invasion score per current population                                       |
+|             | `invadeDefensePenalty`           | `25`                                                 | Penalty per planetary defense point                                         |
+|             | `warInvasionMultiplier`          | `1.5`                                                | Invasion score multiplier at war                                            |
+|             | `attractiveColonizeScore`        | `20`                                                 | Minimum reachable colony score that keeps initial expansion active          |
+|             | `requiredRangeTechLevel`         | `4`                                                  | Minimum propulsion level (Quantum Fuel Cells) before expansion can complete |
+| `diplomacy` | `proposalStandingOffset`         | `5`                                                  | Offset making proposals harder                                              |
+|             | `breakStandingOffset`            | `5`                                                  | Offset making breaks harder                                                 |
+|             | `proposeProbabilityThreshold`    | `0.5`                                                | Minimum acceptance probability to propose                                   |
+|             | `upgradeProbabilityThreshold`    | `0.6`                                                | Minimum acceptance probability to propose an upgrade                        |
+|             | `tradeProbabilityThreshold`      | `0.6`                                                | Minimum acceptance probability to offer trade                               |
+|             | `breakStandingDelta`             | `2`                                                  | Required standing drop before breaking (`delta < -N`)                       |
+|             | `minTreatyDowngrade`             | `2`                                                  | Minimum treaty hierarchy drop before breaking                               |
+|             | `treatyAggressiveness`           | `0`                                                  | Higher = harder to form treaties, easier to break                           |
+|             | `postureFriendlyStanding`        | `0`                                                  | Standing at or above which the AI wants a friendly posture                  |
+|             | `postureHostileStanding`         | `-30`                                                | Standing at or below which the AI wants a hostile posture                   |
+|             | `postureHysteresisTurns`         | `3`                                                  | Consecutive turns a posture change must hold before taking effect           |
+|             | `minWarTurns`                    | `8`                                                  | Minimum turns after war starts before seeking peace                         |
+|             | `maxWarTurns`                    | `20`                                                 | War length after which the AI seeks peace regardless of standing            |
+|             | `warPeaceStandingMargin`         | `10`                                                 | Extra standing above the ceasefire threshold needed to seek peace early     |
+|             | `aiProposalCooldownTurns`        | `5`                                                  | Turns the AI waits after any proposal, including rejected ones              |
+|             | `treatyChangeGraceTurns`         | `3`                                                  | Turns after a treaty change before the AI may change it again               |
+|             | `treatyThresholdMultiplier`      | ceasefire 1.25, peace 1.5, NAG 1.5, MD 2, alliance 3 | Multipliers on required military advantage before attacking treaty partners |
 
 ### Difficulty presets
 
@@ -447,6 +448,36 @@ defensive exceptions.
 
 Fog-of-war applies: only explored/known planets and detected enemy ships are
 modeled. Spotted ships without component details are not included.
+
+### Campaign persistence and execution
+
+Approved offensive campaigns are persisted in `ai_attack_campaigns`. The
+initial target planets are a fixed snapshot of the decision that justified the
+war; campaign profitability is not re-evaluated after declaration.
+
+- Each AI turn reconciles active campaigns: captured targets are removed, peace
+  or opponent elimination clears the campaign, and the remaining targets stay
+  fixed until captured or abandoned.
+- Movement prioritizes campaign target systems for warships and assigns enough
+  loaded troop transports to each planet to cover its required troop count.
+  Multiple ships may be assigned to one planet. FTL transports handle
+  cross-system targets; non-FTL transports are used only in their own system.
+- Building separates interstellar troop transports from regular non-FTL troop
+  transports. Empty FTL troop hulls are reusable and are reloaded from regular
+  transports via the `transferTroops` AI action.
+- If the first initial target is captured while the campaign is still winning,
+  the AI may append new profitable, feasible targets (`origin: 'expansion'`).
+  Expansion must pass the same gain-versus-cost margin and must not make the
+  remaining campaign unwinnable.
+- Each turn the AI also computes a can-win estimate for the fixed targets:
+  deterministic space battles against visible defenders and planetary defense,
+  ground assault feasibility, and a comparison of the opponent's visible fleet
+  versus the AI's available fleet. Profitability is not part of this check.
+- If the campaign is unwinnable for `campaignAbandonHysteresisTurns` consecutive
+  turns, it is marked `abandoned` and all campaign movement/build/transfer
+  orders stop. A winning estimate resets the counter. Abandonment does not
+  automatically make peace, and the AI does not immediately start another
+  offensive campaign against the same opponent during the same war.
 
 - Trainer runs track `warsDeclared`, `treatiesFormed`, `treatiesBroken`, and
   `failedActions` per contestant; the CLI summary prints `Wars`, `Treaties`,

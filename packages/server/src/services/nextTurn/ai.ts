@@ -10,6 +10,7 @@ import { DiplomaticStatesRepo } from '../../db/repositories/DiplomaticStatesRepo
 import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
 import { PendingTreatyOffersRepo } from '../../db/repositories/PendingTreatyOffersRepo.js';
 import { AiDiplomaticIntentsRepo } from '../../db/repositories/AiDiplomaticIntentsRepo.js';
+import { AiAttackCampaignsRepo } from '../../db/repositories/AiAttackCampaignsRepo.js';
 import { buildSweetenerBundle, totalSweetenerCapacity } from '../treatyNegotiation.js';
 import { resolveStrategy } from '../../ai/strategies.js';
 import { resolveAiConfigForPlayer } from '../../ai/config.js';
@@ -40,7 +41,7 @@ import type {
   TreatyBreakEvent,
   TreatyBreakReason,
 } from '@mooo/shared';
-import { advanceDiplomaticIntents } from '@mooo/ai';
+import { advanceDiplomaticIntents, reconcileAttackCampaigns } from '@mooo/ai';
 import type { AiGameState, AiAction, AiConfig, AiOpponent } from '@mooo/ai';
 import type { SharedConfig, PlayerTechData } from './types.js';
 import type { ServiceResult } from '../types.js';
@@ -295,6 +296,9 @@ export async function buildAiGameState(
     tradeIncomeByOpponent,
     defaultShipDesigns,
     techNamesByPlayer,
+    attackCampaigns: [...(await AiAttackCampaignsRepo.getForPlayer(aiPlayer.id)).values()].map(
+      ({ playerId: _playerId, ...campaign }) => campaign
+    ),
     diplomaticStates: await buildDiplomaticStates(
       aiPlayer.id,
       allShips,
@@ -405,6 +409,23 @@ async function updateDiplomaticIntents(state: AiGameState, config: AiConfig): Pr
   }
 }
 
+/** Reconcile and persist AI attack campaign lifecycles before strategy planning. */
+async function updateAttackCampaigns(state: AiGameState, config: AiConfig): Promise<void> {
+  const updates = reconcileAttackCampaigns(state, config);
+  for (const update of updates) {
+    await AiAttackCampaignsRepo.upsert({
+      playerId: state.player.id,
+      ...update.campaign,
+    });
+    if (!state.attackCampaigns) state.attackCampaigns = [];
+    const index = state.attackCampaigns.findIndex(
+      (campaign) => campaign.opponentId === update.opponentId
+    );
+    if (index >= 0) state.attackCampaigns[index] = update.campaign;
+    else state.attackCampaigns.push(update.campaign);
+  }
+}
+
 /**
  * Build AI states and choose actions without applying them.
  * Allows a turn to pause on AI treaty proposals before any state changes.
@@ -443,6 +464,7 @@ export async function planAiTurns(
       );
       const aiConfig = options.configForPlayer?.(aiPlayer) ?? resolveAiConfigForPlayer(aiPlayer);
       await updateDiplomaticIntents(aiGameState, aiConfig);
+      await updateAttackCampaigns(aiGameState, aiConfig);
       const strategy = resolveStrategy(aiPlayer, aiConfig);
       const aiActions = await strategy.chooseActions(aiGameState);
       if (aiActions.length > 0) {
@@ -496,6 +518,24 @@ export async function stagePendingTreatyOffers(
             currentTurn,
             sweeteners
           );
+          if (action.treatyType === 'war' && action.attackTargets?.length) {
+            const existingCampaign = await AiAttackCampaignsRepo.get(
+              plan.aiPlayer.id,
+              currentPlayerId
+            );
+            await AiAttackCampaignsRepo.upsert({
+              playerId: plan.aiPlayer.id,
+              opponentId: currentPlayerId,
+              targetPlanets: action.attackTargets,
+              status: 'pending',
+              capturedInitialTargets: 0,
+              unwinnableTurns: 0,
+              createdTurn: existingCampaign?.createdTurn ?? currentTurn,
+              updatedTurn: currentTurn,
+              abandonedTurn: 0,
+              abandonReason: '',
+            });
+          }
           await TreatiesRepo.setLastProposalTurn(
             plan.aiPlayer.id,
             currentPlayerId,
@@ -578,6 +618,26 @@ async function applyAiActions(
       }
     }
     const result = await applyAiAction(aiPlayerId, action);
+    if (
+      action.type === 'offerTreaty' &&
+      action.treatyType === 'war' &&
+      action.attackTargets?.length &&
+      result?.ok
+    ) {
+      const existingCampaign = await AiAttackCampaignsRepo.get(aiPlayerId, action.opponentId);
+      await AiAttackCampaignsRepo.upsert({
+        playerId: aiPlayerId,
+        opponentId: action.opponentId,
+        targetPlanets: action.attackTargets,
+        status: 'active',
+        capturedInitialTargets: 0,
+        unwinnableTurns: 0,
+        createdTurn: existingCampaign?.createdTurn ?? 0,
+        updatedTurn: existingCampaign?.updatedTurn ?? 0,
+        abandonedTurn: 0,
+        abandonReason: '',
+      });
+    }
     onAiActionApplied?.(aiPlayerId, action, result);
   }
 

@@ -912,6 +912,12 @@ sweetener, and treaty-effect rules, without a dialog:
   diplomatic transition penalties. Standing loss caused by the defender losing a
   planet is not charged against the campaign. Wars against an attacker that is
   already attacking the AI are exempt.
+- Approved offensive campaigns persist their initial target planets. The AI
+  pursues those targets across turns, allocates multiple troop transports as
+  needed, uses FTL transports for cross-system attacks, and reloads reusable
+  FTL hulls from regular transports. It may append new targets after capturing
+  the first target while still winning, and abandons the campaign after
+  sustained can-win failure (`campaignAbandonHysteresisTurns`, default 3).
 - **Non-war offers** show the proposed treaty, any compensation, and the
   consequences of acceptance. The player can accept, decline, or make one
   counter-offer.

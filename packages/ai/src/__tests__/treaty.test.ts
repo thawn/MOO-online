@@ -397,11 +397,13 @@ describe('offensive war declarations', () => {
       exploredPlanets: { '10': enemyPlanet({ population: 10, max_pop: 12 }) },
     });
     const warActions = getOffensiveWarDeclarationActions(state);
-    expect(warActions).toContainEqual({
-      type: 'offerTreaty',
-      opponentId: 2,
-      treatyType: 'war',
-    });
+    expect(warActions).toContainEqual(
+      expect.objectContaining({
+        type: 'offerTreaty',
+        opponentId: 2,
+        treatyType: 'war',
+      })
+    );
 
     const actions = runAITurn(state);
     const warIndex = actions.findIndex(
@@ -445,10 +447,12 @@ describe('offensive war declarations', () => {
       exploredPlanets: { '10': enemyPlanet({ population: 10, max_pop: 12 }) },
       diplomaticStates: [{ opponentId: 2, standing: -45, posture: 'hostile' }],
     });
-    expect(getOffensiveWarDeclarationActions(state)).toContainEqual({
-      type: 'offerTreaty',
-      opponentId: 2,
-      treatyType: 'war',
-    });
+    expect(getOffensiveWarDeclarationActions(state)).toContainEqual(
+      expect.objectContaining({
+        type: 'offerTreaty',
+        opponentId: 2,
+        treatyType: 'war',
+      })
+    );
   });
 });

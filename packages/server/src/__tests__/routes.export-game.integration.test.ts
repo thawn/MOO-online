@@ -47,7 +47,7 @@ describe('GET /api/export_game', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json();
 
-    expect(body.version).toBe(6);
+    expect(body.version).toBe(7);
     expect(body.turn).toBeTypeOf('number');
     for (const key of [
       'players',
@@ -66,6 +66,7 @@ describe('GET /api/export_game', () => {
       'pending_treaty_offers',
       'player_treaty_tracking',
       'ai_diplomatic_intents',
+      'ai_attack_campaigns',
       'battle_results',
     ]) {
       expect(Array.isArray(body[key]), key).toBe(true);

@@ -19,6 +19,7 @@ const { StarsRepo } = await import('../db/repositories/StarsRepo.js');
 const { PlanetsRepo } = await import('../db/repositories/PlanetsRepo.js');
 const { ShipDesignsRepo } = await import('../db/repositories/ShipDesignsRepo.js');
 const { ExploredStarsRepo } = await import('../db/repositories/ExploredStarsRepo.js');
+const { AiAttackCampaignsRepo } = await import('../db/repositories/AiAttackCampaignsRepo.js');
 
 describe('buildAiGameState', () => {
   beforeEach(() => {
@@ -74,6 +75,19 @@ describe('buildAiGameState', () => {
       allDesignsById: new Map(allDesigns.map((d) => [d.id, d])),
     };
 
+    await AiAttackCampaignsRepo.upsert({
+      playerId: 2,
+      opponentId: 1,
+      targetPlanets: [{ planetId: 10, starId: exploredStar.id, origin: 'initial', addedTurn: 0 }],
+      status: 'active',
+      capturedInitialTargets: 0,
+      unwinnableTurns: 0,
+      createdTurn: 0,
+      updatedTurn: 0,
+      abandonedTurn: 0,
+      abandonReason: '',
+    });
+
     const state = await buildAiGameState(
       aiPlayer!,
       sharedConfig,
@@ -99,5 +113,11 @@ describe('buildAiGameState', () => {
     ).toBe(true);
     expect(state.techNamesByPlayer?.[String(players[0].id)]).toEqual([]);
     expect(state.tradeIncomeByOpponent).toBeDefined();
+    expect(state.attackCampaigns).toHaveLength(1);
+    expect(state.attackCampaigns?.[0]).toMatchObject({
+      opponentId: 1,
+      status: 'active',
+      targetPlanets: [{ planetId: 10, starId: exploredStar.id }],
+    });
   });
 });

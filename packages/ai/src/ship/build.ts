@@ -1,3 +1,9 @@
+import {
+  designIsInterstellarTroopShip,
+  designIsRegularTroopTransport,
+  designTroopCapacity,
+} from '@mooo/shared';
+import type { ShipDesign } from '@mooo/shared';
 import type { AiGameState, BuildShipAction } from '../types.js';
 import {
   getOwnedStarIds,
@@ -26,6 +32,7 @@ import {
   getApprovedInvasionCampaigns,
   getColonizablePlanetsAtStar,
 } from './targets.js';
+import { getActiveCampaignNeeds, getCampaignTransportStatus } from '../attackCampaignExecution.js';
 
 /**
  * Check whether every owned planet has industry at or above max_industry.
@@ -84,6 +91,8 @@ export function getBuildActions(
     d.components.some((c) => c === 'colony_pod')
   );
   const troopTransportDesign = availableDesigns.find((d) => isTroopTransportDesign(d));
+  const interstellarTroopDesign = availableDesigns.find((d) => designIsInterstellarTroopShip(d));
+  const regularTroopDesign = availableDesigns.find((d) => designIsRegularTroopTransport(d));
   const troopDesignIds = new Set(
     availableDesigns.filter((d) => isTroopTransportDesign(d)).map((d) => d.id)
   );
@@ -323,6 +332,25 @@ export function getBuildActions(
     }
   };
 
+  const queueDesignAt = (
+    design: ShipDesign | undefined,
+    neededShips: number,
+    preferredStars: number[] = []
+  ) => {
+    if (!design || neededShips <= 0) return;
+    let built = 0;
+    const stars = [...new Set([...preferredStars, ...ownedStarIds])];
+    for (const starId of stars) {
+      while (built < neededShips) {
+        if ((buildAtStar.get(starId) ?? 0) >= maxQueueItems) break;
+        actions.push({ type: 'buildShip', starId, designId: design.id });
+        buildAtStar.set(starId, (buildAtStar.get(starId) ?? 0) + 1);
+        built++;
+      }
+      if (built >= neededShips) break;
+    }
+  };
+
   if (!expansionComplete) {
     queueColonyBases(true);
     queueScouts();
@@ -334,15 +362,40 @@ export function getBuildActions(
   }
 
   if (offenseUnlocked) {
+    const activeNeeds = getActiveCampaignNeeds(state);
+    if (activeNeeds.length > 0) {
+      const status = getCampaignTransportStatus(state, activeNeeds);
+      if (status.neededFtlHulls > 0 && status.ftlDesign) {
+        const capacity = Math.max(1, designTroopCapacity(status.ftlDesign, state.shipComponents));
+        queueDesignAt(status.ftlDesign, Math.ceil(status.neededFtlHulls / capacity));
+      }
+      if (status.neededRegularDonors > 0 && status.regularDesign) {
+        const capacity = Math.max(
+          1,
+          designTroopCapacity(status.regularDesign, state.shipComponents)
+        );
+        queueDesignAt(
+          status.regularDesign,
+          Math.ceil(status.neededRegularDonors / capacity),
+          status.reloadStarIds
+        );
+      }
+    }
     queueWarships();
-
-    if (troopTransportDesign) {
+    if (activeNeeds.length === 0 && troopTransportDesign) {
       const requiredTransports = getApprovedInvasionCampaigns(state, config).reduce(
         (sum, campaign) => sum + campaign.requiredTransports,
         0
       );
       if (requiredTransports > 0) {
-        queueTransports(Math.max(config.military.minTroopShips, requiredTransports));
+        const crossSystem = getApprovedInvasionCampaigns(state, config).some((campaign) =>
+          campaign.planets.some((planet) => !ownedStarIds.has(planet.starId))
+        );
+        const design = crossSystem
+          ? (interstellarTroopDesign ?? troopTransportDesign)
+          : (regularTroopDesign ?? troopTransportDesign);
+        const capacity = Math.max(1, designTroopCapacity(design, state.shipComponents));
+        queueDesignAt(design, Math.ceil(requiredTransports / capacity));
       } else if (expansionComplete) {
         queueTransports(config.military.minTroopShips);
       }

@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { PlanetWithStats, Player, Ship, ShipComponent, ShipHullSize } from '@mooo/shared';
 import { computeShipCost, standingValueOfPp } from '@mooo/shared';
 import { evaluateAttackCampaign } from '../attackCampaign.js';
+import { evaluateCampaignCanWin, reconcileAttackCampaigns } from '../attackCampaignLifecycle.js';
+import {
+  getActiveCampaignNeeds,
+  getCampaignTransferTroopActions,
+  getCampaignTransportStatus,
+} from '../attackCampaignExecution.js';
+import { getMovementActions } from '../ship/movement.js';
+import { getBuildActions } from '../ship/build.js';
 import { DEFAULT_AI_CONFIG } from '../config.js';
 import type { AiGameState } from '../types.js';
 
@@ -322,5 +330,276 @@ describe('evaluateAttackCampaign', () => {
         campaign.treatyBreakPenalty +
         campaign.warDeclarationPenalty
     );
+  });
+});
+
+describe('attack campaign lifecycle', () => {
+  const troopDesigns = [
+    {
+      id: 1,
+      name: 'Destroyer',
+      hull_size: 'small',
+      components: ['ftl_drive', 'weapon_laser'],
+      owner_id: 1,
+    },
+    {
+      id: 2,
+      name: 'Interstellar Troop Transport',
+      hull_size: 'small',
+      components: ['ftl_drive', 'troop_pod'],
+      owner_id: 1,
+    },
+    {
+      id: 3,
+      name: 'Troop Transport',
+      hull_size: 'tiny',
+      components: ['troop_pod'],
+      owner_id: 1,
+    },
+  ];
+
+  function activeCampaign(
+    targets: Array<{ planetId: number; starId: number; origin?: 'initial' | 'expansion' }>,
+    extra: Partial<NonNullable<AiGameState['attackCampaigns']>[number]> = {}
+  ): AiGameState['attackCampaigns'] {
+    return [
+      {
+        opponentId: 2,
+        targetPlanets: targets.map((target) => ({
+          planetId: target.planetId,
+          starId: target.starId,
+          origin: target.origin ?? 'initial',
+          addedTurn: 0,
+        })),
+        status: 'active',
+        capturedInitialTargets: 0,
+        unwinnableTurns: 0,
+        createdTurn: 0,
+        updatedTurn: 0,
+        abandonedTurn: 0,
+        abandonReason: '',
+        ...extra,
+      },
+    ];
+  }
+
+  function atWar(extra: Partial<AiGameState> = {}): AiGameState {
+    return state({
+      shipDesigns: troopDesigns,
+      warState: 'war',
+      diplomaticStates: [{ opponentId: 2, standing: 0, posture: 'war', treaty: 'war' }],
+      attackCampaigns: activeCampaign([{ planetId: 10, starId: 2 }]),
+      ...extra,
+    });
+  }
+
+  function transportShip(
+    id: number,
+    designId: number,
+    components: string[],
+    overrides: Partial<Ship> = {}
+  ): Ship {
+    return {
+      id,
+      owner_id: 1,
+      design_id: designId,
+      name: 'Transport',
+      location_type: 'star',
+      location_id: 1,
+      dest_star_id: null,
+      transit_progress: 0,
+      origin_x: null,
+      origin_y: null,
+      hp: 20,
+      max_hp: 20,
+      is_retreating: false,
+      is_stand_down: false,
+      is_blockading: false,
+      fleet_id: null,
+      dispatched_this_turn: 0,
+      troops: 1,
+      design: { id: designId, name: 'Transport', hull_size: 'small', components, owner_id: 1 },
+      ...overrides,
+    } as Ship;
+  }
+
+  it('evaluates can-win feasibility against current defenders', () => {
+    const s = atWar();
+    expect(evaluateCampaignCanWin(s, 2, [10], DEFAULT_AI_CONFIG).canWin).toBe(true);
+
+    const stronger = state({
+      ...s,
+      detectedEnemyShips: Array.from({ length: 5 }, (_, i) => ({
+        ...transportShip(i + 100, 2, ['ftl_drive', 'weapon_laser']),
+        owner_id: 2,
+        location_type: 'star' as const,
+        location_id: 2,
+      })),
+    });
+    const result = evaluateCampaignCanWin(stronger, 2, [10], DEFAULT_AI_CONFIG);
+    expect(result.opponentStronger).toBe(true);
+    expect(result.canWin).toBe(false);
+  });
+
+  it('abandons only after consecutive unwinnable turns and resets on recovery', () => {
+    const base = atWar();
+    const strongerShips = Array.from({ length: 5 }, (_, i) => ({
+      ...transportShip(i + 100, 2, ['ftl_drive', 'weapon_laser']),
+      owner_id: 2,
+      location_type: 'star' as const,
+      location_id: 2,
+    }));
+
+    let s = state({ ...base, detectedEnemyShips: strongerShips });
+    let updates = reconcileAttackCampaigns(s, DEFAULT_AI_CONFIG);
+    expect(updates[0]?.campaign.status).toBe('active');
+    expect(updates[0]?.campaign.unwinnableTurns).toBe(1);
+
+    s = state({ ...s, attackCampaigns: [updates[0]!.campaign] });
+    updates = reconcileAttackCampaigns(s, DEFAULT_AI_CONFIG);
+    expect(updates[0]?.campaign.unwinnableTurns).toBe(2);
+
+    // Reinforcements arrive: counter resets, no abandonment.
+    s = state({ ...s, detectedEnemyShips: [], attackCampaigns: [updates[0]!.campaign] });
+    updates = reconcileAttackCampaigns(s, DEFAULT_AI_CONFIG);
+    expect(updates[0]?.campaign.unwinnableTurns).toBe(0);
+    expect(updates[0]?.campaign.status).toBe('active');
+
+    // Three consecutive failures abandon.
+    let camp = updates[0]!.campaign;
+    for (let i = 0; i < 3; i++) {
+      s = state({ ...s, detectedEnemyShips: strongerShips, attackCampaigns: [camp] });
+      updates = reconcileAttackCampaigns(s, DEFAULT_AI_CONFIG);
+      camp = updates[0]!.campaign;
+    }
+    expect(camp.status).toBe('abandoned');
+  });
+
+  it('expands only after the first target is captured while winning', () => {
+    const candidate = planet({ id: 11, star_id: 2, population: 10 });
+    const before = atWar({
+      exploredPlanets: { '10': planet(), '11': candidate },
+    });
+    let updates = reconcileAttackCampaigns(before, DEFAULT_AI_CONFIG);
+    const unchanged = updates[0]?.campaign ?? before.attackCampaigns![0];
+    expect(unchanged.targetPlanets.map((t) => t.planetId)).toEqual([10]);
+
+    const captured = state({
+      ...before,
+      planets: {
+        ...before.planets,
+        '10': planet({ id: 10, star_id: 2, owner_id: 1 }),
+      },
+    });
+    updates = reconcileAttackCampaigns(captured, DEFAULT_AI_CONFIG);
+    const updated = updates[0]!.campaign;
+    expect(updated.capturedInitialTargets).toBe(1);
+    expect(updated.targetPlanets.map((t) => t.planetId)).toContain(11);
+    expect(updated.targetPlanets.find((t) => t.planetId === 11)?.origin).toBe('expansion');
+  });
+
+  it('drops expansion targets before abandoning a still-winnable original campaign', () => {
+    const s = atWar({
+      stars: [
+        ...state().stars,
+        {
+          id: 3,
+          type: 'yellow',
+          name: 'Gamma',
+          x: 0.7,
+          y: 0.5,
+          system_focus: null,
+          deployment_target_star_id: null,
+          defend_only_owners: '',
+        },
+      ] as AiGameState['stars'],
+      exploredPlanets: {
+        '10': planet(),
+        '11': planet({ id: 11, star_id: 3, defense: 5, population: 10 }),
+      },
+      attackCampaigns: activeCampaign(
+        [
+          { planetId: 10, starId: 2, origin: 'initial' },
+          { planetId: 11, starId: 3, origin: 'expansion' },
+        ],
+        { capturedInitialTargets: 0 }
+      ),
+    });
+    const updates = reconcileAttackCampaigns(s, DEFAULT_AI_CONFIG);
+    const campaign = updates[0]!.campaign;
+    expect(campaign.status).toBe('active');
+    expect(campaign.targetPlanets.map((t) => t.planetId)).toEqual([10]);
+  });
+
+  it('sends multiple loaded FTL transports to the same campaign planet', () => {
+    const s = atWar({
+      attackCampaigns: activeCampaign([{ planetId: 10, starId: 2 }]),
+      exploredPlanets: { '10': planet({ population: 4, defense: 0 }) },
+      ships: [
+        ...state().ships,
+        transportShip(2, 2, ['ftl_drive', 'troop_pod'], { id: 2 }),
+        transportShip(3, 2, ['ftl_drive', 'troop_pod'], { id: 3 }),
+        transportShip(4, 2, ['ftl_drive', 'troop_pod'], { id: 4 }),
+      ],
+    });
+    const moves = getMovementActions(s).filter((a) => a.type === 'moveShip');
+    const transportMoves = moves.filter((a) => [2, 3, 4].includes(a.shipId));
+    expect(transportMoves.length).toBeGreaterThanOrEqual(2);
+    expect(transportMoves.every((m) => m.destStarId === 2 || m.destPlanetId === 10)).toBe(true);
+  });
+
+  it('does not send a non-FTL troop transport across stars', () => {
+    const s = atWar({
+      ships: [...state().ships, transportShip(2, 3, ['troop_pod'], { id: 2 })],
+    });
+    const moves = getMovementActions(s).filter((a) => a.type === 'moveShip' && a.shipId === 2);
+    expect(moves).toHaveLength(0);
+  });
+
+  it('builds FTL transports for cross-system campaigns and reloads empty FTL hulls with regular transports', () => {
+    const s = atWar({
+      attackCampaigns: activeCampaign([{ planetId: 10, starId: 2 }]),
+    });
+    const status = getCampaignTransportStatus(s, getActiveCampaignNeeds(s));
+    expect(status.neededFtlHulls).toBeGreaterThan(0);
+    expect(status.ftlDesign?.id).toBe(2);
+
+    const withEmptyFtl = state({
+      ...s,
+      ships: Array.from({ length: 6 }, (_, i) =>
+        transportShip(i + 2, 2, ['ftl_drive', 'troop_pod'], { id: i + 2, troops: 0 })
+      ),
+    });
+    const reloadStatus = getCampaignTransportStatus(
+      withEmptyFtl,
+      getActiveCampaignNeeds(withEmptyFtl)
+    );
+    expect(reloadStatus.neededFtlHulls).toBe(0);
+    expect(reloadStatus.neededRegularDonors).toBeGreaterThan(0);
+    expect(reloadStatus.regularDesign?.id).toBe(3);
+  });
+
+  it('creates transferTroops actions to load empty FTL ships from regular transports', () => {
+    const s = atWar({
+      ships: [
+        ...state().ships,
+        transportShip(2, 2, ['ftl_drive', 'troop_pod'], { id: 2, troops: 0 }),
+        transportShip(3, 3, ['troop_pod'], { id: 3, troops: 1 }),
+      ],
+    });
+    const actions = getCampaignTransferTroopActions(s);
+    expect(actions).toContainEqual({
+      type: 'transferTroops',
+      targetShipId: 2,
+      donorShipIds: [3],
+    });
+  });
+
+  it('queues the FTL design for cross-system campaign transport deficits', () => {
+    const s = atWar({
+      attackCampaigns: activeCampaign([{ planetId: 10, starId: 2 }]),
+    });
+    const builds = getBuildActions(s, DEFAULT_AI_CONFIG).filter((a) => a.type === 'buildShip');
+    expect(builds.some((a) => a.designId === 2)).toBe(true);
   });
 });

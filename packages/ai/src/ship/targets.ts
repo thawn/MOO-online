@@ -2,7 +2,14 @@ import { isEnvironmentColonizable } from '@mooo/shared';
 import type { AiGameState } from '../types.js';
 import { evaluateAllAttackCampaigns, type AttackCampaign } from '../attackCampaign.js';
 import { scoreColonizePlanet } from '../scoring.js';
-import { canAttackOpponent, isOffenseUnlocked } from '../treaties.js';
+import {
+  canAttackOpponent,
+  isHostileOpponent,
+  isOffenseUnlocked,
+  isTreatyBlockingAttack,
+} from '../treaties.js';
+import { getActiveCampaignNeeds } from '../attackCampaignExecution.js';
+import { isCampaignAbandonedAgainst } from '../attackCampaignLifecycle.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
 
 /** Gather all scored colonizable targets across explored planets */
@@ -61,6 +68,7 @@ export function getApprovedInvasionCampaigns(
     (campaign) =>
       campaign.approved &&
       campaign.targetPlanetIds.length > 0 &&
+      !isCampaignAbandonedAgainst(state, campaign.opponentId) &&
       canAttackOpponent(state, campaign.opponentId, config)
   );
 }
@@ -71,6 +79,26 @@ export function getInvasionTargets(
   config: AiConfig = DEFAULT_AI_CONFIG
 ): Array<{ planetId: number; starId: number; score: number }> {
   const targets: Array<{ planetId: number; starId: number; score: number }> = [];
+  const activeCampaigns = getActiveCampaignNeeds(state);
+  if (activeCampaigns.length > 0) {
+    for (const active of activeCampaigns) {
+      if (
+        !isHostileOpponent(state, active.campaign.opponentId) ||
+        isTreatyBlockingAttack(state, active.campaign.opponentId, config)
+      ) {
+        continue;
+      }
+      for (const need of active.needs) {
+        targets.push({
+          planetId: need.planet.id,
+          starId: need.starId,
+          score: scoreInvadePlanet(need.planet, state.player, state, config),
+        });
+      }
+    }
+    return targets;
+  }
+
   for (const campaign of getApprovedInvasionCampaigns(state, config)) {
     for (const planet of campaign.planets) {
       targets.push({

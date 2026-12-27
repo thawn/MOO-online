@@ -12,6 +12,8 @@ import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { PendingTreatyOffersRepo } from '../db/repositories/PendingTreatyOffersRepo.js';
 import { AiDiplomaticIntentsRepo } from '../db/repositories/AiDiplomaticIntentsRepo.js';
+import { AiAttackCampaignsRepo } from '../db/repositories/AiAttackCampaignsRepo.js';
+import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { computeOpponentIncome } from '../services/playerStats.js';
@@ -464,6 +466,38 @@ describe('POST /api/resolve_treaty_offer', () => {
     expect(ack.turn).toBe(initialTurn + 1);
     expect(ack.treatyOfferResolution?.outcome).toBe('acknowledged');
     expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('war');
+  });
+
+  it('activates a pending attack campaign when a war declaration is acknowledged', async () => {
+    const { star1, star2 } = await seedMinimalGame();
+    const initialTurn = (await PlayersRepo.getById(1))!.turn;
+    await DiplomaticStatesRepo.ensureExists(2, 1);
+    await ExploredStarsRepo.markExplored(2, [star1.id, star2.id]);
+    const offerId = await PendingTreatyOffersRepo.create(2, 1, 'war', initialTurn);
+    await AiAttackCampaignsRepo.upsert({
+      playerId: 2,
+      opponentId: 1,
+      targetPlanets: [{ planetId: 1, starId: 1, origin: 'initial', addedTurn: initialTurn }],
+      status: 'pending',
+      capturedInitialTargets: 0,
+      unwinnableTurns: 0,
+      createdTurn: initialTurn,
+      updatedTurn: initialTurn,
+      abandonedTurn: 0,
+      abandonReason: '',
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/resolve_treaty_offer',
+      payload: { currentPlayer: 1, offerId, action: 'acknowledge' },
+    });
+    expect(res.statusCode).toBe(200);
+    const campaign = await AiAttackCampaignsRepo.get(2, 1);
+    expect(campaign?.status).toBe('active');
+    expect(campaign?.targetPlanets).toEqual([
+      { planetId: 1, starId: 1, origin: 'initial', addedTurn: initialTurn },
+    ]);
   });
 
   it('accepting a ceasefire cancels attacks and starts the goodwill lock', async () => {

@@ -235,16 +235,31 @@ export function getOffensiveWarDeclarationActions(
   );
   if (!hasArmedShip) return [];
 
-  return [...getOffensiveOpponentIds(state, config)]
-    .filter((opponentId) => getOpponentTreaty(state, opponentId) !== 'war')
-    .filter((opponentId) => {
-      const dip = state.diplomaticStates?.find((d) => d.opponentId === opponentId);
-      if (dip?.underAttack) return true;
-      return evaluateAttackCampaign(state, opponentId, config).approved;
-    })
-    .map((opponentId) => ({
-      type: 'offerTreaty' as const,
+  const actions: AiAction[] = [];
+  for (const opponentId of getOffensiveOpponentIds(state, config)) {
+    if (getOpponentTreaty(state, opponentId) === 'war') continue;
+    const dip = state.diplomaticStates?.find((d) => d.opponentId === opponentId);
+    if (dip?.underAttack) {
+      actions.push({
+        type: 'offerTreaty',
+        opponentId,
+        treatyType: 'war',
+      });
+      continue;
+    }
+    const campaign = evaluateAttackCampaign(state, opponentId, config);
+    if (!campaign.approved) continue;
+    actions.push({
+      type: 'offerTreaty',
       opponentId,
-      treatyType: 'war' as const,
-    }));
+      treatyType: 'war',
+      attackTargets: campaign.planets.map((planet) => ({
+        planetId: planet.planetId,
+        starId: planet.starId,
+        origin: 'initial' as const,
+        addedTurn: state.turn,
+      })),
+    });
+  }
+  return actions;
 }

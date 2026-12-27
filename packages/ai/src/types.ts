@@ -52,6 +52,29 @@ export interface AiGameState {
   defaultShipDesigns?: Array<{ name: string; hull_size: string; components: string[] }>;
   /** Researched tech names per player, used to estimate planetary-defense stats. */
   techNamesByPlayer?: Record<string, string[]>;
+  /** Persisted AI attack campaigns (active, pending, completed, abandoned). */
+  attackCampaigns?: AiAttackCampaignState[];
+}
+
+export type AttackCampaignStatus = 'pending' | 'active' | 'completed' | 'abandoned';
+
+export interface AttackCampaignTarget {
+  planetId: number;
+  starId: number;
+  origin: 'initial' | 'expansion';
+  addedTurn: number;
+}
+
+export interface AiAttackCampaignState {
+  opponentId: number;
+  targetPlanets: AttackCampaignTarget[];
+  status: AttackCampaignStatus;
+  capturedInitialTargets: number;
+  unwinnableTurns: number;
+  createdTurn: number;
+  updatedTurn: number;
+  abandonedTurn: number;
+  abandonReason: string;
 }
 
 export type AiDiplomaticPosture = 'neutral' | 'friendly' | 'hostile' | 'war' | 'seeking_peace';
@@ -92,7 +115,8 @@ export type AiAction =
   | ColonizeAction
   | LandColonistsAction
   | OfferTreatyAction
-  | BreakTreatyAction;
+  | BreakTreatyAction
+  | TransferTroopsAction;
 
 export interface SetPlanetSlidersAction {
   type: 'setPlanetSliders';
@@ -162,9 +186,17 @@ export interface OfferTreatyAction {
   type: 'offerTreaty';
   opponentId: number;
   treatyType: TreatyType;
+  /** Initial campaign targets attached to an offensive war declaration. */
+  attackTargets?: AttackCampaignTarget[];
 }
 
 export interface BreakTreatyAction {
   type: 'breakTreaty';
   opponentId: number;
+}
+
+export interface TransferTroopsAction {
+  type: 'transferTroops';
+  targetShipId: number;
+  donorShipIds: number[];
 }

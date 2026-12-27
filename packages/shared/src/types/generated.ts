@@ -3,6 +3,18 @@
 // Source of truth: packages/server/db/schema.sql
 /** Auto-generated: table name → column names. Used by repo query validation. */
 export const TABLE_COLUMNS: Record<string, string[]> = {
+    "ai_attack_campaigns": [
+      "abandon_reason",
+      "abandoned_turn",
+      "captured_initial_targets",
+      "created_turn",
+      "opponent_id",
+      "player_id",
+      "status",
+      "target_planets",
+      "unwinnable_turns",
+      "updated_turn"
+    ],
     "ai_diplomatic_intents": [
       "opponent_id",
       "pending_posture",
@@ -296,6 +308,18 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "target_value"
     ]
 };
+export interface AiAttackCampaignsRow {
+  'abandon_reason': string;
+  'abandoned_turn': number;
+  'captured_initial_targets': number;
+  'created_turn': number;
+  'opponent_id': number;
+  'player_id': number;
+  'status': string;
+  'target_planets': string;
+  'unwinnable_turns': number;
+  'updated_turn': number;
+}
 export interface AiDiplomaticIntentsRow {
   'opponent_id': number;
   'pending_posture': string | null;
