@@ -9,16 +9,16 @@
     diplomaticStates = [],
     focusDisabled = false,
     onClose = (() => {}) as () => void,
-    onSetEmpireFocus,
     onOpenDiplomacy,
+    forceFocusOpen = false,
   }: {
     player: Player | null;
     opponents?: PlayerPublic[];
     diplomaticStates?: DiplomaticState[];
     focusDisabled?: boolean;
     onClose: () => void;
-    onSetEmpireFocus: (focus: string) => void;
     onOpenDiplomacy?: (opponent: PlayerPublic) => void;
+    forceFocusOpen?: boolean;
   } = $props();
 </script>
 
@@ -29,8 +29,8 @@
     {diplomaticStates}
     showFocusHint={true}
     {focusDisabled}
-    {onSetEmpireFocus}
     {onOpenDiplomacy}
+    {forceFocusOpen}
   />
 </Modal>
 

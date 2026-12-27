@@ -10,13 +10,21 @@
     GameStateResponse,
   } from '@mooo/shared';
   import type { WasteWarning } from '@mooo/shared';
+  import { GOVERNOR_TYPES } from '@mooo/shared';
   import ImageWithFallback from './ImageWithFallback.svelte';
   import InlineRename from './InlineRename.svelte';
   import PlanetEntry from './PlanetEntry.svelte';
   import ShipPanel from './ShipPanel.svelte';
   import { isDefendOnlyOwner } from './diplomacy.js';
   import { EMPIRE_FOCUS_OPTIONS } from './uiConstants.js';
-  import { setSystemGovernor } from './governorActions.js';
+  import { setSystemFocusOrGovernor } from './governorActions.js';
+  import {
+    GOVERNOR_LABELS,
+    SYSTEM_GOVERNOR_VALUE,
+    SYSTEM_NO_GOVERNOR_VALUE,
+    getSystemChoiceValue,
+    governorChoiceValue,
+  } from './governorFocus.js';
 
   interface Props {
     sidebarStarData: Star | null;
@@ -62,7 +70,6 @@
     invadeCounts: Record<number, number>;
     onSelectStar: (starId: number) => void;
     onSelectPlanet: (planet: PlanetWithStats) => void;
-    onSetSystemFocus: (starId: number, focus: string | null) => void;
     onSliderChange: (planetId: number, sliders: Record<SliderKey, number>) => void;
     onColonize: (planetId: number, shipId: number) => void;
     onLandColonists: (planetId: number) => void;
@@ -127,7 +134,6 @@
     invadeCounts,
     onSelectStar,
     onSelectPlanet,
-    onSetSystemFocus,
     onSliderChange,
     onColonize,
     onLandColonists,
@@ -148,17 +154,10 @@
     computedSelectedTroopCount,
   }: Props = $props();
 
-  const GOVERNOR_OPTIONS = [
-    { value: 'inherit', label: 'Inherit empire' },
-    { value: 'none', label: 'No governor (manual)' },
-    { value: 'ship', label: 'Governor: Ship' },
-    { value: 'research', label: 'Governor: Research' },
-    { value: 'terraform', label: 'Governor: Terraform' },
-  ];
   const governorsEnabled = $derived((currentPlayerData?.governors_enabled ?? 0) > 0);
-  async function changeSystemGovernor(starId: number, governor: string) {
+  async function changeSystemChoice(starId: number, value: string) {
     try {
-      await setSystemGovernor(currentPlayerId, starId, governor);
+      await setSystemFocusOrGovernor(currentPlayerId, starId, value);
     } catch {
       // Ignore invalid assignment; server remains source of truth.
     }
@@ -242,31 +241,35 @@
         <select
           id="star-focus-{sidebarStarData.id}"
           class="star-focus-select"
-          value={sidebarStarData.system_focus ?? ''}
+          data-governor-chooser="system"
+          aria-label="System focus and governor"
+          value={getSystemChoiceValue(sidebarStarData)}
           disabled={systemFocusSaving}
           onclick={(e) => e.stopPropagation()}
           onchange={(e) =>
-            onSetSystemFocus(sidebarStarData.id, (e.target as HTMLSelectElement).value || null)}
+            changeSystemChoice(sidebarStarData.id, (e.target as HTMLSelectElement).value)}
         >
-          <option value="">Empire Focus</option>
-          {#each EMPIRE_FOCUS_OPTIONS as option}
-            <option value={option.value}>{option.label}</option>
-          {/each}
-        </select>
-        {#if governorsEnabled}
-          <select
-            class="star-focus-select"
-            value={sidebarStarData.governor ?? 'inherit'}
-            aria-label="System governor"
-            onclick={(e) => e.stopPropagation()}
-            onchange={(e) =>
-              changeSystemGovernor(sidebarStarData.id, (e.target as HTMLSelectElement).value)}
-          >
-            {#each GOVERNOR_OPTIONS as option}
+          <option value={SYSTEM_GOVERNOR_VALUE}>
+            {governorsEnabled ? 'Use empire default' : 'Empire Focus'}
+          </option>
+          {#if governorsEnabled}
+            <optgroup label="No governor (manual focus)">
+              {#each EMPIRE_FOCUS_OPTIONS as option}
+                <option value={option.value}>{option.label}</option>
+              {/each}
+              <option value={SYSTEM_NO_GOVERNOR_VALUE}>No governor — use empire focus</option>
+            </optgroup>
+            <optgroup label="Governors">
+              {#each GOVERNOR_TYPES as governor}
+                <option value={governorChoiceValue(governor)}>{GOVERNOR_LABELS[governor]}</option>
+              {/each}
+            </optgroup>
+          {:else}
+            {#each EMPIRE_FOCUS_OPTIONS as option}
               <option value={option.value}>{option.label}</option>
             {/each}
-          </select>
-        {/if}
+          {/if}
+        </select>
       </div>
     {/if}
   </div>
@@ -405,10 +408,10 @@
   }
 
   .star-focus-select {
-    background: #1a2e1a;
-    border: 1px solid #3fb950;
+    background: #102a43;
+    border: 1px solid #58a6ff;
     border-radius: 3px;
-    color: #3fb950;
+    color: #58a6ff;
     font-family: monospace;
     font-size: 0.7rem;
     padding: 0.15rem 0.3rem;
@@ -418,7 +421,18 @@
   }
 
   .star-focus-select:hover {
-    background: #2a3e2a;
+    background: #163a5f;
+  }
+
+  .star-focus-select:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .star-focus-select option,
+  .star-focus-select optgroup {
+    background: #0d1117;
+    color: #c9d1d9;
   }
 
   .star-focus-wrapper {
@@ -431,8 +445,8 @@
 
   .star-focus-label {
     font-size: 0.6rem;
-    color: #3fb950;
-    opacity: 0.7;
+    color: #58a6ff;
+    opacity: 0.8;
     text-transform: uppercase;
     letter-spacing: 0.03em;
   }

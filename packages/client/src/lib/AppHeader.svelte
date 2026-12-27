@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Player, BattleReport } from '@mooo/shared';
+  import { GOVERNOR_TYPES } from '@mooo/shared';
   import {
     Coins,
     Microscope,
@@ -11,8 +12,14 @@
     Users,
   } from '@lucide/svelte';
   import Icon from './Icon.svelte';
-  import { EMPIRE_FOCUS_OPTIONS, FOCUS_LABELS } from './uiConstants.js';
-  import { setEmpireGovernor } from './governorActions.js';
+  import { EMPIRE_FOCUS_OPTIONS } from './uiConstants.js';
+  import { setEmpireFocusOrGovernor } from './governorActions.js';
+  import {
+    GOVERNOR_LABELS,
+    getEmpireChoiceLabel,
+    getEmpireChoiceValue,
+    governorChoiceValue,
+  } from './governorFocus.js';
 
   interface Props {
     loading: boolean;
@@ -30,7 +37,6 @@
     onOpenPlayers: () => void;
     onOpenFinances: () => void;
     onOpenBattles: () => void;
-    onSetEmpireFocus: (focus: string) => void;
     onToggleMenu: () => void;
   }
 
@@ -50,21 +56,14 @@
     onOpenPlayers,
     onOpenFinances,
     onOpenBattles,
-    onSetEmpireFocus,
     onToggleMenu,
   }: Props = $props();
 
   const unreadBattleCount = $derived(battles.filter((b) => !b.read).length);
-  const GOVERNOR_OPTIONS = [
-    { value: 'none', label: 'No governor' },
-    { value: 'ship', label: 'Governor: Ship' },
-    { value: 'research', label: 'Governor: Research' },
-    { value: 'terraform', label: 'Governor: Terraform' },
-  ];
-  async function changeEmpireGovernor(governor: string) {
+  async function changeEmpireChoice(value: string) {
     if (!currentPlayerData) return;
     try {
-      await setEmpireGovernor(currentPlayerData.id, governor);
+      await setEmpireFocusOrGovernor(currentPlayerData.id, value);
     } catch {
       // Keep the current assignment if rejected.
     }
@@ -138,33 +137,33 @@
       <span class="empire-focus-header-btn">
         <span class="empire-focus-label">Empire focus: </span>
         <span class="empire-focus-value">
-          {currentPlayerData
-            ? (FOCUS_LABELS[currentPlayerData.empire_focus] ?? currentPlayerData.empire_focus)
-            : 'Industry'}
+          {getEmpireChoiceLabel(currentPlayerData)}
         </span>
         <select
           class="empire-focus-select"
-          value={currentPlayerData?.empire_focus ?? 'industryResources'}
+          data-empire-focus-control="true"
+          aria-label="Empire focus and governor"
+          value={getEmpireChoiceValue(currentPlayerData)}
           disabled={loading || empireFocusSaving}
-          onchange={(e) => onSetEmpireFocus((e.target as HTMLSelectElement).value)}
+          onchange={(e) => changeEmpireChoice((e.target as HTMLSelectElement).value)}
         >
-          {#each EMPIRE_FOCUS_OPTIONS as option}
-            <option value={option.value}>{option.label}</option>
-          {/each}
-        </select>
-        {#if (currentPlayerData?.governors_enabled ?? 0) > 0}
-          <select
-            class="empire-focus-select"
-            title="Empire governor"
-            value={currentPlayerData?.empire_governor ?? 'none'}
-            disabled={loading || empireFocusSaving}
-            onchange={(e) => changeEmpireGovernor((e.target as HTMLSelectElement).value)}
-          >
-            {#each GOVERNOR_OPTIONS as option}
+          {#if (currentPlayerData?.governors_enabled ?? 0) > 0}
+            <optgroup label="No governor (manual focus)">
+              {#each EMPIRE_FOCUS_OPTIONS as option}
+                <option value={option.value}>{option.label}</option>
+              {/each}
+            </optgroup>
+            <optgroup label="Governors">
+              {#each GOVERNOR_TYPES as governor}
+                <option value={governorChoiceValue(governor)}>{GOVERNOR_LABELS[governor]}</option>
+              {/each}
+            </optgroup>
+          {:else}
+            {#each EMPIRE_FOCUS_OPTIONS as option}
               <option value={option.value}>{option.label}</option>
             {/each}
-          </select>
-        {/if}
+          {/if}
+        </select>
       </span>
       {@render creditsButton('')}
       {@render endTurnButton('')}
@@ -356,10 +355,10 @@
   .empire-focus-header-btn {
     display: inline-block;
     position: relative;
-    background: #1a2e1a;
-    border: 1px solid #3fb950;
+    background: #102a43;
+    border: 1px solid #58a6ff;
     border-radius: 4px;
-    color: #3fb950;
+    color: #58a6ff;
     font-weight: 600;
     padding: 0.6rem 1rem;
     font-family: monospace;
@@ -368,7 +367,8 @@
   }
 
   .empire-focus-label {
-    opacity: 0.7;
+    color: #58a6ff;
+    opacity: 0.8;
   }
 
   .empire-focus-select {
@@ -391,11 +391,11 @@
   }
 
   .empire-focus-header-btn:hover {
-    background: #2a3e2a;
+    background: #163a5f;
   }
 
   .empire-focus-header-btn:has(.empire-focus-select:disabled):hover {
-    background: #1a2e1a;
+    background: #102a43;
   }
 
   .mobile-end-turn {

@@ -66,9 +66,18 @@ recomputes the planet's sliders before each turn:
   the next environment is reached, repeats for each available environment level,
   and finally behaves as the ship governor.
 
-With no governor, sliders remain manually controlled. Governors are selectable
-by clicking planet symbols in the side panel and planets modal, and through the
-system and empire focus settings.
+With no governor, sliders remain manually controlled. Owned planet symbols in
+the side panel and planets modal always show the active effective governor or a
+muted **No governor** label, and clicking the symbol opens the planet governor
+menu. The system and empire focus dropdowns combine manual resource focus
+choices with the governor choices; selecting a manual focus clears the governor
+at that scope, while system-level inheritance and explicit no-governor states
+remain available.
+
+When AI governors are researched for the first time, a one-time tutorial shows
+an explanation modal followed by tooltips on the planet, system, and empire
+governor choosers. Completion is stored locally so it is not shown again.
+Focus and governor choosers use a consistent blue accent in all states.
 
 ### Auto-switch focus
 

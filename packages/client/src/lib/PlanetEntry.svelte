@@ -142,12 +142,15 @@
     }}
   >
     <div class="planet-symbol-wrap">
-      {#if isOwned && effectiveGovernor}
-        <span class="governor-badge">{governorLabels[effectiveGovernor]}</span>
+      {#if isOwned && governorsEnabled}
+        <span class="governor-badge" class:no-governor={!effectiveGovernor}>
+          {effectiveGovernor ? governorLabels[effectiveGovernor] : 'No governor'}
+        </span>
       {/if}
       <button
         type="button"
         class="planet-symbol-btn"
+        data-governor-chooser="planet"
         title={governorsEnabled
           ? 'Click to choose governor'
           : 'AI governors require Sociology level 6'}
@@ -544,6 +547,9 @@
     line-height: 1.1;
     color: #58a6ff;
     white-space: nowrap;
+  }
+  .governor-badge.no-governor {
+    opacity: 0.7;
   }
   .planet-symbol-btn {
     border: none;

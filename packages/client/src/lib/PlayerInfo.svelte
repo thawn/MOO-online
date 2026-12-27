@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { Player, PlayerPublic, DiplomaticState } from '@mooo/shared';
+  import { GOVERNOR_TYPES } from '@mooo/shared';
   import { getDiplomaticStatus } from './diplomacy.js';
   import { formatStanding } from './format.js';
   import { EMPIRE_FOCUS_OPTIONS, FOCUS_LABELS } from './uiConstants.js';
-  import { setEmpireGovernor } from './governorActions.js';
+  import { setEmpireFocusOrGovernor } from './governorActions.js';
+  import { GOVERNOR_LABELS, getEmpireChoiceValue, governorChoiceValue } from './governorFocus.js';
 
   let {
     player,
@@ -11,30 +13,28 @@
     diplomaticStates = [],
     showFocusHint = false,
     focusDisabled = false,
-    onSetEmpireFocus,
     onOpenDiplomacy,
+    forceFocusOpen = false,
   }: {
     player: Player | null;
     opponents?: PlayerPublic[];
     diplomaticStates?: DiplomaticState[];
     showFocusHint?: boolean;
     focusDisabled?: boolean;
-    onSetEmpireFocus: (focus: string) => void;
     onOpenDiplomacy?: (opponent: PlayerPublic) => void;
+    forceFocusOpen?: boolean;
   } = $props();
 
   let focusOpen = $state(false);
-  const GOVERNOR_OPTIONS = [
-    { value: 'none', label: 'No governor (manual)' },
-    { value: 'ship', label: 'Governor: Ship' },
-    { value: 'research', label: 'Governor: Research' },
-    { value: 'terraform', label: 'Governor: Terraform' },
-  ];
   const governorsEnabled = $derived((player?.governors_enabled ?? 0) > 0);
-  async function changeEmpireGovernor(governor: string) {
+  $effect(() => {
+    if (!forceFocusOpen) return;
+    focusOpen = true;
+  });
+  async function changeEmpireChoice(value: string) {
     if (!player) return;
     try {
-      await setEmpireGovernor(player.id, governor);
+      await setEmpireFocusOrGovernor(player.id, value);
     } catch {
       // Keep the current assignment if rejected.
     }
@@ -72,29 +72,29 @@
       <label class="focus-selector">
         Empire focus
         <select
-          value={player.empire_focus}
+          data-governor-chooser="empire"
+          value={getEmpireChoiceValue(player)}
           disabled={focusDisabled}
-          onchange={(e) => onSetEmpireFocus((e.target as HTMLSelectElement).value)}
+          onchange={(e) => changeEmpireChoice((e.target as HTMLSelectElement).value)}
         >
-          {#each EMPIRE_FOCUS_OPTIONS as option}
-            <option value={option.value}>{option.label}</option>
-          {/each}
-        </select>
-      </label>
-      {#if governorsEnabled}
-        <label class="focus-selector">
-          Empire governor
-          <select
-            value={player.empire_governor ?? 'none'}
-            disabled={focusDisabled}
-            onchange={(e) => changeEmpireGovernor((e.target as HTMLSelectElement).value)}
-          >
-            {#each GOVERNOR_OPTIONS as option}
+          {#if governorsEnabled}
+            <optgroup label="No governor (manual focus)">
+              {#each EMPIRE_FOCUS_OPTIONS as option}
+                <option value={option.value}>{option.label}</option>
+              {/each}
+            </optgroup>
+            <optgroup label="Governors">
+              {#each GOVERNOR_TYPES as governor}
+                <option value={governorChoiceValue(governor)}>{GOVERNOR_LABELS[governor]}</option>
+              {/each}
+            </optgroup>
+          {:else}
+            {#each EMPIRE_FOCUS_OPTIONS as option}
               <option value={option.value}>{option.label}</option>
             {/each}
-          </select>
-        </label>
-      {/if}
+          {/if}
+        </select>
+      </label>
     {/if}
   {/if}
 
@@ -169,6 +169,27 @@
     flex-direction: column;
     gap: 0.25rem;
     align-self: center;
+    color: #58a6ff;
+  }
+
+  .focus-selector select {
+    background: #102a43;
+    border: 1px solid #58a6ff;
+    border-radius: 4px;
+    color: #58a6ff;
+    padding: 0.2rem 0.35rem;
+    cursor: pointer;
+  }
+
+  .focus-selector select:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .focus-selector select option,
+  .focus-selector select optgroup {
+    background: #0d1117;
+    color: #c9d1d9;
   }
 
   .opponent {
