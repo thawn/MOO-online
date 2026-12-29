@@ -279,10 +279,10 @@ describe('POST /api/offer_treaty — trade agreement', () => {
 });
 
 // ================================================================
-// Positive treaty lifts cooldown
+// Standing-improving actions do not lift cooldown
 // ================================================================
 
-describe('POST /api/offer_treaty — positive standing action lifts cooldown', () => {
+describe('POST /api/offer_treaty — standing improvements do not lift cooldown', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
@@ -364,9 +364,29 @@ describe('POST /api/offer_treaty — positive standing action lifts cooldown', (
     currentPool.close();
   });
 
-  it('allows non-war treaty when standing improved after last proposal', async () => {
+  it('still blocks a non-war treaty when standing improved after the last proposal', async () => {
+    await TreatiesRepo.createOrReplace(1, 2, 'peace', 5, 10);
+    await TreatiesRepo.setStandingImprovedTurn(1, 2, 11);
+
+    const existing = await DiplomaticStatesRepo.getStanding(2, 1);
+    await DiplomaticStatesRepo.modifyStanding(2, 1, 50 - existing);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/offer_treaty',
+      payload: {
+        currentPlayer: 1,
+        opponentId: 2,
+        treatyType: 'non_aggression',
+      },
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body).message).toContain('cooldown');
+  });
+
+  it('allows a non-war treaty once the cooldown expires', async () => {
     await TreatiesRepo.createOrReplace(1, 2, 'peace', 5, 9);
-    TreatiesRepo.setStandingImprovedTurn(1, 2, 10);
 
     const existing = await DiplomaticStatesRepo.getStanding(2, 1);
     await DiplomaticStatesRepo.modifyStanding(2, 1, 50 - existing);
@@ -385,9 +405,9 @@ describe('POST /api/offer_treaty — positive standing action lifts cooldown', (
     expect(body.message).not.toContain('cooldown');
   });
 
-  it('blocks non-war treaty when standing improved before last proposal', async () => {
+  it('blocks non-war treaty when standing improved before the last proposal', async () => {
     await TreatiesRepo.createOrReplace(1, 2, 'war', 10, 10);
-    TreatiesRepo.setStandingImprovedTurn(1, 2, 5);
+    await TreatiesRepo.setStandingImprovedTurn(1, 2, 5);
 
     const existing = await DiplomaticStatesRepo.getStanding(2, 1);
     await DiplomaticStatesRepo.modifyStanding(2, 1, 30 - existing);

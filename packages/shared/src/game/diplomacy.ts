@@ -373,17 +373,16 @@ export function treatyStandingForProbability(
 ): number {
   const clamped = Math.max(0.01, Math.min(0.99, probability));
   const logit = Math.log(clamped / (1 - clamped));
-  return round2(getTreatyThreshold(treatyType, thresholdFactor) + logit / TREATY_SIGMOID_STEEPNESS);
+  const raw = getTreatyThreshold(treatyType, thresholdFactor) + logit / TREATY_SIGMOID_STEEPNESS;
+  return Math.ceil(raw * 100 - 1e-9) / 100;
 }
 
-/** Remaining treaty proposal cooldown turns, including standing-improvement lifts. */
+/** Remaining treaty proposal cooldown turns. */
 export function treatyProposalCooldownRemaining(
   currentTurn: number,
-  lastProposalTurn: number | undefined,
-  lastStandingImprovedTurn: number | undefined = 0
+  lastProposalTurn: number | undefined
 ): number {
   if (lastProposalTurn === undefined || lastProposalTurn <= 0) return 0;
-  if ((lastStandingImprovedTurn ?? 0) > lastProposalTurn) return 0;
   return Math.max(0, TREATY_COOLDOWN_TURNS - (currentTurn - lastProposalTurn));
 }
 

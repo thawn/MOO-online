@@ -375,8 +375,8 @@ threshold it avoids targeting or moving against that treaty partner.
   when feasible, falling back to `ceasefire`. After any treaty change the AI
   waits `treatyChangeGraceTurns` before changing it again.
 - Every AI proposal, including a rejected one, sets an
-  `aiProposalCooldownTurns` cooldown. The old `lastStandingImprovedTurn` bypass
-  applies only to the legacy human-facing path, not to AI diplomatic posture.
+  `aiProposalCooldownTurns` cooldown. Standing-improving actions do not lift
+  proposal cooldowns.
 - Treaty proposals only choose transitions allowed from the current treaty state
   (`canOfferTreaty`); AI proposals skip `peace`/`ceasefire` unless already at
   war or in a ceasefire.

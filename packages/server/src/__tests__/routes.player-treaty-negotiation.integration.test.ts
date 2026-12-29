@@ -127,7 +127,7 @@ describe('player-initiated treaty negotiation', () => {
       counter.treatyType,
       value
     );
-    expect(chance).toBeGreaterThanOrEqual(TREATY_COUNTER_TARGET_PROBABILITY - 0.001);
+    expect(chance).toBeGreaterThanOrEqual(TREATY_COUNTER_TARGET_PROBABILITY - 1e-9);
 
     const beforeCredits = (await PlayersRepo.getById(1))!.credits!;
     const accept = await app.inject({
@@ -146,6 +146,39 @@ describe('player-initiated treaty negotiation', () => {
     expect((await PlayersRepo.getById(1))!.credits).toBe(
       beforeCredits - counter.sweeteners.credits
     );
+  });
+
+  it('accepts the returned same-treaty counter-offer directly at the 95% boundary', async () => {
+    await DiplomaticStatesRepo.modifyStanding(2, 1, 5);
+    vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    const offerRes = await app.inject({
+      method: 'POST',
+      url: '/api/offer_treaty',
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'non_aggression' },
+    });
+    const counter = offerRes.json().counterOffer as TreatyCounterOffer;
+    expect(counter).toBeDefined();
+    const assets = await listProposerAssets(1, 2);
+    const value = computeSweetenerValue(assets, counter.sweeteners);
+    const chance = treatyAcceptanceWithSweeteners(
+      await DiplomaticStatesRepo.getStanding(2, 1),
+      counter.treatyType,
+      value
+    );
+    expect(chance).toBeGreaterThanOrEqual(TREATY_COUNTER_TARGET_PROBABILITY - 1e-9);
+
+    const accept = await app.inject({
+      method: 'POST',
+      url: '/api/accept_treaty_counter_offer',
+      payload: {
+        currentPlayer: 1,
+        opponentId: 2,
+        treatyType: counter.treatyType,
+        sweeteners: counter.sweeteners,
+      },
+    });
+    expect(accept.statusCode).toBe(200);
+    expect(accept.json().accepted).toBe(true);
   });
 
   it('counters with a lower treaty tier when the requested tier is unreachable', async () => {
@@ -172,7 +205,7 @@ describe('player-initiated treaty negotiation', () => {
       counter.treatyType,
       value
     );
-    expect(chance).toBeGreaterThanOrEqual(TREATY_COUNTER_TARGET_PROBABILITY - 0.001);
+    expect(chance).toBeGreaterThanOrEqual(TREATY_COUNTER_TARGET_PROBABILITY - 1e-9);
 
     const accept = await app.inject({
       method: 'POST',

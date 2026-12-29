@@ -902,12 +902,25 @@ describe('player treaty sweeteners and 95% counter target', () => {
         2
       );
     }
-    expect(treatyStandingForProbability(0.95, 'non_aggression')).toBeCloseTo(12.12, 2);
+    expect(treatyStandingForProbability(0.95, 'non_aggression')).toBeCloseTo(12.13, 2);
   });
 
   it('honors the Sociology threshold factor in the inverse sigmoid', () => {
     const standing = treatyStandingForProbability(0.95, 'alliance', 0.5);
-    expect(standing).toBeCloseTo(25 + 2.12, 2);
+    expect(standing).toBeCloseTo(25 + 2.13, 2);
+  });
+
+  it('always reaches the requested probability at the returned standing', () => {
+    for (const treatyType of ['non_aggression', 'mutual_defense', 'alliance'] as TreatyType[]) {
+      for (const factor of [1, 0.5]) {
+        for (const p of [0.5, 0.95]) {
+          const standing = treatyStandingForProbability(p, treatyType, factor);
+          expect(treatyAcceptanceProbability(standing, treatyType, factor)).toBeGreaterThanOrEqual(
+            p
+          );
+        }
+      }
+    }
   });
 });
 
@@ -921,10 +934,5 @@ describe('treatyProposalCooldownRemaining', () => {
     expect(treatyProposalCooldownRemaining(10, 10)).toBe(1);
     expect(treatyProposalCooldownRemaining(10, 9)).toBe(0);
     expect(treatyProposalCooldownRemaining(10, 11)).toBe(2);
-  });
-
-  it('is lifted by a later standing-improving action', () => {
-    expect(treatyProposalCooldownRemaining(10, 10, 11)).toBe(0);
-    expect(treatyProposalCooldownRemaining(10, 10, 10)).toBe(1);
   });
 });

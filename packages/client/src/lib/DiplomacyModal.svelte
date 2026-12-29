@@ -206,7 +206,6 @@
       };
       gameStore.updateCredits((player.credits ?? 0) - tributeTotalCost);
       gameStore.applyTributeResult(opponent.id, res.immediateStandingDelta, tribute);
-      gameStore.markStandingImproved(opponent.id, currentTurn + 1);
       void loadNegotiationContext(player.id, opponent.id);
       statusType = 'success';
       statusMessage = `Tribute established! Standing ${formatSignedStanding(res.immediateStandingDelta)} now. ${res.perTurnCredits} credits/turn for ${res.duration} turns.`;
@@ -281,11 +280,7 @@
   const hasActiveTreaty = $derived(!!diplomaticState.treaty);
   const currentTurn = $derived(player?.turn ?? 0);
   const cooldownRemaining = $derived(
-    treatyProposalCooldownRemaining(
-      currentTurn,
-      diplomaticState.lastProposalTurn,
-      diplomaticState.lastStandingImprovedTurn
-    )
+    treatyProposalCooldownRemaining(currentTurn, diplomaticState.lastProposalTurn)
   );
   const canOfferTreaty = $derived(
     !!selectedTreaty &&
@@ -407,7 +402,6 @@
       }
       if (res.standingDelta !== 0) {
         gameStore.updateStanding(opponent.id, res.standingDelta);
-        gameStore.markStandingImproved(opponent.id, currentTurn + 1);
       }
       if (sweeteners.planetIds.length > 0) {
         await gameStore.load(player.id);
@@ -715,8 +709,7 @@
                   Next non-war treaty proposal available in {cooldownRemaining} turn{cooldownRemaining ===
                   1
                     ? ''
-                    : 's'}. War declarations remain available; gifts and other standing-improving
-                  actions lift the cooldown.
+                    : 's'}. War declarations remain available.
                 </span>
               </div>
             </div>

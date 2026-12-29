@@ -272,18 +272,10 @@ export async function offerTreaty(
   }
 
   const lastProposalTurn = await TreatiesRepo.getLastProposalTurn(currentPlayerId, opponentId);
-  const lastStandingImprovedTurn = await TreatiesRepo.getStandingImprovedTurn(
-    currentPlayerId,
-    opponentId
-  );
   const currentTurn = player.turn ?? 0;
 
-  // Bypass cooldown for war declarations or when a positive standing action lifted it
-  const cooldownRemaining = treatyProposalCooldownRemaining(
-    currentTurn,
-    lastProposalTurn,
-    lastStandingImprovedTurn
-  );
+  // Bypass cooldown only for war declarations
+  const cooldownRemaining = treatyProposalCooldownRemaining(currentTurn, lastProposalTurn);
   if (treatyType !== 'war' && cooldownRemaining > 0) {
     return fail(400, `Treaty proposal on cooldown. Try again in ${cooldownRemaining} turn(s).`);
   }
@@ -390,7 +382,7 @@ export async function acceptTreatyCounterOffer(
     sweetenerValue,
     thresholdFactor
   );
-  if (chance + 1e-9 < TREATY_COUNTER_TARGET_PROBABILITY) {
+  if (chance + 1e-6 < TREATY_COUNTER_TARGET_PROBABILITY) {
     return fail(
       400,
       `Counter-offer does not reach the required ${Math.round(

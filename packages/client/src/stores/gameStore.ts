@@ -323,18 +323,6 @@ function createGameStore() {
       );
     },
 
-    /** Mark that a standing-improving action occurred, lifting treaty cooldown. */
-    markStandingImproved(opponentId: number, turn: number) {
-      update((s) =>
-        s
-          ? updateDiplomaticState(s, opponentId, (d) => ({
-              ...d,
-              lastStandingImprovedTurn: turn,
-            }))
-          : null
-      );
-    },
-
     /** Add a tech ID to the shared techs for a specific opponent. */
     addSharedTech(opponentId: number, techId: number) {
       update((s) =>

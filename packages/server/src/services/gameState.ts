@@ -462,9 +462,7 @@ async function buildDiplomaticStates(
       treaty: treatyType,
       tradeActive: treatyRecord?.tradeActive ?? false,
       partnerTradeIncome: tradeIncome.byPartner.get(oppId)?.get(currentPlayerId) ?? 0,
-      lastProposalTurn: tracking?.lastProposalTurn ?? treatyRecord?.lastProposalTurn,
-      lastStandingImprovedTurn:
-        tracking?.lastStandingImprovedTurn ?? treatyRecord?.lastStandingImprovedTurn,
+      lastProposalTurn: tracking ?? treatyRecord?.lastProposalTurn,
     };
   });
 }

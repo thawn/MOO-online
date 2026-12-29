@@ -294,8 +294,26 @@ describe('getDiplomacyActions — cooldown bypass is war-only', () => {
   });
 });
 
-describe('getDiplomacyActions — positive standing action lifts cooldown', () => {
-  it('bypasses cooldown when lastStandingImprovedTurn > lastProposalTurn', () => {
+describe('getDiplomacyActions — standing improvements do not lift cooldown', () => {
+  it('keeps the proposal cooldown active through the proposal turn', () => {
+    const state = buildState({
+      turn: 10,
+      diplomaticStates: [
+        {
+          opponentId: 2,
+          standing: 80,
+          treaty: undefined,
+          lastProposalTurn: 10,
+        },
+      ],
+    });
+
+    const actions = getDiplomacyActions(state);
+    const treatyOffers = actions.filter((a) => a.type === 'offerTreaty');
+    expect(treatyOffers.length).toBe(0);
+  });
+
+  it('allows a proposal once the cooldown has expired', () => {
     const state = buildState({
       turn: 10,
       diplomaticStates: [
@@ -304,7 +322,6 @@ describe('getDiplomacyActions — positive standing action lifts cooldown', () =
           standing: 80,
           treaty: undefined,
           lastProposalTurn: 9,
-          lastStandingImprovedTurn: 10,
         },
       ],
     });
@@ -312,43 +329,6 @@ describe('getDiplomacyActions — positive standing action lifts cooldown', () =
     const actions = getDiplomacyActions(state);
     const treatyOffers = actions.filter((a) => a.type === 'offerTreaty');
     expect(treatyOffers.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('does not bypass cooldown when lastStandingImprovedTurn <= lastProposalTurn', () => {
-    const state = buildState({
-      turn: 10,
-      diplomaticStates: [
-        {
-          opponentId: 2,
-          standing: 80,
-          treaty: undefined,
-          lastProposalTurn: 10,
-          lastStandingImprovedTurn: 5,
-        },
-      ],
-    });
-
-    const actions = getDiplomacyActions(state);
-    const treatyOffers = actions.filter((a) => a.type === 'offerTreaty');
-    expect(treatyOffers.length).toBe(0);
-  });
-
-  it('does not bypass when lastStandingImprovedTurn is undefined', () => {
-    const state = buildState({
-      turn: 10,
-      diplomaticStates: [
-        {
-          opponentId: 2,
-          standing: 80,
-          treaty: undefined,
-          lastProposalTurn: 10,
-        },
-      ],
-    });
-
-    const actions = getDiplomacyActions(state);
-    const treatyOffers = actions.filter((a) => a.type === 'offerTreaty');
-    expect(treatyOffers.length).toBe(0);
   });
 });
 

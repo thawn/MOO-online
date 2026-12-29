@@ -86,7 +86,6 @@ export interface AiDiplomaticState {
   treaty?: TreatyType;
   tradeActive?: boolean;
   lastProposalTurn?: number;
-  lastStandingImprovedTurn?: number;
   /** True while an accepted AI-offered treaty's goodwill lock is active. */
   treatyLocked?: boolean;
   /** Total standing value of assets the AI can offer this opponent. */

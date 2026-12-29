@@ -39,7 +39,6 @@ export function getDiplomacyActions(
       treaty,
       tradeActive,
       lastProposalTurn,
-      lastStandingImprovedTurn,
       treatyLocked,
       sweetenerCapacity = 0,
       underAttack = false,
@@ -170,7 +169,6 @@ export function getDiplomacyActions(
     if (
       lastProposalTurn &&
       proposeIdealTreaty !== 'war' &&
-      !(lastStandingImprovedTurn && lastStandingImprovedTurn > lastProposalTurn) &&
       turn - lastProposalTurn < TREATY_COOLDOWN_TURNS
     )
       continue;
