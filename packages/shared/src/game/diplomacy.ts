@@ -20,6 +20,7 @@ import {
   TREATY_FORMATION_BONUS,
   TREATY_SIGMOID_STEEPNESS,
   TREATY_COUNTER_TARGET_PROBABILITY,
+  TREATY_COOLDOWN_TURNS,
 } from '../config/generatedConstants.js';
 import { TECH_CATEGORIES } from '../config/generatedConstants.js';
 import { colonyShipCreditValue, ppToCredits } from './credits.js';
@@ -283,8 +284,8 @@ export const TREATY_TYPES: readonly TreatyType[] = [
 /** Human-readable names for treaty types. */
 
 /** Cooldown turns between treaty proposals for the same player pair. */
-export { TREATY_COOLDOWN_TURNS, TREATY_GOODWILL_TURNS } from '../config/generatedConstants.js';
-export { TREATY_COUNTER_TARGET_PROBABILITY };
+export { TREATY_GOODWILL_TURNS } from '../config/generatedConstants.js';
+export { TREATY_COOLDOWN_TURNS, TREATY_COUNTER_TARGET_PROBABILITY };
 
 /** Treaty acceptance threshold per treaty type. */
 export { TREATY_THRESHOLDS } from '../config/generatedConstants.js';
@@ -373,6 +374,17 @@ export function treatyStandingForProbability(
   const clamped = Math.max(0.01, Math.min(0.99, probability));
   const logit = Math.log(clamped / (1 - clamped));
   return round2(getTreatyThreshold(treatyType, thresholdFactor) + logit / TREATY_SIGMOID_STEEPNESS);
+}
+
+/** Remaining treaty proposal cooldown turns, including standing-improvement lifts. */
+export function treatyProposalCooldownRemaining(
+  currentTurn: number,
+  lastProposalTurn: number | undefined,
+  lastStandingImprovedTurn: number | undefined = 0
+): number {
+  if (lastProposalTurn === undefined || lastProposalTurn <= 0) return 0;
+  if ((lastStandingImprovedTurn ?? 0) > lastProposalTurn) return 0;
+  return Math.max(0, TREATY_COOLDOWN_TURNS - (currentTurn - lastProposalTurn));
 }
 
 /**

@@ -605,6 +605,8 @@ export interface DiplomaticState {
   partnerTradeIncome?: number;
   /** Turn number of last treaty proposal (for cooldown tracking). */
   lastProposalTurn?: number;
+  /** Turn number of last standing-improving action (lifts treaty cooldown). */
+  lastStandingImprovedTurn?: number;
 }
 
 export interface OfferTributeRequest {

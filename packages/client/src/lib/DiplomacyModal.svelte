@@ -20,8 +20,8 @@
     computeTradeStandingDelta,
     computeMeanNextLevelCost,
     getTreatyBreakingPenalty,
-    TREATY_COOLDOWN_TURNS,
     TREATY_BREAKING_PENALTY,
+    treatyProposalCooldownRemaining,
   } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore } from '../stores/gameStore.js';
@@ -44,6 +44,7 @@
   interface ActionChoice {
     value: DiplomacyOfferAction;
     label: string;
+    disabled?: boolean;
   }
 
   function isTreatyAction(value: DiplomacyOfferAction): value is TreatyType {
@@ -205,6 +206,7 @@
       };
       gameStore.updateCredits((player.credits ?? 0) - tributeTotalCost);
       gameStore.applyTributeResult(opponent.id, res.immediateStandingDelta, tribute);
+      gameStore.markStandingImproved(opponent.id, currentTurn + 1);
       void loadNegotiationContext(player.id, opponent.id);
       statusType = 'success';
       statusMessage = `Tribute established! Standing ${formatSignedStanding(res.immediateStandingDelta)} now. ${res.perTurnCredits} credits/turn for ${res.duration} turns.`;
@@ -279,9 +281,11 @@
   const hasActiveTreaty = $derived(!!diplomaticState.treaty);
   const currentTurn = $derived(player?.turn ?? 0);
   const cooldownRemaining = $derived(
-    diplomaticState.lastProposalTurn
-      ? Math.max(0, TREATY_COOLDOWN_TURNS - (currentTurn - diplomaticState.lastProposalTurn))
-      : 0
+    treatyProposalCooldownRemaining(
+      currentTurn,
+      diplomaticState.lastProposalTurn,
+      diplomaticState.lastStandingImprovedTurn
+    )
   );
   const canOfferTreaty = $derived(
     !!selectedTreaty &&
@@ -328,7 +332,11 @@
       options.push({ value: 'trade_tech', label: 'Trade Technology' });
     }
     for (const treaty of availableTreaties) {
-      options.push({ value: treaty.value, label: treaty.label });
+      options.push({
+        value: treaty.value,
+        label: treaty.label,
+        disabled: cooldownRemaining > 0 && treaty.value !== 'war',
+      });
     }
     return options;
   });
@@ -399,6 +407,7 @@
       }
       if (res.standingDelta !== 0) {
         gameStore.updateStanding(opponent.id, res.standingDelta);
+        gameStore.markStandingImproved(opponent.id, currentTurn + 1);
       }
       if (sweeteners.planetIds.length > 0) {
         await gameStore.load(player.id);
@@ -695,6 +704,23 @@
           treatyOptions={actionOptions}
           onTreatyChange={handleActionChange}
         >
+          {#if cooldownRemaining > 0}
+            <div class="cooldown-banner" role="status">
+              <span class="cooldown-banner-icon">
+                <Icon icon={TriangleExclamationPoint} size="1em" />
+              </span>
+              <div class="cooldown-banner-text">
+                <strong>Treaty cooldown active</strong>
+                <span>
+                  Next non-war treaty proposal available in {cooldownRemaining} turn{cooldownRemaining ===
+                  1
+                    ? ''
+                    : 's'}. War declarations remain available; gifts and other standing-improving
+                  actions lift the cooldown.
+                </span>
+              </div>
+            </div>
+          {/if}
           {#if selectedAction === 'gift'}
             {#if negotiationContext}
               <SweetenerEditor
@@ -819,7 +845,7 @@
                   sweeteners={treatyDraft}
                   creditsLabel="Your credits"
                   sectionLabel="You give {opponent.name}"
-                  disabled={offeringTreaty || cooldownRemaining > 0}
+                  disabled={offeringTreaty}
                   onChange={handleTreatyDraftChange}
                 />
                 <p class="treaty-summary">
@@ -837,14 +863,6 @@
               {/if}
             {:else}
               <p class="offer-note">War declarations cannot include compensation.</p>
-            {/if}
-            {#if cooldownRemaining > 0}
-              <p class="hint">
-                Treaty cooldown active. Next proposal available in {cooldownRemaining} turn{cooldownRemaining ===
-                1
-                  ? ''
-                  : 's'}.
-              </p>
             {/if}
             <div class="treaty-row">
               <button
@@ -1028,6 +1046,40 @@
     font-size: 0.6rem;
     color: #484f58;
     margin-top: 0.25rem;
+  }
+
+  .cooldown-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin-bottom: 0.65rem;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid #d29922;
+    border-left-width: 4px;
+    border-radius: 4px;
+    background: rgba(210, 153, 34, 0.15);
+    color: #f0b429;
+    font-size: 0.75rem;
+    line-height: 1.4;
+  }
+
+  .cooldown-banner-icon {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .cooldown-banner-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .cooldown-banner-text strong {
+    color: #f0b429;
+  }
+
+  .cooldown-banner-text span {
+    color: #d8c08a;
   }
 
   .active-agreements {

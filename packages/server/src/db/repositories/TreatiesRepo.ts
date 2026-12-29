@@ -214,6 +214,30 @@ export const TreatiesRepo = {
     return getTrackingField(p1, p2, 'last_standing_improved_turn');
   },
 
+  async getTrackingForPlayer(
+    playerId: number
+  ): Promise<Map<number, { lastProposalTurn: number; lastStandingImprovedTurn: number }>> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT player1_id, player2_id, last_proposal_turn, last_standing_improved_turn FROM player_treaty_tracking WHERE player1_id = ? OR player2_id = ?',
+      [playerId, playerId]
+    );
+    return new Map(
+      rows.map((r) => {
+        const opponentId =
+          (r.player1_id as number) === playerId
+            ? (r.player2_id as number)
+            : (r.player1_id as number);
+        return [
+          opponentId,
+          {
+            lastProposalTurn: Number(r.last_proposal_turn ?? 0),
+            lastStandingImprovedTurn: Number(r.last_standing_improved_turn ?? 0),
+          },
+        ];
+      })
+    );
+  },
+
   async deleteTreaty(player1Id: number, player2Id: number): Promise<void> {
     const [p1, p2] = orderByPlayerIds(player1Id, player2Id);
     const existing = await this.getPlayerTreaty(player1Id, player2Id);

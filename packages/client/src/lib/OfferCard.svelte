@@ -4,6 +4,7 @@
   export interface OfferActionChoice {
     value: string;
     label: string;
+    disabled?: boolean;
   }
 
   export type TreatyChoice = OfferActionChoice;
@@ -60,7 +61,7 @@
           <option value="">{treatyPlaceholder}</option>
         {/if}
         {#each treatyOptions as option (option.value)}
-          <option value={option.value}>{option.label}</option>
+          <option value={option.value} disabled={option.disabled}>{option.label}</option>
         {/each}
       </select>
     {:else}

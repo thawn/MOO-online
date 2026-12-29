@@ -34,6 +34,7 @@ import {
   computeSweetenerValue,
   treatyAcceptanceWithSweeteners,
   treatyStandingForProbability,
+  treatyProposalCooldownRemaining,
   TREATY_COUNTER_TARGET_PROBABILITY,
   getPlanetSpecialMultiplier,
   planetCompensationValue,
@@ -907,5 +908,23 @@ describe('player treaty sweeteners and 95% counter target', () => {
   it('honors the Sociology threshold factor in the inverse sigmoid', () => {
     const standing = treatyStandingForProbability(0.95, 'alliance', 0.5);
     expect(standing).toBeCloseTo(25 + 2.12, 2);
+  });
+});
+
+describe('treatyProposalCooldownRemaining', () => {
+  it('returns zero without proposal tracking', () => {
+    expect(treatyProposalCooldownRemaining(10, undefined)).toBe(0);
+    expect(treatyProposalCooldownRemaining(0, 0)).toBe(0);
+  });
+
+  it('counts down from the last proposal turn', () => {
+    expect(treatyProposalCooldownRemaining(10, 10)).toBe(1);
+    expect(treatyProposalCooldownRemaining(10, 9)).toBe(0);
+    expect(treatyProposalCooldownRemaining(10, 11)).toBe(2);
+  });
+
+  it('is lifted by a later standing-improving action', () => {
+    expect(treatyProposalCooldownRemaining(10, 10, 11)).toBe(0);
+    expect(treatyProposalCooldownRemaining(10, 10, 10)).toBe(1);
   });
 });

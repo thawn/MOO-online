@@ -395,6 +395,7 @@ async function buildDiplomaticStates(
   ) as BattleResult[];
   const persistedEntries = await DiplomaticStatesRepo.getAllEntries(currentPlayerId);
   const tributeMap = await TributesRepo.getForPlayer(currentPlayerId);
+  const trackingMap = await TreatiesRepo.getTrackingForPlayer(currentPlayerId);
   const activeTributesByOpponent = new Map<
     number,
     {
@@ -447,6 +448,8 @@ async function buildDiplomaticStates(
     const entry = persistedEntries.get(oppId);
     const standing = opponentStandingMap.get(oppId) ?? 0;
     const treatyType = treatiesByOpponent.get(oppId)?.treatyType;
+    const treatyRecord = playerTreaties.get(oppId);
+    const tracking = trackingMap.get(oppId);
     const derivedState: ApiDiplomaticState['state'] =
       treatyType === 'war' ? 'war' : stateFromStanding(standing);
     return {
@@ -457,9 +460,11 @@ async function buildDiplomaticStates(
       opponentTechIds: opponentTechMap.get(oppId) ?? [],
       activeTribute: activeTributesByOpponent.get(oppId),
       treaty: treatyType,
-      tradeActive: playerTreaties.get(oppId)?.tradeActive ?? false,
+      tradeActive: treatyRecord?.tradeActive ?? false,
       partnerTradeIncome: tradeIncome.byPartner.get(oppId)?.get(currentPlayerId) ?? 0,
-      lastProposalTurn: treatiesByOpponent.get(oppId)?.lastProposalTurn,
+      lastProposalTurn: tracking?.lastProposalTurn ?? treatyRecord?.lastProposalTurn,
+      lastStandingImprovedTurn:
+        tracking?.lastStandingImprovedTurn ?? treatyRecord?.lastStandingImprovedTurn,
     };
   });
 }

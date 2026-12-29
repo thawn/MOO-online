@@ -11,11 +11,11 @@ import {
   getTreatyGoodwillTarget,
   normalizeSweeteners,
   round2,
-  TREATY_COOLDOWN_TURNS,
   TREATY_COUNTER_TARGET_PROBABILITY,
   TREATY_TYPES,
   treatyAcceptanceWithSweeteners,
   treatyOfferAccepted,
+  treatyProposalCooldownRemaining,
   treatyStandingForProbability,
   type ProposerAssets,
   type TreatyCounterOffer,
@@ -36,8 +36,6 @@ import {
 } from './treatyNegotiation.js';
 import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
 import { pool } from '../db/connection.js';
-
-const COOLDOWN = TREATY_COOLDOWN_TURNS;
 
 function toProposerAssets(assets: ProposerAssetDetails): ProposerAssets {
   return {
@@ -281,13 +279,13 @@ export async function offerTreaty(
   const currentTurn = player.turn ?? 0;
 
   // Bypass cooldown for war declarations or when a positive standing action lifted it
-  if (
-    treatyType !== 'war' &&
-    lastStandingImprovedTurn <= lastProposalTurn &&
-    currentTurn - lastProposalTurn < COOLDOWN
-  ) {
-    const remaining = COOLDOWN - (currentTurn - lastProposalTurn);
-    return fail(400, `Treaty proposal on cooldown. Try again in ${remaining} turn(s).`);
+  const cooldownRemaining = treatyProposalCooldownRemaining(
+    currentTurn,
+    lastProposalTurn,
+    lastStandingImprovedTurn
+  );
+  if (treatyType !== 'war' && cooldownRemaining > 0) {
+    return fail(400, `Treaty proposal on cooldown. Try again in ${cooldownRemaining} turn(s).`);
   }
 
   const existingTreaty = await TreatiesRepo.getPlayerTreaty(currentPlayerId, opponentId);

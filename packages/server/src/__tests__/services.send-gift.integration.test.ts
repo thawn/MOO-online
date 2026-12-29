@@ -62,6 +62,16 @@ describe('POST /api/send_gift', () => {
     expect((await PlayersRepo.getById(2))!.credits).toBeCloseTo(2500);
     expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toBeNull();
     expect(await TreatiesRepo.getStandingImprovedTurn(1, 2)).toBeGreaterThan(0);
+
+    const stateRes = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    const diplo = stateRes
+      .json()
+      .diplomaticStates.find((d: { opponentId: number }) => d.opponentId === 2);
+    expect(diplo.lastStandingImprovedTurn).toBeGreaterThan(0);
   });
 
   it('transfers technology, marks it shared, and grants it to the recipient', async () => {

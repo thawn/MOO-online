@@ -223,6 +223,89 @@ test('offer card defaults to gift and offers tribute', async ({ request, page })
   await expect(modal.getByRole('button', { name: 'Offer Tribute' })).toBeVisible();
 });
 
+test('cooldown banner disables blocked treaty options but keeps sweetener editing', async ({
+  request,
+  page,
+}) => {
+  await seedTestGalaxy(request);
+  let breakCounter = 0;
+  await page.route('**/api/offer_treaty', async (route) => {
+    const payload = route.request().postDataJSON();
+    if (payload.treatyType === 'non_aggression' && breakCounter === 0) {
+      breakCounter++;
+      await route.fulfill({
+        json: {
+          message: 'Non-aggression Pact treaty offer declined.',
+          accepted: false,
+          treatyType: 'non_aggression',
+          standingDelta: 0,
+        },
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  await page.locator('header').getByRole('button', { name: 'Players' }).click();
+  await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
+  const modal = page.getByRole('dialog', { name: 'Diplomacy' });
+  const card = modal.locator('.offer-card.player');
+  const actionSelect = card.locator('.offer-treaty-row select');
+  await actionSelect.selectOption('non_aggression');
+  await expect(modal.locator('.cooldown-banner')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Propose Treaty' }).click();
+
+  await expect(modal.locator('.cooldown-banner')).toBeVisible();
+  await expect(modal.locator('.cooldown-banner')).toContainText('Treaty cooldown active');
+  await expect(card.getByLabel(/Your credits/)).toBeEnabled();
+  await expect(actionSelect.locator('option[value="non_aggression"]')).toBeDisabled();
+  await expect(actionSelect.locator('option[value="war"]')).toBeEnabled();
+
+  await actionSelect.selectOption('gift');
+  await expect(card.locator('.offer-treaty-row select')).toHaveValue('gift');
+  await expect(actionSelect.locator('option[value="alliance"]')).toBeDisabled();
+});
+
+test('standing-improved cooldown lift re-enables treaty options and proposal', async ({
+  request,
+  page,
+}) => {
+  await seedTestGalaxy(request);
+  await page.route('**/api/get_player_game_data', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.diplomaticStates[0].lastProposalTurn = body.turn;
+    body.diplomaticStates[0].lastStandingImprovedTurn = body.turn + 1;
+    await route.fulfill({ response, json: body });
+  });
+  await page.route('**/api/treaty_negotiation_context', async (route) => {
+    await route.fulfill({
+      json: {
+        playerAssets: {
+          credits: 500,
+          techs: [],
+          planets: [],
+          recipientIncome: 100,
+        },
+        thresholdFactor: 1,
+      },
+    });
+  });
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  await page.locator('header').getByRole('button', { name: 'Players' }).click();
+  await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
+  const modal = page.getByRole('dialog', { name: 'Diplomacy' });
+  const card = modal.locator('.offer-card.player');
+  const actionSelect = card.locator('.offer-treaty-row select');
+  await expect(modal.locator('.cooldown-banner')).toHaveCount(0);
+  await expect(actionSelect.locator('option[value="non_aggression"]')).toBeEnabled();
+  await actionSelect.selectOption('non_aggression');
+  await expect(card.getByLabel(/Your credits/)).toBeEnabled();
+  await expect(card.getByRole('button', { name: 'Propose Treaty' })).toBeEnabled();
+});
+
 test('AI treaty offer opens a blocking dialog and resolves accept', async ({ request, page }) => {
   await seedTestGalaxy(request);
   const stateResponse = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
