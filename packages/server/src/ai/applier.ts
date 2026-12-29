@@ -97,7 +97,7 @@ export async function applyAiAction(
         break;
 
       case 'breakTreaty':
-        result = await breakTreaty(playerId, action.opponentId);
+        result = await breakTreaty(playerId, action.opponentId, action.treatyType);
         break;
 
       case 'transferTroops':

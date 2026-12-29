@@ -13,12 +13,11 @@ test('only offers unresearched opponent technology to receive', async ({ request
   await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
 
   const modal = page.getByRole('dialog', { name: 'Diplomacy' });
-  const section = modal
-    .locator('.action-section')
-    .filter({ has: page.getByText('Trade Technology') });
-  const wanted = section.locator('select').nth(0);
-  const offered = section.locator('select').nth(1);
-  const trade = section.getByRole('button', { name: 'Trade', exact: true });
+  const card = modal.locator('.offer-card.player');
+  await card.locator('.offer-treaty-row select').selectOption('trade_tech');
+  const wanted = card.locator('.trade-row select').nth(0);
+  const offered = card.locator('.trade-row select').nth(1);
+  const trade = card.getByRole('button', { name: 'Trade', exact: true });
 
   await expect(wanted.locator('option').filter({ hasText: 'Atomation' })).toHaveCount(0);
   await expect(wanted.locator('option')).toHaveCount(3);
@@ -40,11 +39,10 @@ test('only offers unresearched opponent technology to receive', async ({ request
   await expect(trade).toBeEnabled();
   await trade.click();
   await expect(modal.getByText('Trade accepted!', { exact: false })).toBeVisible();
-  await expect(wanted.locator('option').filter({ hasText: 'Computing' })).toHaveCount(0);
-  await expect(wanted.locator('option').filter({ hasText: 'Improved Laboratories' })).toHaveCount(
-    1
-  );
-  await expect(trade).toBeDisabled();
+  await expect(card.locator('.trade-row')).toHaveCount(0);
+  await expect(
+    card.locator('.offer-treaty-row select option').filter({ hasText: 'Trade Technology' })
+  ).toHaveCount(0);
 });
 
 test('disables trading when all visible opponent technologies are already known', async ({
@@ -59,15 +57,17 @@ test('disables trading when all visible opponent technologies are already known'
   await page.locator('header').getByRole('button', { name: 'Players' }).click();
   await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
 
-  const section = page
-    .getByRole('dialog', { name: 'Diplomacy' })
-    .locator('.action-section')
-    .filter({ has: page.getByText('Trade Technology') });
-  await expect(section.locator('select').first().locator('option')).toHaveCount(1);
-  await expect(section.getByRole('button', { name: 'Trade', exact: true })).toBeDisabled();
+  const modal = page.getByRole('dialog', { name: 'Diplomacy' });
+  const actionSelect = modal.locator('.offer-card.player .offer-treaty-row select');
+  await expect(actionSelect.locator('option').filter({ hasText: 'Gift (no treaty)' })).toHaveCount(
+    1
+  );
+  await expect(actionSelect.locator('option').filter({ hasText: 'Trade Technology' })).toHaveCount(
+    0
+  );
 });
 
-test('sending credits does not reopen research modal when tech completed this turn', async ({
+test('sending a gift does not reopen research modal when tech completed this turn', async ({
   request,
   page,
 }) => {
@@ -99,8 +99,11 @@ test('sending credits does not reopen research modal when tech completed this tu
 
   const diplomacy = page.getByRole('dialog', { name: 'Diplomacy' });
   await expect(diplomacy).toBeVisible();
-  await diplomacy.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(diplomacy.getByText('Credits sent!', { exact: false })).toBeVisible();
+  const card = diplomacy.locator('.offer-card.player');
+  await expect(card.locator('.offer-treaty-row select')).toHaveValue('gift');
+  await card.getByLabel(/Your credits/).fill('50');
+  await card.getByRole('button', { name: 'Send Gift' }).click();
+  await expect(diplomacy.getByText('Gift sent!', { exact: false })).toBeVisible();
 
   await page.waitForTimeout(300);
   await expect(diplomacy).toBeVisible();

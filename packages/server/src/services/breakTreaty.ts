@@ -1,6 +1,6 @@
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
-import { canBreakTreaty, getTreatyBreakingPenalty } from '@mooo/shared';
+import { canBreakTreaty, getTreatyBreakingPenalty, type TreatyType } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
 import { ok, fail } from './types.js';
 import { loadDiplomaticPair } from './diplomacyGuards.js';
@@ -8,7 +8,7 @@ import { loadDiplomaticPair } from './diplomacyGuards.js';
 export async function breakTreaty(
   currentPlayerId: number,
   opponentId: number,
-  treatyType?: 'trade'
+  treatyType: TreatyType
 ): Promise<ServiceResult<{ penalty: number }>> {
   const pair = await loadDiplomaticPair(currentPlayerId, opponentId, {
     selfMessage: 'Cannot break a treaty with yourself',
@@ -21,22 +21,25 @@ export async function breakTreaty(
   }
 
   if (treatyType === 'trade') {
-    if (!existingTreaty.tradeActive) return fail(400, 'No active trade agreement');
+    if (!existingTreaty.tradeActive && existingTreaty.treatyType !== 'trade') {
+      return fail(400, 'No active trade agreement');
+    }
+  } else if (existingTreaty.treatyType !== treatyType) {
+    return fail(400, `No active ${treatyType} treaty`);
   }
 
-  const breakingType = treatyType ?? existingTreaty.treatyType;
-  if (!canBreakTreaty(breakingType)) {
+  if (!canBreakTreaty(treatyType)) {
     return fail(400, 'War treaty cannot be broken. Offer a ceasefire or peace instead.');
   }
 
-  const penalty = getTreatyBreakingPenalty(breakingType);
+  const penalty = getTreatyBreakingPenalty(treatyType);
 
   // Apply breaking penalty to breaker's standing toward opponent
   if (penalty !== 0) {
     await DiplomaticStatesRepo.modifyStanding(currentPlayerId, opponentId, penalty);
   }
 
-  // Delete the treaty
+  // Delete only the requested agreement
   if (treatyType === 'trade') {
     await TreatiesRepo.deleteTrade(currentPlayerId, opponentId);
   } else {

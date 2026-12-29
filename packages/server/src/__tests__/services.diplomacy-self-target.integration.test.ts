@@ -31,16 +31,22 @@ describe('diplomacy services reject self-targeting', () => {
   });
 
   it.each([
-    ['send_credits', { currentPlayer: 1, opponentId: 1, amount: 10 }],
+    [
+      'send_gift',
+      {
+        currentPlayer: 1,
+        opponentId: 1,
+        sweeteners: { credits: 10, techIds: [], planetIds: [] },
+      },
+    ],
     ['offer_tribute', { currentPlayer: 1, opponentId: 1, amountPerTurn: 1, duration: 1 }],
     ['break_tribute', { currentPlayer: 1, opponentId: 1 }],
-    ['share_tech', { currentPlayer: 1, opponentId: 1, techId: 1 }],
     [
       'trade_tech',
       { currentPlayer: 1, opponentId: 1, techIdWanted: 1, techIdOffered: 2, creditAmount: 0 },
     ],
     ['offer_treaty', { currentPlayer: 1, opponentId: 1, treatyType: 'peace' }],
-    ['break_treaty', { currentPlayer: 1, opponentId: 1 }],
+    ['break_treaty', { currentPlayer: 1, opponentId: 1, treatyType: 'peace' }],
   ])('rejects self-target for %s', async (route, payload) => {
     const res = await app.inject({
       method: 'POST',

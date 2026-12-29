@@ -247,7 +247,7 @@ export function getDiplomacyActions(
             ? 0
             : config.diplomacy.minTreatyDowngrade;
         if (effectiveBreakIdx < currentIdx - minDowngrade) {
-          actions.push({ type: 'breakTreaty', opponentId });
+          actions.push({ type: 'breakTreaty', opponentId, treatyType: treaty });
         }
       }
     }

@@ -488,10 +488,10 @@ describe('Armed vs unarmed standing penalty', () => {
 });
 
 // ================================================================
-// send_credits standing corruption regression
+// send_gift standing corruption regression
 // ================================================================
 
-describe('POST /api/send_credits standing does not become NaN', () => {
+describe('POST /api/send_gift standing does not become NaN', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
@@ -505,7 +505,7 @@ describe('POST /api/send_credits standing does not become NaN', () => {
     currentPool.close();
   });
 
-  it('send_credits returns valid standingDelta and updates standing without NaN', async () => {
+  it('send_gift returns valid standingDelta and updates standing without NaN', async () => {
     // Set up diplomatic contact so opponent appears in game data
     // (1,2) = player 1's standing toward player 2
     // (2,1) = player 2's standing toward player 1
@@ -537,8 +537,12 @@ describe('POST /api/send_credits standing does not become NaN', () => {
     // Send credits standing from player 1 to player 2
     res = await app.inject({
       method: 'POST',
-      url: '/api/send_credits',
-      payload: { currentPlayer: 1, opponentId: 2, amount: 50 },
+      url: '/api/send_gift',
+      payload: {
+        currentPlayer: 1,
+        opponentId: 2,
+        sweeteners: { credits: 50, techIds: [], planetIds: [] },
+      },
     });
     expect(res.statusCode).toBe(200);
     const sendResult = JSON.parse(res.body);
@@ -546,7 +550,7 @@ describe('POST /api/send_credits standing does not become NaN', () => {
     expect(typeof sendResult.standingDelta).toBe('number');
     expect(Number.isNaN(sendResult.standingDelta)).toBe(false);
 
-    // Verify standing in game data after send_credits — must be a valid number, not NaN
+    // Verify standing in game data after send_gift — must be a valid number, not NaN
     res = await app.inject({
       method: 'POST',
       url: '/api/get_player_game_data',
@@ -563,7 +567,7 @@ describe('POST /api/send_credits standing does not become NaN', () => {
     expect(diplo.state).toBe('peace');
   });
 
-  it('repeated send_credits does not accumulate NaN', async () => {
+  it('repeated send_gift does not accumulate NaN', async () => {
     await currentPool.execute(
       "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (1, 2, 0, '[]')"
     );
@@ -576,8 +580,12 @@ describe('POST /api/send_credits standing does not become NaN', () => {
     for (let i = 0; i < 3; i++) {
       const res = await app.inject({
         method: 'POST',
-        url: '/api/send_credits',
-        payload: { currentPlayer: 1, opponentId: 2, amount: 50 },
+        url: '/api/send_gift',
+        payload: {
+          currentPlayer: 1,
+          opponentId: 2,
+          sweeteners: { credits: 50, techIds: [], planetIds: [] },
+        },
       });
       expect(res.statusCode).toBe(200);
       const sendResult = JSON.parse(res.body);

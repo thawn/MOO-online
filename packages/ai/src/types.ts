@@ -193,6 +193,7 @@ export interface OfferTreatyAction {
 export interface BreakTreatyAction {
   type: 'breakTreaty';
   opponentId: number;
+  treatyType: TreatyType;
 }
 
 export interface TransferTroopsAction {

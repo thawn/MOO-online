@@ -214,10 +214,14 @@ export function getOffensiveTreatyBreakActions(
   state: AiGameState,
   config: AiConfig = DEFAULT_AI_CONFIG
 ): AiAction[] {
-  return getTreatyBreakTargets(state, config).map((opponentId) => ({
-    type: 'breakTreaty',
-    opponentId,
-  }));
+  return getTreatyBreakTargets(state, config).map((opponentId) => {
+    const treaty = state.diplomaticStates?.find((d) => d.opponentId === opponentId)?.treaty;
+    return {
+      type: 'breakTreaty',
+      opponentId,
+      treatyType: treaty as import('@mooo/shared').TreatyType,
+    };
+  });
 }
 
 /**

@@ -158,6 +158,7 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('treaty_cooldown_turns', 1),
   ('treaty_goodwill_turns', 5),
   ('treaty_sigmoid_steepness', 1.386),
+  ('treaty_counter_target_probability', 0.95),
   ('trade_revenue_decay', 0.5),
   ('trade_revenue_minimum', 0.025),
   ('colony_production_min_pop', 0.1),

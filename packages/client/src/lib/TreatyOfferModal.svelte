@@ -3,14 +3,20 @@
     CounterTreatyOffer,
     PendingTreatyOffer,
     TreatyOfferResolution,
+    TreatySweeteners,
     TreatyType,
   } from '@mooo/shared';
-  import {
-    counterCompensationBudget,
-    counterOfferAcceptanceProbability,
-    standingDeltaFromCredits,
-  } from '@mooo/shared';
+  import { counterCompensationBudget, counterOfferAcceptanceProbability } from '@mooo/shared';
   import { TREATY_STATUS_LABELS } from './diplomacy.js';
+  import OfferCard from './OfferCard.svelte';
+  import SweetenerEditor from './SweetenerEditor.svelte';
+  import {
+    clampSweetenersToAssets,
+    cloneSweeteners,
+    emptySweeteners,
+    sweetenerValue,
+    toPercent,
+  } from './negotiation.js';
 
   interface Props {
     offer: PendingTreatyOffer;
@@ -34,12 +40,8 @@
 
   let counterOpen = $state(false);
   let counterTreaty = $state<TreatyType>(offer.treatyType);
-  let counterCredits = $state<number>(offer.sweeteners.credits);
-  let counterTechIds = $state<number[]>([...offer.sweeteners.techIds]);
-  let counterPlanetIds = $state<number[]>([...offer.sweeteners.planetIds]);
-  let playerCredits = $state<number>(0);
-  let playerTechIds = $state<number[]>([]);
-  let playerPlanetIds = $state<number[]>([]);
+  let requested = $state<TreatySweeteners>(cloneSweeteners(offer.sweeteners));
+  let offered = $state<TreatySweeteners>(emptySweeteners());
 
   $effect(() => {
     if (resolution?.offerId === offer.id && resolution.outcome === 'counter_rejected') {
@@ -51,44 +53,15 @@
   const acceptLabel = $derived(
     offer.cancelsAttacks && offer.attackOrdersToCancel > 0 ? 'Cancel Attacks & Accept' : 'Accept'
   );
+  const counterTreatyOptions = $derived(
+    offer.counterTreatyOptions.map((value) => ({
+      value,
+      label: TREATY_STATUS_LABELS[value],
+    }))
+  );
 
-  const sweetenerItems = $derived.by(() => {
-    const items: string[] = [];
-    if (offer.sweeteners.credits > 0) {
-      items.push(`${offer.sweeteners.credits} credits`);
-    }
-    for (const techId of offer.sweeteners.techIds) {
-      const tech = offer.proposerAssets.techs.find((t) => t.id === techId);
-      items.push(`Technology: ${tech?.name ?? `#${techId}`}`);
-    }
-    for (const planetId of offer.sweeteners.planetIds) {
-      const planet = offer.proposerAssets.planets.find((p) => p.id === planetId);
-      items.push(`Planet: ${planet?.name ?? `#${planetId}`}`);
-    }
-    return items;
-  });
-
-  const requestedValue = $derived.by(() => {
-    let value = standingDeltaFromCredits(counterCredits, offer.proposerAssets.recipientIncome);
-    for (const techId of counterTechIds) {
-      value += offer.proposerAssets.techs.find((t) => t.id === techId)?.standingValue ?? 0;
-    }
-    for (const planetId of counterPlanetIds) {
-      value += offer.proposerAssets.planets.find((p) => p.id === planetId)?.standingValue ?? 0;
-    }
-    return Math.round(value * 100) / 100;
-  });
-
-  const playerOfferedValue = $derived.by(() => {
-    let value = standingDeltaFromCredits(playerCredits, offer.playerAssets.recipientIncome);
-    for (const techId of playerTechIds) {
-      value += offer.playerAssets.techs.find((t) => t.id === techId)?.standingValue ?? 0;
-    }
-    for (const planetId of playerPlanetIds) {
-      value += offer.playerAssets.planets.find((p) => p.id === planetId)?.standingValue ?? 0;
-    }
-    return Math.round(value * 100) / 100;
-  });
+  const requestedValue = $derived(sweetenerValue(offer.proposerAssets, requested));
+  const playerOfferedValue = $derived(sweetenerValue(offer.playerAssets, offered));
 
   const adjustedAiBudget = $derived(
     counterCompensationBudget(
@@ -108,67 +81,23 @@
       offer.proposerThresholdFactor ?? 1
     )
   );
-  const acceptancePercent = $derived(Math.round(acceptanceChance * 100));
+  const acceptancePercent = $derived(toPercent(acceptanceChance));
   const requiredPlayerCompensation = $derived(
     Math.max(0, Math.round((requestedValue - adjustedAiBudget) * 100) / 100)
   );
 
   function openCounter() {
     counterTreaty = offer.treatyType;
-    counterCredits = offer.sweeteners.credits;
-    counterTechIds = [...offer.sweeteners.techIds];
-    counterPlanetIds = [...offer.sweeteners.planetIds];
-    playerCredits = 0;
-    playerTechIds = [];
-    playerPlanetIds = [];
+    requested = cloneSweeteners(offer.sweeteners);
+    offered = emptySweeteners();
     counterOpen = true;
   }
 
-  function toggleTech(id: number) {
-    counterTechIds = counterTechIds.includes(id)
-      ? counterTechIds.filter((x) => x !== id)
-      : [...counterTechIds, id];
-  }
-
-  function togglePlanet(id: number) {
-    counterPlanetIds = counterPlanetIds.includes(id)
-      ? counterPlanetIds.filter((x) => x !== id)
-      : [...counterPlanetIds, id];
-  }
-
-  function togglePlayerTech(id: number) {
-    playerTechIds = playerTechIds.includes(id)
-      ? playerTechIds.filter((x) => x !== id)
-      : [...playerTechIds, id];
-  }
-
-  function togglePlayerPlanet(id: number) {
-    playerPlanetIds = playerPlanetIds.includes(id)
-      ? playerPlanetIds.filter((x) => x !== id)
-      : [...playerPlanetIds, id];
-  }
-
   function submitCounter() {
-    const credits = Math.max(
-      0,
-      Math.min(offer.proposerAssets.credits, Math.floor(Number(counterCredits) || 0))
-    );
-    const offeredCredits = Math.max(
-      0,
-      Math.min(offer.playerAssets.credits, Math.floor(Number(playerCredits) || 0))
-    );
     onCounter({
       treatyType: counterTreaty,
-      sweeteners: {
-        credits,
-        techIds: [...counterTechIds],
-        planetIds: [...counterPlanetIds],
-      },
-      playerSweeteners: {
-        credits: offeredCredits,
-        techIds: [...playerTechIds],
-        planetIds: [...playerPlanetIds],
-      },
+      sweeteners: clampSweetenersToAssets(offer.proposerAssets, requested),
+      playerSweeteners: clampSweetenersToAssets(offer.playerAssets, offered),
     });
   }
 </script>
@@ -219,24 +148,27 @@
         </p>
       {/if}
 
-      <div class="sweetener-section">
-        <span class="section-label">Compensation offered:</span>
-        {#if sweetenerItems.length > 0}
-          <ul class="sweetener-list">
-            {#each sweetenerItems as item}
-              <li>{item}</li>
-            {/each}
-          </ul>
-          <span class="sweetener-value">
-            Total standing value: {offer.sweetenerValue}
-            {#if offer.standingGap > 0}
-              (threshold gap: {offer.standingGap})
-            {/if}
-          </span>
-        {:else}
-          <p class="offer-note">No compensation offered.</p>
-        {/if}
-      </div>
+      <OfferCard
+        side="opponent"
+        heading="{offer.proposerName}'s offer"
+        badge="AI OFFER"
+        direction="{offer.proposerName} → You"
+        treatyPrefix="{offer.proposerName} proposes"
+        {treatyLabel}
+      >
+        <SweetenerEditor
+          assets={offer.proposerAssets}
+          sweeteners={offer.sweeteners}
+          readonly
+          sectionLabel="{offer.proposerName} gives you"
+        />
+        <p class="offer-value">
+          Total standing value: {offer.sweetenerValue}
+          {#if offer.standingGap > 0}
+            (threshold gap: {offer.standingGap})
+          {/if}
+        </p>
+      </OfferCard>
 
       {#if resolution?.offerId === offer.id && resolution.outcome === 'counter_rejected'}
         <p class="counter-rejected">{resolution.message}</p>
@@ -255,125 +187,56 @@
           <p class="offer-note counter-used">Counter-offer already attempted.</p>
         {/if}
       {:else}
-        <div class="counter-form">
-          <h5>Counter-Offer</h5>
-          <label class="counter-row">
-            Treaty
-            <select bind:value={counterTreaty} disabled={loading}>
-              {#each offer.counterTreatyOptions as option}
-                <option value={option}>{TREATY_STATUS_LABELS[option]}</option>
-              {/each}
-            </select>
-          </label>
-          <div class="counter-compensation-section requested-section">
-            <span class="section-label">Compensation requested from {offer.proposerName}</span>
-            <label class="counter-row">
-              Requested credits
-              <input
-                type="number"
-                min="0"
-                max={offer.proposerAssets.credits}
-                bind:value={counterCredits}
-                disabled={loading}
-              />
-              <span class="counter-hint">/ {offer.proposerAssets.credits}</span>
-            </label>
-            {#if offer.proposerAssets.techs.length > 0}
-              <div class="counter-group">
-                <span class="section-label">Technologies</span>
-                {#each offer.proposerAssets.techs as tech (tech.id)}
-                  <label class="counter-check">
-                    <input
-                      type="checkbox"
-                      checked={counterTechIds.includes(tech.id)}
-                      onchange={() => toggleTech(tech.id)}
-                      disabled={loading}
-                    />
-                    {tech.name} (+{tech.standingValue})
-                  </label>
-                {/each}
-              </div>
-            {/if}
-            {#if offer.proposerAssets.planets.length > 0}
-              <div class="counter-group">
-                <span class="section-label">Planets</span>
-                {#each offer.proposerAssets.planets as planet (planet.id)}
-                  <label class="counter-check">
-                    <input
-                      type="checkbox"
-                      checked={counterPlanetIds.includes(planet.id)}
-                      onchange={() => togglePlanet(planet.id)}
-                      disabled={loading}
-                    />
-                    {planet.name} (pop {planet.population}, +{planet.standingValue})
-                  </label>
-                {/each}
-              </div>
-            {/if}
+        <OfferCard
+          side="player"
+          heading="Your counter-offer"
+          badge="YOUR OFFER"
+          direction="You → {offer.proposerName}"
+          treatyPrefix="You propose"
+          treatyType={counterTreaty}
+          treatyOptions={counterTreatyOptions}
+          onTreatyChange={(value) => (counterTreaty = value as TreatyType)}
+          treatyDisabled={loading}
+        >
+          <div class="requested-section">
+            <SweetenerEditor
+              assets={offer.proposerAssets}
+              sweeteners={requested}
+              creditsLabel="Requested credits"
+              sectionLabel="You ask {offer.proposerName} for"
+              disabled={loading}
+              onChange={(value) => (requested = value)}
+            />
+          </div>
+          <div class="player-section">
+            <SweetenerEditor
+              assets={offer.playerAssets}
+              sweeteners={offered}
+              creditsLabel="Offered credits"
+              sectionLabel="You give {offer.proposerName}"
+              disabled={loading}
+              onChange={(value) => (offered = value)}
+            />
+          </div>
+          <div class="counter-summary">
             <p class="counter-value">
               Requested compensation: <strong>{requestedValue}</strong> standing
             </p>
-          </div>
-          <div class="counter-compensation-section player-section">
-            <span class="section-label">Your compensation</span>
-            <label class="counter-row">
-              Offered credits
-              <input
-                type="number"
-                min="0"
-                max={offer.playerAssets.credits}
-                bind:value={playerCredits}
-                disabled={loading}
-              />
-              <span class="counter-hint">/ {offer.playerAssets.credits}</span>
-            </label>
-            {#if offer.playerAssets.techs.length > 0}
-              <div class="counter-group">
-                <span class="section-label">Technologies</span>
-                {#each offer.playerAssets.techs as tech (tech.id)}
-                  <label class="counter-check">
-                    <input
-                      type="checkbox"
-                      checked={playerTechIds.includes(tech.id)}
-                      onchange={() => togglePlayerTech(tech.id)}
-                      disabled={loading}
-                    />
-                    {tech.name} (+{tech.standingValue})
-                  </label>
-                {/each}
-              </div>
-            {/if}
-            {#if offer.playerAssets.planets.length > 0}
-              <div class="counter-group">
-                <span class="section-label">Planets</span>
-                {#each offer.playerAssets.planets as planet (planet.id)}
-                  <label class="counter-check">
-                    <input
-                      type="checkbox"
-                      checked={playerPlanetIds.includes(planet.id)}
-                      onchange={() => togglePlayerPlanet(planet.id)}
-                      disabled={loading}
-                    />
-                    {planet.name} (pop {planet.population}, +{planet.standingValue})
-                  </label>
-                {/each}
-              </div>
-            {/if}
             <p class="counter-value">
               Offered compensation: <strong>{playerOfferedValue}</strong> standing
             </p>
+            <p class="counter-value">
+              Adjusted AI budget: <strong>{adjustedAiBudget}</strong> standing
+              {#if adjustedAiBudget < 0}
+                <span class="counter-hint">
+                  (you must offer at least {requiredPlayerCompensation} net compensation)
+                </span>
+              {/if}
+            </p>
+            <p class="counter-value">
+              AI acceptance chance: <strong>{acceptancePercent}%</strong>
+            </p>
           </div>
-          <p class="counter-value">
-            Adjusted AI budget: <strong>{adjustedAiBudget}</strong> standing
-            {#if adjustedAiBudget < 0}
-              <span class="counter-hint">
-                (you must offer at least {requiredPlayerCompensation} net compensation)
-              </span>
-            {/if}
-          </p>
-          <p class="counter-value">
-            AI acceptance chance: <strong>{acceptancePercent}%</strong>
-          </p>
           <div class="modal-actions">
             <button class="primary" onclick={submitCounter} disabled={loading}
               >Send Counter-Offer</button
@@ -382,7 +245,7 @@
               Back
             </button>
           </div>
-        </div>
+        </OfferCard>
       {/if}
     {/if}
   </div>
@@ -400,13 +263,15 @@
   }
 
   .modal {
-    width: min(520px, calc(100vw - 2rem));
+    width: min(560px, calc(100vw - 2rem));
     max-height: 90vh;
     overflow-y: auto;
     padding: 1.1rem;
     border: 1px solid #30363d;
     border-radius: 6px;
     background: #0d1117;
+    font-family: monospace;
+    color: #c9d1d9;
   }
 
   .offer-title {
@@ -435,30 +300,9 @@
     line-height: 1.4;
   }
 
-  .sweetener-section {
-    margin: 0.4rem 0 0.8rem;
-    padding: 0.5rem;
-    border: 1px solid #21262d;
-    border-radius: 4px;
-  }
-
-  .section-label {
-    display: block;
-    font-size: 0.7rem;
-    color: #8b9bb0;
-    text-transform: uppercase;
-    margin-bottom: 0.25rem;
-  }
-
-  .sweetener-list {
-    margin: 0.2rem 0;
-    padding-left: 1.1rem;
-    font-size: 0.78rem;
-    color: #c5d0de;
-  }
-
-  .sweetener-value {
-    font-size: 0.7rem;
+  .offer-value {
+    margin: 0.35rem 0 0;
+    font-size: 0.72rem;
     color: #8b9bb0;
   }
 
@@ -510,63 +354,21 @@
     color: #c5d0de;
   }
 
-  .counter-form {
-    margin-top: 0.6rem;
-    padding-top: 0.6rem;
+  .counter-summary {
+    margin-top: 0.4rem;
+    padding-top: 0.4rem;
     border-top: 1px solid #21262d;
-  }
-
-  .counter-form h5 {
-    margin: 0 0 0.4rem;
-    font-size: 0.8rem;
-    color: #e6edf3;
-  }
-
-  .counter-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.75rem;
-    color: #c5d0de;
-    margin-bottom: 0.35rem;
-  }
-
-  .counter-row select,
-  .counter-row input[type='number'] {
-    background: #161b22;
-    color: #e6edf3;
-    border: 1px solid #30363d;
-    border-radius: 3px;
-    padding: 0.15rem 0.3rem;
-    font-size: 0.75rem;
-  }
-
-  .counter-row input[type='number'] {
-    width: 100px;
-  }
-
-  .counter-hint {
-    color: #6e7681;
-    font-size: 0.68rem;
-  }
-
-  .counter-group {
-    margin-bottom: 0.4rem;
-  }
-
-  .counter-check {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: 0.75rem;
-    color: #c5d0de;
-    margin-left: 0.4rem;
   }
 
   .counter-value {
     font-size: 0.75rem;
     color: #c5d0de;
-    margin: 0.4rem 0 0.6rem;
+    margin: 0.25rem 0;
+  }
+
+  .counter-hint {
+    color: #6e7681;
+    font-size: 0.68rem;
   }
 
   .counter-used {

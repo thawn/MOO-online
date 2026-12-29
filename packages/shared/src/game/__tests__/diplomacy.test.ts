@@ -30,6 +30,11 @@ import {
   counterCompensationBudget,
   counterOfferAcceptanceProbability,
   counterOfferAccepted,
+  normalizeSweeteners,
+  computeSweetenerValue,
+  treatyAcceptanceWithSweeteners,
+  treatyStandingForProbability,
+  TREATY_COUNTER_TARGET_PROBABILITY,
   getPlanetSpecialMultiplier,
   planetCompensationValue,
   creditsForStandingDelta,
@@ -44,7 +49,7 @@ import {
 import { colonyShipCreditValue, ppToCredits } from '../credits';
 import type { Tech, TechCategory, PlayerMaxTechLevels } from '../../types/tech.js';
 import type { BattleResult, GroundBattleResult } from '../../types/ship.js';
-import type { TreatyType } from '../../types/api.js';
+import type { ProposerAssets, TreatyType } from '../../types/api.js';
 
 describe('clampStanding', () => {
   it('clamps to [-100, 100]', () => {
@@ -854,5 +859,53 @@ describe('treaty compensation valuation', () => {
     expect(creditsForStandingDelta(5, 0)).toBeNull();
     const amount = creditsForStandingDelta(3.4, 50)!;
     expect(standingDeltaFromCredits(amount, 50)).toBeGreaterThanOrEqual(3.4);
+  });
+});
+
+describe('player treaty sweeteners and 95% counter target', () => {
+  it('normalizes sweetener payloads', () => {
+    expect(normalizeSweeteners(null)).toEqual({ credits: 0, techIds: [], planetIds: [] });
+    expect(normalizeSweeteners({ credits: 12.9, techIds: [1, 1, -1], planetIds: [2, 2] })).toEqual({
+      credits: 12,
+      techIds: [1],
+      planetIds: [2],
+    });
+  });
+
+  it('computes sweetener bundle value from assets', () => {
+    const assets: ProposerAssets = {
+      credits: 500,
+      recipientIncome: 100,
+      techs: [{ id: 7, name: 'Fusion', cost: 100, standingValue: 5 }],
+      planets: [{ id: 9, name: 'Mars', population: 2, standingValue: 30 }],
+    };
+    expect(computeSweetenerValue(assets, { credits: 100, techIds: [7], planetIds: [9] })).toBe(
+      2 + 5 + 30
+    );
+    expect(computeSweetenerValue(assets, { credits: 500, techIds: [], planetIds: [] })).toBe(10);
+  });
+
+  it('adds sweetener value to standing for acceptance probability', () => {
+    expect(treatyAcceptanceWithSweeteners(0, 'non_aggression', 10)).toBe(
+      treatyAcceptanceProbability(10, 'non_aggression')
+    );
+    expect(treatyAcceptanceWithSweeteners(0, 'non_aggression', 0)).toBeLessThan(0.5);
+  });
+
+  it('computes standing needed for the counter-offer target chance', () => {
+    expect(TREATY_COUNTER_TARGET_PROBABILITY).toBe(0.95);
+    for (const treatyType of ['non_aggression', 'mutual_defense', 'alliance'] as TreatyType[]) {
+      const standing = treatyStandingForProbability(TREATY_COUNTER_TARGET_PROBABILITY, treatyType);
+      expect(treatyAcceptanceProbability(standing, treatyType)).toBeCloseTo(
+        TREATY_COUNTER_TARGET_PROBABILITY,
+        2
+      );
+    }
+    expect(treatyStandingForProbability(0.95, 'non_aggression')).toBeCloseTo(12.12, 2);
+  });
+
+  it('honors the Sociology threshold factor in the inverse sigmoid', () => {
+    const standing = treatyStandingForProbability(0.95, 'alliance', 0.5);
+    expect(standing).toBeCloseTo(25 + 2.12, 2);
   });
 });

@@ -49,8 +49,12 @@ test.describe('Victory screen — regression test', () => {
 
     // Boost standing with P2 by sending credits
     for (let i = 0; i < 10; i++) {
-      await request.post(`${apiBaseUrl()}/api/send_credits`, {
-        data: { currentPlayer: 1, opponentId: 2, credits: 1 },
+      await request.post(`${apiBaseUrl()}/api/send_gift`, {
+        data: {
+          currentPlayer: 1,
+          opponentId: 2,
+          sweeteners: { credits: 1, techIds: [], planetIds: [] },
+        },
       });
     }
 

@@ -10,7 +10,7 @@
  */
 
 import type { BattleResult, GroundBattleResult } from '../types/ship.js';
-import type { TreatyType, WarState } from '../types/api.js';
+import type { ProposerAssets, TreatySweeteners, TreatyType, WarState } from '../types/api.js';
 import type { Tech, TechCategory, PlayerMaxTechLevels } from '../types/tech.js';
 import { getCategoryLevelCost, getMaxLevelForCategory } from './research.js';
 import {
@@ -19,6 +19,7 @@ import {
   TREATY_BREAKING_PENALTY,
   TREATY_FORMATION_BONUS,
   TREATY_SIGMOID_STEEPNESS,
+  TREATY_COUNTER_TARGET_PROBABILITY,
 } from '../config/generatedConstants.js';
 import { TECH_CATEGORIES } from '../config/generatedConstants.js';
 import { colonyShipCreditValue, ppToCredits } from './credits.js';
@@ -283,6 +284,7 @@ export const TREATY_TYPES: readonly TreatyType[] = [
 
 /** Cooldown turns between treaty proposals for the same player pair. */
 export { TREATY_COOLDOWN_TURNS, TREATY_GOODWILL_TURNS } from '../config/generatedConstants.js';
+export { TREATY_COUNTER_TARGET_PROBABILITY };
 
 /** Treaty acceptance threshold per treaty type. */
 export { TREATY_THRESHOLDS } from '../config/generatedConstants.js';
@@ -304,6 +306,73 @@ export function treatyAcceptanceProbability(
   const z = TREATY_SIGMOID_STEEPNESS * (standing - threshold);
   const prob = 1 / (1 + Math.exp(-z));
   return Math.max(0.01, Math.min(0.99, prob));
+}
+
+/** Normalize a sweetener payload to positive integer credits and unique IDs. */
+export function normalizeSweeteners(
+  sweeteners?: Partial<TreatySweeteners> | null
+): TreatySweeteners {
+  const credits = Number(sweeteners?.credits ?? 0);
+  return {
+    credits: Number.isFinite(credits) && credits > 0 ? Math.floor(credits) : 0,
+    techIds: Array.isArray(sweeteners?.techIds)
+      ? [
+          ...new Set(
+            sweeteners!.techIds.filter((id): id is number => Number.isInteger(id) && id > 0)
+          ),
+        ]
+      : [],
+    planetIds: Array.isArray(sweeteners?.planetIds)
+      ? [
+          ...new Set(
+            sweeteners!.planetIds.filter((id): id is number => Number.isInteger(id) && id > 0)
+          ),
+        ]
+      : [],
+  };
+}
+
+/** Standing value of a sweetener bundle given the giver's transferable assets. */
+export function computeSweetenerValue(
+  assets: ProposerAssets,
+  sweetenersInput: TreatySweeteners
+): number {
+  const sweeteners = normalizeSweeteners(sweetenersInput);
+  let value = standingDeltaFromCredits(sweeteners.credits, assets.recipientIncome);
+  const techsById = new Map(assets.techs.map((t) => [t.id, t]));
+  for (const techId of sweeteners.techIds) {
+    value += techsById.get(techId)?.standingValue ?? 0;
+  }
+  const planetsById = new Map(assets.planets.map((p) => [p.id, p]));
+  for (const planetId of sweeteners.planetIds) {
+    value += planetsById.get(planetId)?.standingValue ?? 0;
+  }
+  return round2(value);
+}
+
+/** Acceptance probability after adding sweetener standing value to standing. */
+export function treatyAcceptanceWithSweeteners(
+  standing: number,
+  treatyType: TreatyType,
+  sweetenerValue: number,
+  thresholdFactor = 1
+): number {
+  return treatyAcceptanceProbability(
+    clampStanding(standing + sweetenerValue),
+    treatyType,
+    thresholdFactor
+  );
+}
+
+/** Standing needed to reach a target acceptance probability (inverse sigmoid). */
+export function treatyStandingForProbability(
+  probability: number,
+  treatyType: TreatyType,
+  thresholdFactor = 1
+): number {
+  const clamped = Math.max(0.01, Math.min(0.99, probability));
+  const logit = Math.log(clamped / (1 - clamped));
+  return round2(getTreatyThreshold(treatyType, thresholdFactor) + logit / TREATY_SIGMOID_STEEPNESS);
 }
 
 /**

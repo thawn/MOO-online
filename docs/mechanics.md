@@ -830,8 +830,9 @@ counter-offer budgets.
 
 | Action                     | Effect                                                                                       |
 | -------------------------- | -------------------------------------------------------------------------------------------- |
-| Send credits               | Positive: `min(10, round2(amount / opponent_income * 2))`                                    |
-| Share technology           | Positive: based on tech cost and opponent research level                                     |
+| Gift: credits              | Positive: `min(10, round2(amount / opponent_income * 2))`                                    |
+| Gift: technology           | Positive: based on tech cost and opponent research level                                     |
+| Gift: planet               | Positive: `planetCompensationValue(population, recipient_income, special)`                   |
 | Trade technology           | Positive or zero: based on offer vs required cost                                            |
 | Trade agreement            | +2.5 on formation; ongoing trade income improves standing like a credit gift                 |
 | Combat (own losses)        | Negative: `-standingDeltaFromCredits(pp_lost / 0.5, own_income)` (destroyed ships only)      |
@@ -844,6 +845,15 @@ Combat outcomes never grant a positive attacker-loss bonus: losing an attack
 does not increase the defender's standing. Unarmed ships never count as
 attackers, and surrender encounters do not trigger joint-attack bonuses.
 
+### Gifts
+
+The diplomacy offer card defaults to **Gift (no treaty)**. A gift immediately
+transfers any combination of credits, technologies, and/or planets to the
+opponent without forming a treaty, rolling acceptance, or creating a counter
+offer. Gifts use the same asset valuation, transfer rules, and standing gains
+as treaty sweeteners; an empty gift is rejected. Gifting requires Diplomatic
+Protocols (Sociology level 1).
+
 ### Tribute
 
 A tribute agreement is a multi-turn diplomatic pact where one player pays
@@ -851,7 +861,7 @@ credits each turn to another.
 
 **Offering tribute:**
 
-- From the diplomacy modal, set a per-turn credit amount and duration (1-10 turns).
+- From the diplomacy offer card, select Tribute and set a per-turn credit amount and duration (1-10 turns).
 - Amount per turn is capped at 100% of your net credits income (planet credit generation minus ship upkeep).
 - You must have enough credits for the full tribute (`amount × duration`).
 - Cannot offer tribute while at war (standing < -30 with the opponent).
@@ -964,6 +974,37 @@ valuation, and treaty effects apply to AI-vs-AI offers, which resolve
 automatically without a dialog. AI-vs-AI acceptance is deterministic (accepted
 when effective standing meets the treaty threshold); human-facing offers keep
 the probabilistic acceptance roll.
+
+**Player-initiated offers and AI counter-offers.** The diplomacy modal uses a
+single offer card with a dropdown for Gift (default, no treaty), Tribute, Trade
+Technology (when tradeable technology exists), and treaty types. When the
+player proposes a treaty, they may attach compensation using the same
+credits/technologies/planets valuation and transfer rules. The acceptance roll
+uses effective standing `clampStanding(standing + sweetener_value)` with the
+player's Sociology treaty threshold factor; on acceptance the compensation is
+transferred with the treaty.
+
+If a non-war player offer is rejected, the AI responds with a counter-offer
+sized for a 95% acceptance chance (`treaty_counter_target_probability`). It
+prefers the requested treaty and extends the player's existing offer with the
+cheapest additional assets until the target chance is met. If the player's
+available assets cannot reach the target for that treaty even if everything is
+offered, the AI counters with the highest valid lower treaty tier that can
+reach the target; the counter includes the total compensation required for the
+counter treaty. If no valid treaty tier can reach the target, the AI declines
+and reports the best achievable acceptance chance with all player assets.
+
+Taking an AI counter-offer re-validates the assets and the 95% target chance,
+then applies the treaty deterministically (100% acceptance). The negotiated
+terms include the counter treaty type, the required total compensation, and the
+additional assets to add to the player's original offer.
+
+**Breaking agreements.** `POST /api/break_treaty` requires an explicit
+`treatyType` for the agreement being broken (the active diplomatic treaty or
+`trade`). Breaking trade while a diplomatic treaty exists leaves the treaty
+intact, and breaking the diplomatic treaty while trade is active preserves the
+trade agreement. Future independent agreement types use the same explicit
+`treatyType` API shape.
 
 For accepted combat-blocking AI offers, standing ramps in both directions each
 turn from its current value toward `acceptance_threshold + formation_bonus`

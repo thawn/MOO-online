@@ -1,16 +1,22 @@
 <script lang="ts">
-  import { ArrowRight, TriangleExclamationPoint, X } from '@lucide/svelte';
+  import { TriangleExclamationPoint, X } from '@lucide/svelte';
   import Icon from './Icon.svelte';
   import { modalClose } from './modalClose.js';
   import type {
     Player,
     PlayerPublic,
     DiplomaticState,
+    ProposerAssets,
     Tech,
     PlayerMaxTechLevels,
     TreatyBreakEvent,
+    TreatyCounterOffer,
+    TreatyNegotiationContext,
+    TreatySweeteners,
+    TreatyType,
   } from '@mooo/shared';
   import {
+    TREATY_TYPES,
     computeTradeStandingDelta,
     computeMeanNextLevelCost,
     getTreatyBreakingPenalty,
@@ -19,8 +25,30 @@
   } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore } from '../stores/gameStore.js';
-  import { getDiplomaticStatus } from './diplomacy.js';
+  import { getDiplomaticStatus, TREATY_STATUS_LABELS } from './diplomacy.js';
   import { formatSignedStanding, formatStanding } from './format.js';
+  import OfferCard from './OfferCard.svelte';
+  import SweetenerEditor from './SweetenerEditor.svelte';
+  import {
+    clampSweetenersToAssets,
+    emptySweeteners,
+    isZeroSweeteners,
+    offerAcceptanceChance,
+    sweetenerItems,
+    sweetenerValue,
+    toPercent,
+  } from './negotiation.js';
+
+  type DiplomacyOfferAction = 'gift' | 'tribute' | 'trade_tech' | TreatyType;
+
+  interface ActionChoice {
+    value: DiplomacyOfferAction;
+    label: string;
+  }
+
+  function isTreatyAction(value: DiplomacyOfferAction): value is TreatyType {
+    return (TREATY_TYPES as readonly string[]).includes(value);
+  }
 
   let {
     player,
@@ -44,14 +72,11 @@
     onClose: () => void;
   } = $props();
 
-  let sending = $state(false);
-  let sharingMap = $state(new Map<number, boolean>());
+  let gifting = $state(false);
   let trading = $state(false);
-  let creditAmount = $state(50);
   let statusMessage = $state('');
   let statusType = $state<'success' | 'error'>('success');
 
-  const maxSend = $derived(Math.max(1, Math.floor(player?.credits ?? 0)));
   const maxTribute = $derived(Math.max(1, Math.floor(creditsIncomePerTurn)));
   const stand = $derived(diplomaticState.standing);
   const barWidth = $derived(`${Math.max(5, Math.min(95, (stand + 100) * 0.5))}%`);
@@ -129,56 +154,6 @@
       (player?.credits ?? 0) >= tributeTotalCost
   );
 
-  async function handleSendCredits() {
-    if (!player || sending || !Number.isInteger(creditAmount) || creditAmount <= 0) return;
-    sending = true;
-    statusMessage = '';
-    try {
-      const res = await api.sendCredits({
-        currentPlayer: player.id,
-        opponentId: opponent.id,
-        amount: creditAmount,
-      });
-      gameStore.updateCredits(res.creditsRemaining);
-      gameStore.updateStanding(opponent.id, res.standingDelta);
-      statusType = 'success';
-      statusMessage = `Credits sent! Standing ${formatSignedStanding(res.standingDelta)}.`;
-    } catch (err) {
-      statusType = 'error';
-      statusMessage = err instanceof Error ? err.message : 'Failed to send credits';
-    } finally {
-      sending = false;
-      setTimeout(() => {
-        statusMessage = '';
-      }, 3000);
-    }
-  }
-
-  async function handleShareTech(techId: number) {
-    if (!player || sharingMap.get(techId) || gameOver) return;
-    sharingMap = new Map([...sharingMap, [techId, true]]);
-    statusMessage = '';
-    try {
-      const res = await api.shareTech({
-        currentPlayer: player.id,
-        opponentId: opponent.id,
-        techId,
-      });
-      gameStore.updateStanding(opponent.id, res.standingDelta);
-      gameStore.addSharedTech(opponent.id, techId);
-      statusType = 'success';
-      statusMessage = `Technology shared! Standing ${formatSignedStanding(res.standingDelta)}.`;
-    } catch (err) {
-      statusType = 'error';
-      statusMessage = err instanceof Error ? err.message : 'Failed to share tech';
-    } finally {
-      sharingMap = new Map([...sharingMap, [techId, false]]);
-      setTimeout(() => {
-        statusMessage = '';
-      }, 3000);
-    }
-  }
-
   async function handleTradeTech() {
     if (!player || !canTrade) return;
     trading = true;
@@ -192,6 +167,7 @@
         creditAmount: tradeCreditAmount ?? 0,
       });
       gameStore.applyTradeResult(opponent.id, res, parseInt(tradeWanted), parseInt(tradeOffered));
+      void loadNegotiationContext(player.id, opponent.id);
       if (res.accepted) {
         statusType = 'success';
         statusMessage = `Trade accepted! Standing ${formatSignedStanding(res.standingDelta)}.`;
@@ -229,6 +205,7 @@
       };
       gameStore.updateCredits((player.credits ?? 0) - tributeTotalCost);
       gameStore.applyTributeResult(opponent.id, res.immediateStandingDelta, tribute);
+      void loadNegotiationContext(player.id, opponent.id);
       statusType = 'success';
       statusMessage = `Tribute established! Standing ${formatSignedStanding(res.immediateStandingDelta)} now. ${res.perTurnCredits} credits/turn for ${res.duration} turns.`;
     } catch (err) {
@@ -265,10 +242,40 @@
     }
   }
 
-  // Treaty state
+  // Treaty / offer state
   let offeringTreaty = $state(false);
   let breakingTreaty = $state(false);
-  let selectedTreaty = $state('');
+  let selectedAction = $state<DiplomacyOfferAction>('gift');
+  let negotiationContext = $state<TreatyNegotiationContext | null>(null);
+  let negotiationContextLoading = $state(false);
+  let negotiationContextError = $state('');
+  let treatyDraft = $state<TreatySweeteners>(emptySweeteners());
+  let aiCounterOffer = $state<TreatyCounterOffer | null>(null);
+  let acceptingCounter = $state(false);
+  const fallbackAssets: ProposerAssets = {
+    credits: 0,
+    techs: [],
+    planets: [],
+    recipientIncome: 0,
+  };
+  const playerAssets = $derived(negotiationContext?.playerAssets ?? fallbackAssets);
+  const draftValue = $derived(sweetenerValue(playerAssets, treatyDraft));
+  const selectedTreaty = $derived<TreatyType | null>(
+    isTreatyAction(selectedAction) ? selectedAction : null
+  );
+  const draftAcceptanceChance = $derived(
+    negotiationContext && selectedTreaty && selectedTreaty !== 'war'
+      ? offerAcceptanceChance(
+          diplomaticState.standing,
+          selectedTreaty,
+          negotiationContext.thresholdFactor,
+          draftValue
+        )
+      : null
+  );
+  const counterAdditionalItems = $derived(
+    aiCounterOffer ? sweetenerItems(playerAssets, aiCounterOffer.additionalSweeteners) : []
+  );
   const hasActiveTreaty = $derived(!!diplomaticState.treaty);
   const currentTurn = $derived(player?.turn ?? 0);
   const cooldownRemaining = $derived(
@@ -277,13 +284,23 @@
       : 0
   );
   const canOfferTreaty = $derived(
-    selectedTreaty && !offeringTreaty && !gameOver && cooldownRemaining === 0
+    !!selectedTreaty &&
+      !offeringTreaty &&
+      !gameOver &&
+      cooldownRemaining === 0 &&
+      (selectedTreaty === 'war' || !!negotiationContext)
   );
   const canBreakCurrentTreaty = $derived(
     hasActiveTreaty && diplomaticState.treaty !== 'war' && !breakingTreaty && !gameOver
   );
+  const canSendGift = $derived(
+    !gifting && !gameOver && !!negotiationContext && !isZeroSweeteners(treatyDraft)
+  );
+  const canShowTradeTechOption = $derived(
+    opponentOwnedTechs.length > 0 && unsharedTechs.length > 0 && !atWar && !gameOver
+  );
 
-  const treatyOptions: Array<{ value: string; label: string; requiresState: string[] }> = [
+  const treatyOptions: Array<{ value: TreatyType; label: string; requiresState: string[] }> = [
     { value: 'war', label: 'Declare War', requiresState: [] },
     { value: 'ceasefire', label: 'Ceasefire', requiresState: ['war'] },
     { value: 'peace', label: 'Peace', requiresState: ['war', 'ceasefire'] },
@@ -302,19 +319,121 @@
     })
   );
 
+  const actionOptions = $derived.by(() => {
+    const options: ActionChoice[] = [
+      { value: 'gift', label: 'Gift (no treaty)' },
+      { value: 'tribute', label: 'Tribute' },
+    ];
+    if (canShowTradeTechOption) {
+      options.push({ value: 'trade_tech', label: 'Trade Technology' });
+    }
+    for (const treaty of availableTreaties) {
+      options.push({ value: treaty.value, label: treaty.label });
+    }
+    return options;
+  });
+
   const breakingPenalty = $derived(
     diplomaticState.treaty ? Math.abs(TREATY_BREAKING_PENALTY[diplomaticState.treaty] ?? 0) : 0
   );
+
+  async function loadNegotiationContext(currentPlayerId: number, opponentId: number) {
+    negotiationContextLoading = true;
+    negotiationContextError = '';
+    try {
+      const context = await api.getTreatyNegotiationContext({
+        currentPlayer: currentPlayerId,
+        opponentId,
+      });
+      negotiationContext = context;
+      treatyDraft = clampSweetenersToAssets(context.playerAssets, treatyDraft);
+    } catch (err) {
+      negotiationContextError =
+        err instanceof Error ? err.message : 'Failed to load transferable assets';
+    } finally {
+      negotiationContextLoading = false;
+    }
+  }
+
+  $effect(() => {
+    const currentPlayerId = player?.id;
+    const opponentId = opponent.id;
+    if (!currentPlayerId || gameOver) return;
+    void loadNegotiationContext(currentPlayerId, opponentId);
+  });
+
+  $effect(() => {
+    const options = actionOptions;
+    if (!options.some((option) => option.value === selectedAction)) {
+      selectedAction = 'gift';
+      aiCounterOffer = null;
+    }
+  });
+
+  function handleActionChange(value: string) {
+    selectedAction = value as DiplomacyOfferAction;
+    aiCounterOffer = null;
+  }
+
+  function handleTreatyDraftChange(next: TreatySweeteners) {
+    treatyDraft = clampSweetenersToAssets(playerAssets, next);
+    aiCounterOffer = null;
+  }
+
+  async function handleSendGift() {
+    if (!player || !canSendGift) return;
+    gifting = true;
+    statusMessage = '';
+    const sweeteners = clampSweetenersToAssets(playerAssets, treatyDraft);
+    try {
+      const res = await api.sendGift({
+        currentPlayer: player.id,
+        opponentId: opponent.id,
+        sweeteners,
+      });
+      if (sweeteners.credits > 0) {
+        gameStore.updateCredits((player.credits ?? 0) - sweeteners.credits);
+      }
+      for (const techId of sweeteners.techIds) {
+        gameStore.addSharedTech(opponent.id, techId);
+      }
+      if (res.standingDelta !== 0) {
+        gameStore.updateStanding(opponent.id, res.standingDelta);
+      }
+      if (sweeteners.planetIds.length > 0) {
+        await gameStore.load(player.id);
+      }
+      void loadNegotiationContext(player.id, opponent.id);
+      treatyDraft = emptySweeteners();
+      statusType = 'success';
+      statusMessage = `Gift sent! Standing ${formatSignedStanding(res.standingDelta)}.`;
+    } catch (err) {
+      statusType = 'error';
+      statusMessage = err instanceof Error ? err.message : 'Failed to send gift';
+    } finally {
+      gifting = false;
+      setTimeout(() => {
+        statusMessage = '';
+      }, 3000);
+    }
+  }
 
   async function handleOfferTreaty() {
     if (!player || !selectedTreaty || offeringTreaty) return;
     offeringTreaty = true;
     statusMessage = '';
+    const requestedTreaty = selectedTreaty;
+    const label = treatyOptions.find((t) => t.value === requestedTreaty)?.label ?? requestedTreaty;
     try {
+      const sweeteners =
+        requestedTreaty === 'war'
+          ? emptySweeteners()
+          : clampSweetenersToAssets(playerAssets, treatyDraft);
       const res = await api.offerTreaty({
         currentPlayer: player.id,
         opponentId: opponent.id,
-        treatyType: selectedTreaty as import('@mooo/shared').TreatyType,
+        treatyType: requestedTreaty,
+        sweeteners,
       });
       gameStore.applyOfferTreaty(
         opponent.id,
@@ -324,14 +443,29 @@
         currentTurn + 1
       );
       if (res.accepted) {
+        if (
+          sweeteners.credits > 0 ||
+          sweeteners.techIds.length > 0 ||
+          sweeteners.planetIds.length > 0
+        ) {
+          await gameStore.load(player.id);
+          await loadNegotiationContext(player.id, opponent.id);
+        }
+        aiCounterOffer = null;
+        selectedAction = 'gift';
+        treatyDraft = emptySweeteners();
         statusType = 'success';
-        const label =
-          treatyOptions.find((t) => t.value === res.treatyType)?.label ?? res.treatyType;
         statusMessage = `${label} established! Standing ${formatSignedStanding(res.standingDelta)}.`;
+      } else if (res.counterOffer) {
+        aiCounterOffer = res.counterOffer;
+        statusType = 'error';
+        statusMessage = `${label} offer declined. ${opponent.name} made a counter-offer.`;
+      } else if (res.maxAcceptanceChance !== undefined) {
+        aiCounterOffer = null;
+        statusType = 'error';
+        statusMessage = `${label} offer declined. Best possible acceptance chance with all your assets: ${toPercent(res.maxAcceptanceChance)}%.`;
       } else {
         statusType = 'error';
-        const label =
-          treatyOptions.find((t) => t.value === selectedTreaty)?.label ?? selectedTreaty;
         statusMessage = `${label} offer declined.`;
       }
     } catch (err) {
@@ -339,29 +473,70 @@
       statusMessage = err instanceof Error ? err.message : 'Treaty offer failed';
     } finally {
       offeringTreaty = false;
-      selectedTreaty = '';
       setTimeout(() => {
         statusMessage = '';
       }, 4000);
     }
   }
 
-  async function handleBreakTreatyAction(trade = false) {
-    if (
-      !player ||
-      breakingTreaty ||
-      (!trade && (!hasActiveTreaty || diplomaticState.treaty === 'war'))
-    )
+  async function handleAcceptCounterOffer() {
+    if (!player || !aiCounterOffer || acceptingCounter) return;
+    const counter = aiCounterOffer;
+    acceptingCounter = true;
+    statusMessage = '';
+    try {
+      const res = await api.acceptTreatyCounterOffer({
+        currentPlayer: player.id,
+        opponentId: opponent.id,
+        treatyType: counter.treatyType,
+        sweeteners: counter.sweeteners,
+      });
+      gameStore.applyOfferTreaty(
+        opponent.id,
+        res.accepted,
+        res.treatyType,
+        res.standingDelta,
+        currentTurn + 1
+      );
+      await gameStore.load(player.id);
+      await loadNegotiationContext(player.id, opponent.id);
+      aiCounterOffer = null;
+      selectedAction = 'gift';
+      treatyDraft = emptySweeteners();
+      statusType = 'success';
+      const label = treatyOptions.find((t) => t.value === res.treatyType)?.label ?? res.treatyType;
+      statusMessage = `${label} established! Standing ${formatSignedStanding(res.standingDelta)}.`;
+    } catch (err) {
+      statusType = 'error';
+      statusMessage = err instanceof Error ? err.message : 'Failed to accept counter-offer';
+    } finally {
+      acceptingCounter = false;
+      setTimeout(() => {
+        statusMessage = '';
+      }, 4000);
+    }
+  }
+
+  function handleDeclineCounterOffer() {
+    aiCounterOffer = null;
+  }
+
+  async function handleBreakTreatyAction(treatyType: TreatyType) {
+    if (!player || breakingTreaty) return;
+    if (treatyType === 'trade') {
+      if (!diplomaticState.tradeActive && diplomaticState.treaty !== 'trade') return;
+    } else if (!hasActiveTreaty || diplomaticState.treaty !== treatyType) {
       return;
+    }
     breakingTreaty = true;
     statusMessage = '';
     try {
       const res = await api.breakTreaty({
         currentPlayer: player.id,
         opponentId: opponent.id,
-        ...(trade ? { treatyType: 'trade' as const } : {}),
+        treatyType,
       });
-      gameStore.applyBreakTreaty(opponent.id, trade ? 'trade' : undefined);
+      gameStore.applyBreakTreaty(opponent.id, treatyType === 'trade' ? 'trade' : undefined);
       statusType = 'error';
       statusMessage = `Treaty broken. Standing ${formatSignedStanding(res.penalty)}.`;
     } catch (err) {
@@ -443,240 +618,298 @@
       </div>
     </div>
 
-    <div class="action-section">
-      <h3>Send Credits</h3>
-      <div class="send-credits-row">
-        <input
-          type="range"
-          min={1}
-          max={maxSend}
-          bind:value={creditAmount}
-          disabled={sending || !player}
-        />
-        <span class="credit-display">{creditAmount} credits</span>
-        <button
-          class="action-btn {sending ? 'disabled' : ''}"
-          onclick={handleSendCredits}
-          disabled={sending || !player || creditAmount > maxSend}
-        >
-          {sending ? 'Sending...' : 'Send'}
-        </button>
-      </div>
-      <span class="hint"
-        >Max: {maxSend} credits (your full balance). Standing gain depends on opponent's income.</span
-      >
-    </div>
-
-    {#if unsharedTechs.length > 0 && !gameOver}
-      <div class="action-section">
-        <h3>Share Technology</h3>
-        <span class="hint"
-          >Grant tech to {opponent.name}. Both keep it. +{Math.max(
-            2,
-            Math.round(unsharedTechs[0]?.cost / 20) ?? 2
-          )} standing (varies by cost).</span
-        >
-        <div class="tech-list">
-          {#each unsharedTechs as tech (tech.id)}
-            <div class="tech-row">
-              <span class="tech-name">{tech.name}</span>
-              <span class="tech-detail">({tech.category} L{tech.level})</span>
-              <button
-                class="share-btn {sharingMap.get(tech.id) ? 'disabled' : ''}"
-                onclick={() => handleShareTech(tech.id)}
-                disabled={sharingMap.get(tech.id) ?? false}
+    {#if !gameOver}
+      {#if (hasActiveTreaty && diplomaticState.treaty !== 'trade') || diplomaticState.tradeActive || hasActiveTribute}
+        <div class="active-agreements">
+          {#if hasActiveTreaty && diplomaticState.treaty !== 'trade'}
+            <div class="treaty-active">
+              <span class="treaty-label"
+                >Active: {treatyOptions.find((t) => t.value === diplomaticState.treaty)?.label ??
+                  diplomaticState.treaty}</span
               >
-                {sharingMap.get(tech.id) ? 'Sharing...' : 'Share'}
-              </button>
+              {#if diplomaticState.treaty === 'war'}
+                <span class="treaty-hint"
+                  >War cannot be broken directly — offer a ceasefire or peace instead.</span
+                >
+              {:else}
+                <button
+                  class="action-btn break-btn"
+                  onclick={() => handleBreakTreatyAction(diplomaticState.treaty!)}
+                  disabled={breakingTreaty}
+                >
+                  {breakingTreaty
+                    ? 'Breaking...'
+                    : breakingPenalty > 0
+                      ? `Break Treaty (-${formatStanding(breakingPenalty)} standing)`
+                      : 'Break Treaty'}
+                </button>
+              {/if}
             </div>
-          {/each}
-        </div>
-      </div>
-    {/if}
-
-    {#if !gameOver}
-      <div class="action-section">
-        <h3>Tribute</h3>
-        {#if hasActiveTribute}
-          <div class="tribute-active">
-            <span>Active tribute: {diplomaticState.activeTribute!.amountPerTurn} credits/turn</span>
-            <span class="tribute-detail"
-              >{diplomaticState.activeTribute!.turnsRemaining} turns remaining</span
-            >
-            <button
-              class="action-btn break-btn"
-              onclick={handleBreakTribute}
-              disabled={breakingTribute}
-            >
-              {breakingTribute ? 'Breaking...' : 'Break Tribute'}
-            </button>
-          </div>
-          <span class="hint"
-            >Breaking will penalize standing by twice the gain received so far.</span
-          >
-        {:else if atWar}
-          <div class="status error">Cannot offer tribute while at war</div>
-        {:else}
-          <span class="hint"
-            >Pledge credits/turn for a set duration. Standing gain is split: 30% immediate, 70% per
-            turn.</span
-          >
-          <div class="tribute-row">
-            <input
-              type="range"
-              min={1}
-              max={maxTribute}
-              bind:value={tributeAmount}
-              disabled={tributing}
-            />
-            <span class="credit-display">{tributeAmount}</span>
-          </div>
-          <div class="tribute-row">
-            <span class="tribute-label">Duration:</span>
-            <select bind:value={tributeDuration} disabled={tributing}>
-              {#each Array.from({ length: 10 }, (_, i) => i + 1) as d}
-                <option value={d}>{d} {d === 1 ? 'turn' : 'turns'}</option>
-              {/each}
-            </select>
-          </div>
-          <div class="tribute-preview">
-            <span>Total cost: {tributeTotalCost} credits</span>
-          </div>
-          <button
-            class="action-btn {!canTribute ? 'disabled' : ''}"
-            onclick={handleOfferTribute}
-            disabled={!canTribute}
-          >
-            {tributing ? 'Offering...' : 'Offer Tribute'}
-          </button>
-        {/if}
-      </div>
-    {/if}
-
-    {#if !gameOver}
-      <div class="action-section">
-        <h3>Treaties</h3>
-        {#if hasActiveTreaty && diplomaticState.treaty !== 'trade'}
-          <div class="treaty-active">
-            <span class="treaty-label"
-              >Active: {treatyOptions.find((t) => t.value === diplomaticState.treaty)?.label ??
-                diplomaticState.treaty}</span
-            >
-            {#if diplomaticState.treaty === 'war'}
+          {/if}
+          {#if diplomaticState.tradeActive || diplomaticState.treaty === 'trade'}
+            <div class="treaty-active">
+              <span class="treaty-label">Active: Trade Agreement</span>
               <span class="treaty-hint"
-                >War cannot be broken directly — offer a ceasefire or peace instead.</span
+                >Trade income for {opponent.name}: +{(
+                  diplomaticState.partnerTradeIncome ?? 0
+                ).toFixed(1)}/turn</span
               >
-            {:else}
               <button
                 class="action-btn break-btn"
-                onclick={() => handleBreakTreatyAction()}
+                onclick={() => handleBreakTreatyAction('trade')}
                 disabled={breakingTreaty}
+                >Break Trade Agreement ({formatStanding(getTreatyBreakingPenalty('trade'))} standing)</button
               >
-                {breakingTreaty
-                  ? 'Breaking...'
-                  : breakingPenalty > 0
-                    ? `Break Treaty (-${formatStanding(breakingPenalty)} standing)`
-                    : 'Break Treaty'}
+            </div>
+          {/if}
+          {#if hasActiveTribute && diplomaticState.activeTribute}
+            <div class="tribute-active">
+              <span>Active tribute: {diplomaticState.activeTribute.amountPerTurn} credits/turn</span
+              >
+              <span class="tribute-detail"
+                >{diplomaticState.activeTribute.turnsRemaining} turns remaining</span
+              >
+              <button
+                class="action-btn break-btn"
+                onclick={handleBreakTribute}
+                disabled={breakingTribute}
+              >
+                {breakingTribute ? 'Breaking...' : 'Break Tribute'}
+              </button>
+              <span class="hint"
+                >Breaking will penalize standing by twice the gain received so far.</span
+              >
+            </div>
+          {/if}
+        </div>
+      {/if}
+
+      <div class="action-section">
+        <OfferCard
+          side="player"
+          heading="Your offer"
+          badge="YOU"
+          direction="You → {opponent.name}"
+          treatyPrefix="Action"
+          treatyType={selectedAction}
+          treatyOptions={actionOptions}
+          onTreatyChange={handleActionChange}
+        >
+          {#if selectedAction === 'gift'}
+            {#if negotiationContext}
+              <SweetenerEditor
+                assets={playerAssets}
+                sweeteners={treatyDraft}
+                creditsLabel="Your credits"
+                sectionLabel="You give {opponent.name}"
+                disabled={gifting}
+                onChange={handleTreatyDraftChange}
+              />
+              <p class="treaty-summary">
+                Gift value: <strong>{draftValue}</strong> standing
+              </p>
+              <p class="offer-note">Transferred immediately without a treaty.</p>
+            {:else if negotiationContextLoading}
+              <p class="hint">Loading transferable assets…</p>
+            {:else if negotiationContextError}
+              <p class="status error">{negotiationContextError}</p>
+            {/if}
+            <div class="treaty-row">
+              <button
+                class="action-btn {!canSendGift ? 'disabled' : ''}"
+                onclick={handleSendGift}
+                disabled={!canSendGift}
+              >
+                {gifting ? 'Sending...' : 'Send Gift'}
+              </button>
+            </div>
+          {:else if selectedAction === 'tribute'}
+            {#if hasActiveTribute}
+              <p class="offer-note">
+                Active tribute in progress. Break it above to offer a new one.
+              </p>
+            {:else if atWar}
+              <div class="status error">Cannot offer tribute while at war</div>
+            {:else}
+              <span class="hint"
+                >Pledge credits/turn for a set duration. Standing gain is split: 30% immediate, 70%
+                per turn.</span
+              >
+              <div class="tribute-row">
+                <input
+                  type="range"
+                  min={1}
+                  max={maxTribute}
+                  bind:value={tributeAmount}
+                  disabled={tributing}
+                />
+                <span class="credit-display">{tributeAmount}</span>
+              </div>
+              <div class="tribute-row">
+                <span class="tribute-label">Duration:</span>
+                <select bind:value={tributeDuration} disabled={tributing}>
+                  {#each Array.from({ length: 10 }, (_, i) => i + 1) as d}
+                    <option value={d}>{d} {d === 1 ? 'turn' : 'turns'}</option>
+                  {/each}
+                </select>
+              </div>
+              <div class="tribute-preview">
+                <span>Total cost: {tributeTotalCost} credits</span>
+              </div>
+              <button
+                class="action-btn {!canTribute ? 'disabled' : ''}"
+                onclick={handleOfferTribute}
+                disabled={!canTribute}
+              >
+                {tributing ? 'Offering...' : 'Offer Tribute'}
               </button>
             {/if}
-          </div>
-        {/if}
-        {#if diplomaticState.tradeActive}
-          <div class="treaty-active">
-            <span class="treaty-label">Active: Trade Agreement</span>
-            <span class="treaty-hint"
-              >Trade income for {opponent.name}: +{(
-                diplomaticState.partnerTradeIncome ?? 0
-              ).toFixed(1)}/turn</span
+          {:else if selectedAction === 'trade_tech'}
+            <span class="hint"
+              >Exchange a tech for one of {opponent.name}'s. Credits can sweeten the deal.</span
             >
+            <div class="trade-row">
+              <select bind:value={tradeWanted} disabled={trading}>
+                <option value="">Pick tech to receive...</option>
+                {#each opponentOwnedTechs as tech (tech.id)}
+                  <option value={tech.id}
+                    >{tech.name} ({tech.category} L{tech.level}, cost {tech.cost})</option
+                  >
+                {/each}
+              </select>
+            </div>
+            <div class="trade-row">
+              <select bind:value={tradeOffered} disabled={trading}>
+                <option value="">Pick tech to offer...</option>
+                {#each unsharedTechs as tech (tech.id)}
+                  <option value={tech.id}
+                    >{tech.name} ({tech.category} L{tech.level}, cost {tech.cost})</option
+                  >
+                {/each}
+              </select>
+            </div>
+            {#if tradePreview}
+              <div class="trade-preview">
+                <span>Standing: {formatSignedStanding(tradePreview.delta)}</span>
+                <span>Max sweetener: {tradePreview.maxCredits} credits</span>
+              </div>
+              <div class="trade-credits-row">
+                <input
+                  type="range"
+                  min={0}
+                  max={tradePreview.maxCredits}
+                  bind:value={tradeCreditAmount}
+                  disabled={trading || tradePreview.delta >= 0}
+                />
+                <span class="credit-display">{tradeCreditAmount} credits</span>
+              </div>
+            {/if}
             <button
-              class="action-btn break-btn"
-              onclick={() => handleBreakTreatyAction(true)}
-              disabled={breakingTreaty}
-              >Break Trade Agreement ({formatStanding(getTreatyBreakingPenalty('trade'))} standing)</button
+              class="action-btn {!canTrade ? 'disabled' : ''}"
+              onclick={handleTradeTech}
+              disabled={!canTrade}
             >
-          </div>
-        {/if}
-        <span class="hint">
-          {#if cooldownRemaining > 0}
-            Cooldown active. Next proposal available in {cooldownRemaining} turn{cooldownRemaining ===
-            1
-              ? ''
-              : 's'}.
-          {:else}
-            Propose a treaty. Acceptance probability depends on your standing with {opponent.name}.
-          {/if}
-        </span>
-        <div class="treaty-row">
-          <select bind:value={selectedTreaty} disabled={offeringTreaty || cooldownRemaining > 0}>
-            <option value="">Select treaty type...</option>
-            {#each availableTreaties as treaty (treaty.value)}
-              <option value={treaty.value}>{treaty.label}</option>
-            {/each}
-          </select>
-          <button
-            class="action-btn {!canOfferTreaty ? 'disabled' : ''}"
-            onclick={handleOfferTreaty}
-            disabled={!canOfferTreaty}
-          >
-            {offeringTreaty ? 'Offering...' : 'Propose Treaty'}
-          </button>
-        </div>
-      </div>
-    {/if}
-
-    {#if !gameOver}
-      <div class="action-section">
-        <h3>Trade Technology</h3>
-        <span class="hint"
-          >Exchange a tech for one of {opponent.name}'s. Credits can sweeten the deal.</span
-        >
-        {#if atWar}
-          <div class="status error">Cannot trade while at war</div>
-        {:else}
-          <div class="trade-row">
-            <select bind:value={tradeWanted} disabled={trading}>
-              <option value="">Pick tech to receive...</option>
-              {#each opponentOwnedTechs as tech (tech.id)}
-                <option value={tech.id}
-                  >{tech.name} ({tech.category} L{tech.level}, cost {tech.cost})</option
-                >
-              {/each}
-            </select>
-          </div>
-          <div class="trade-row">
-            <select bind:value={tradeOffered} disabled={trading}>
-              <option value="">Pick tech to offer...</option>
-              {#each unsharedTechs as tech (tech.id)}
-                <option value={tech.id}
-                  >{tech.name} ({tech.category} L{tech.level}, cost {tech.cost})</option
-                >
-              {/each}
-            </select>
-          </div>
-          {#if tradePreview}
-            <div class="trade-preview">
-              <span>Standing: {formatSignedStanding(tradePreview.delta)}</span>
-              <span>Max sweetener: {tradePreview.maxCredits} credits</span>
-            </div>
-            <div class="trade-credits-row">
-              <input
-                type="range"
-                min={0}
-                max={tradePreview.maxCredits}
-                bind:value={tradeCreditAmount}
-                disabled={trading || tradePreview.delta >= 0}
-              />
-              <span class="credit-display">{tradeCreditAmount} credits</span>
+              {trading ? 'Trading...' : 'Trade'}
+            </button>
+          {:else if selectedTreaty}
+            {#if selectedTreaty !== 'war'}
+              {#if negotiationContext}
+                <SweetenerEditor
+                  assets={playerAssets}
+                  sweeteners={treatyDraft}
+                  creditsLabel="Your credits"
+                  sectionLabel="You give {opponent.name}"
+                  disabled={offeringTreaty || cooldownRemaining > 0}
+                  onChange={handleTreatyDraftChange}
+                />
+                <p class="treaty-summary">
+                  Offer value: <strong>{draftValue}</strong> standing
+                </p>
+                {#if draftAcceptanceChance !== null}
+                  <p class="treaty-summary">
+                    Acceptance chance: <strong>{toPercent(draftAcceptanceChance)}%</strong>
+                  </p>
+                {/if}
+              {:else if negotiationContextLoading}
+                <p class="hint">Loading transferable assets…</p>
+              {:else if negotiationContextError}
+                <p class="status error">{negotiationContextError}</p>
+              {/if}
+            {:else}
+              <p class="offer-note">War declarations cannot include compensation.</p>
+            {/if}
+            {#if cooldownRemaining > 0}
+              <p class="hint">
+                Treaty cooldown active. Next proposal available in {cooldownRemaining} turn{cooldownRemaining ===
+                1
+                  ? ''
+                  : 's'}.
+              </p>
+            {/if}
+            <div class="treaty-row">
+              <button
+                class="action-btn {!canOfferTreaty ? 'disabled' : ''}"
+                onclick={handleOfferTreaty}
+                disabled={!canOfferTreaty}
+              >
+                {offeringTreaty ? 'Offering...' : 'Propose Treaty'}
+              </button>
             </div>
           {/if}
-          <button
-            class="action-btn {!canTrade ? 'disabled' : ''}"
-            onclick={handleTradeTech}
-            disabled={!canTrade}
+        </OfferCard>
+        {#if aiCounterOffer}
+          <OfferCard
+            side="opponent"
+            heading="AI counter-offer"
+            badge="AI COUNTER"
+            direction="{opponent.name} → You"
+            treatyPrefix="{opponent.name} will accept"
+            treatyLabel={TREATY_STATUS_LABELS[aiCounterOffer.treatyType]}
           >
-            {trading ? 'Trading...' : 'Trade'}
-          </button>
+            {#if aiCounterOffer.treatyType !== aiCounterOffer.requestedTreatyType}
+              <p class="offer-note">
+                Instead of {TREATY_STATUS_LABELS[aiCounterOffer.requestedTreatyType]},
+                {opponent.name} will accept {TREATY_STATUS_LABELS[aiCounterOffer.treatyType]}.
+              </p>
+            {/if}
+            <SweetenerEditor
+              assets={playerAssets}
+              sweeteners={aiCounterOffer.sweeteners}
+              readonly
+              sectionLabel="You give {opponent.name}"
+            />
+            {#if aiCounterOffer.additionalValue > 0 || counterAdditionalItems.length > 0}
+              <p class="offer-note">What else to add to your offer:</p>
+              <ul class="counter-additions">
+                {#each counterAdditionalItems as item}
+                  <li>{item}</li>
+                {/each}
+              </ul>
+              <p class="treaty-summary">
+                Additional value: <strong>{aiCounterOffer.additionalValue}</strong> standing
+              </p>
+            {/if}
+            <p class="treaty-summary">
+              AI target chance: <strong>{toPercent(aiCounterOffer.targetAcceptanceChance)}%</strong>
+              — accepting this counter-offer is guaranteed (100%).
+            </p>
+            <div class="treaty-row">
+              <button
+                class="action-btn {acceptingCounter ? 'disabled' : ''}"
+                onclick={handleAcceptCounterOffer}
+                disabled={acceptingCounter}
+              >
+                {acceptingCounter ? 'Accepting...' : 'Accept Counter-Offer'}
+              </button>
+              <button
+                class="action-btn secondary"
+                onclick={handleDeclineCounterOffer}
+                disabled={acceptingCounter}
+              >
+                Decline
+              </button>
+            </div>
+          </OfferCard>
         {/if}
       </div>
     {/if}
@@ -795,6 +1028,14 @@
     font-size: 0.6rem;
     color: #484f58;
     margin-top: 0.25rem;
+  }
+
+  .active-agreements {
+    margin-bottom: 1rem;
+    padding: 0.55rem 0.65rem;
+    border: 1px solid #30363d;
+    border-radius: 4px;
+    background: rgba(22, 27, 34, 0.6);
   }
 
   .action-section {
@@ -1026,6 +1267,37 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
+  }
+
+  .treaty-summary {
+    font-size: 0.72rem;
+    color: #c5d0de;
+    margin: 0.3rem 0;
+  }
+
+  .offer-note {
+    font-size: 0.72rem;
+    color: #8b949e;
+    margin: 0.3rem 0;
+    line-height: 1.4;
+  }
+
+  .counter-additions {
+    margin: 0.2rem 0 0.35rem;
+    padding-left: 1.1rem;
+    font-size: 0.72rem;
+    color: #c5d0de;
+  }
+
+  .action-btn.secondary {
+    background: transparent;
+    border: 1px solid #2a3950;
+    color: #8b9bb0;
+  }
+
+  .action-btn.secondary:hover:not(:disabled) {
+    border-color: #8b9bb0;
+    color: #c5d0de;
   }
 
   .treaty-row select {

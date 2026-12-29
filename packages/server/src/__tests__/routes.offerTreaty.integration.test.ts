@@ -251,7 +251,7 @@ describe('POST /api/offer_treaty — trade agreement', () => {
     await app.inject({
       method: 'POST',
       url: '/api/break_treaty',
-      payload: { currentPlayer: 1, opponentId: 2 },
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'alliance' },
     });
     expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toMatchObject({
       treatyType: 'trade',

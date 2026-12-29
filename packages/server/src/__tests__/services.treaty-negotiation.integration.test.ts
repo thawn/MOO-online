@@ -5,7 +5,7 @@ import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
-import { sendCredits } from '../services/sendCredits.js';
+import { sendGift } from '../services/sendGift.js';
 import { computeOpponentIncome } from '../services/playerStats.js';
 import { creditsForStandingDelta, planetCompensationValue } from '@mooo/shared';
 import {
@@ -44,7 +44,7 @@ describe('treaty negotiation services', () => {
   });
 
   it('does not create a fake peace treaty when tracking standing improvements', async () => {
-    const result = await sendCredits(1, 2, 100);
+    const result = await sendGift(1, 2, { credits: 100, techIds: [], planetIds: [] });
     expect(result.ok).toBe(true);
     expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toBeNull();
     expect(await TreatiesRepo.getStandingImprovedTurn(1, 2)).toBeGreaterThan(0);

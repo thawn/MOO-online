@@ -2,10 +2,11 @@ import {
   canOfferTreaty,
   clampStanding,
   computeMeanNextLevelCost,
-  creditsForStandingDelta,
+  computeSweetenerValue,
   getTreatyBreakingPenalty,
   getTreatyFormationBonus,
   getTreatyGoodwillTarget,
+  normalizeSweeteners,
   planetCompensationValue,
   round2,
   standingDeltaFromCredits,
@@ -39,31 +40,10 @@ import { cancelAttacksAgainst } from './treatyAttackCancellation.js';
 import { fail, ok } from './types.js';
 import type { ServiceResult } from './types.js';
 
+export { computeSweetenerValue, normalizeSweeteners };
+
 export interface ProposerAssetDetails extends ProposerAssets {
   recipientIncome: number;
-}
-
-export function normalizeSweeteners(
-  sweeteners?: Partial<TreatySweeteners> | null
-): TreatySweeteners {
-  const credits = Number(sweeteners?.credits ?? 0);
-  return {
-    credits: Number.isFinite(credits) && credits > 0 ? Math.floor(credits) : 0,
-    techIds: Array.isArray(sweeteners?.techIds)
-      ? [
-          ...new Set(
-            sweeteners!.techIds.filter((id): id is number => Number.isInteger(id) && id > 0)
-          ),
-        ]
-      : [],
-    planetIds: Array.isArray(sweeteners?.planetIds)
-      ? [
-          ...new Set(
-            sweeteners!.planetIds.filter((id): id is number => Number.isInteger(id) && id > 0)
-          ),
-        ]
-      : [],
-  };
 }
 
 export function isEmptySweeteners(sweeteners: TreatySweeteners): boolean {
@@ -163,22 +143,98 @@ export function validateSweeteners(
   return null;
 }
 
-/** Standing value of a sweetener bundle given the proposer's transferable assets. */
-export function computeSweetenerValue(
+export interface SweetenerBundleBuild {
+  sweeteners: TreatySweeteners;
+  value: number;
+  achievable: boolean;
+  remainingDeficit: number;
+}
+
+function sweetenerValueWithCredits(
   assets: ProposerAssetDetails,
-  sweetenersInput: TreatySweeteners
+  existing: TreatySweeteners,
+  credits: number
 ): number {
-  const sweeteners = normalizeSweeteners(sweetenersInput);
-  let value = standingDeltaFromCredits(sweeteners.credits, assets.recipientIncome);
-  const techsById = new Map(assets.techs.map((t) => [t.id, t]));
-  for (const techId of sweeteners.techIds) {
-    value += techsById.get(techId)?.standingValue ?? 0;
+  return computeSweetenerValue(assets, { ...existing, credits });
+}
+
+/**
+ * Extend an existing sweetener bundle with the cheapest additional assets
+ * (credits first, then minimal-overpay techs, then lowest-value planets) until
+ * its total standing value reaches `deficit`. Already selected assets are kept
+ * and the combined value is recomputed so the credit-gift cap is respected.
+ */
+export function buildSweetenerBundleFromAssets(
+  assets: ProposerAssetDetails,
+  deficit: number,
+  existingInput?: Partial<TreatySweeteners> | null
+): SweetenerBundleBuild {
+  const sweeteners = normalizeSweeteners(existingInput);
+  if (deficit <= 0) {
+    return {
+      sweeteners,
+      value: computeSweetenerValue(assets, sweeteners),
+      achievable: true,
+      remainingDeficit: 0,
+    };
   }
-  const planetsById = new Map(assets.planets.map((p) => [p.id, p]));
-  for (const planetId of sweeteners.planetIds) {
-    value += planetsById.get(planetId)?.standingValue ?? 0;
+
+  // Credits first (single gift cap at +10 standing). Binary-search the minimal
+  // total credit amount so existing credits and the cap are accounted for.
+  if (
+    computeSweetenerValue(assets, sweeteners) < deficit &&
+    assets.recipientIncome > 0 &&
+    assets.credits > sweeteners.credits
+  ) {
+    if (sweetenerValueWithCredits(assets, sweeteners, assets.credits) >= deficit) {
+      let lo = sweeteners.credits;
+      let hi = assets.credits;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (sweetenerValueWithCredits(assets, sweeteners, mid) >= deficit) hi = mid;
+        else lo = mid + 1;
+      }
+      sweeteners.credits = lo;
+    } else {
+      sweeteners.credits = assets.credits;
+    }
   }
-  return round2(value);
+
+  // Techs next, picking the best fit to avoid excessive overpay.
+  let remaining = round2(deficit - computeSweetenerValue(assets, sweeteners));
+  if (remaining > 0) {
+    const available = assets.techs
+      .filter((t) => t.standingValue > 0 && !sweeteners.techIds.includes(t.id))
+      .sort((a, b) => a.standingValue - b.standingValue || a.id - b.id);
+    while (remaining > 0 && available.length > 0) {
+      const sufficient = available.find((t) => t.standingValue >= remaining);
+      const pick =
+        sufficient ?? [...available].sort((a, b) => b.standingValue - a.standingValue)[0];
+      sweeteners.techIds.push(pick.id);
+      available.splice(available.indexOf(pick), 1);
+      remaining = round2(deficit - computeSweetenerValue(assets, sweeteners));
+    }
+  }
+
+  // Planets last, lowest standing value first.
+  if (remaining > 0) {
+    const available = assets.planets
+      .filter((p) => p.standingValue > 0 && !sweeteners.planetIds.includes(p.id))
+      .sort((a, b) => a.standingValue - b.standingValue || a.id - b.id);
+    while (remaining > 0 && available.length > 0) {
+      const pick = available.shift()!;
+      sweeteners.planetIds.push(pick.id);
+      remaining = round2(deficit - computeSweetenerValue(assets, sweeteners));
+    }
+  }
+
+  const value = computeSweetenerValue(assets, sweeteners);
+  return {
+    sweeteners,
+    value,
+    achievable: value + 0.005 >= deficit,
+    remainingDeficit: Math.max(0, round2(deficit - value)),
+  };
 }
 
 /**
@@ -201,52 +257,11 @@ export async function buildSweetenerBundle(
     proposerStanding,
     thresholdFactor
   );
-  const sweeteners: TreatySweeteners = { credits: 0, techIds: [], planetIds: [] };
-  if (deficit <= 0) return { sweeteners, value: 0, deficit };
-
-  let remaining = deficit;
-
-  // Credits first (single gift cap at +10 standing).
-  if (remaining > 0 && assets.credits > 0 && assets.recipientIncome > 0) {
-    const desired = Math.min(remaining, 10);
-    const needed = creditsForStandingDelta(desired, assets.recipientIncome);
-    if (needed !== null) {
-      const amount = Math.min(needed, assets.credits);
-      const value = standingDeltaFromCredits(amount, assets.recipientIncome);
-      if (amount > 0 && value > 0) {
-        sweeteners.credits = amount;
-        remaining = round2(remaining - value);
-      }
-    }
+  if (deficit <= 0) {
+    return { sweeteners: { credits: 0, techIds: [], planetIds: [] }, value: 0, deficit };
   }
-
-  // Techs next, picking the best fit to avoid excessive overpay.
-  if (remaining > 0) {
-    const available = [...assets.techs].filter((t) => t.standingValue > 0);
-    while (remaining > 0 && available.length > 0) {
-      const sufficient = available
-        .filter((t) => t.standingValue >= remaining)
-        .sort((a, b) => a.standingValue - b.standingValue || a.id - b.id)[0];
-      const pick =
-        sufficient ?? [...available].sort((a, b) => b.standingValue - a.standingValue)[0];
-      sweeteners.techIds.push(pick.id);
-      available.splice(available.indexOf(pick), 1);
-      remaining = round2(remaining - pick.standingValue);
-    }
-  }
-
-  // Planets last, lowest standing value first.
-  if (remaining > 0) {
-    const available = [...assets.planets].filter((p) => p.standingValue > 0);
-    while (remaining > 0 && available.length > 0) {
-      const pick = available.shift()!;
-      sweeteners.planetIds.push(pick.id);
-      remaining = round2(remaining - pick.standingValue);
-    }
-  }
-
-  const value = computeSweetenerValue(assets, sweeteners);
-  return { sweeteners, value, deficit };
+  const built = buildSweetenerBundleFromAssets(assets, deficit);
+  return { sweeteners: built.sweeteners, value: built.value, deficit };
 }
 
 /**
