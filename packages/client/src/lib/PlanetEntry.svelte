@@ -131,6 +131,16 @@
       : 'No governor'
   );
   let governorMenuOpen = $state(false);
+  let governorWrapEl: HTMLDivElement | undefined = $state();
+  function handleWindowClick(e: MouseEvent) {
+    if (!governorMenuOpen) return;
+    const target = e.target as Node | null;
+    if (governorWrapEl && target && governorWrapEl.contains(target)) return;
+    governorMenuOpen = false;
+  }
+  function handleWindowKeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape') governorMenuOpen = false;
+  }
   async function chooseGovernor(value: string) {
     governorMenuOpen = value === 'defense';
     try {
@@ -155,6 +165,8 @@
   const landPodCount = $derived(landPodCounts[p.id] ?? 1);
   const invadeCount = $derived(invadeCounts[p.id] ?? 1);
 </script>
+
+<svelte:window onclickcapture={handleWindowClick} onkeydown={handleWindowKeydown} />
 
 <div class="planet-entry" class:active={isActive} style="border-left-color: {ownerColor}">
   <div
@@ -198,7 +210,7 @@
           {/if}
         </span>
         {#if isOwned && governorsEnabled}
-          <div class="planet-governor-wrap">
+          <div class="planet-governor-wrap" bind:this={governorWrapEl}>
             <button
               type="button"
               class="governor-badge"

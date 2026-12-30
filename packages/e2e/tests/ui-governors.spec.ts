@@ -79,6 +79,22 @@ test('system and empire governors live in the existing focus dropdowns', async (
   await expect(page.locator('.sidebar .star-focus-wrapper select')).toHaveCount(1);
 
   const systemSelect = page.locator('.sidebar .star-focus-select');
+  await expect(systemSelect).toHaveValue('inherit');
+
+  await page.setViewportSize({ width: 1100, height: 800 });
+  const sidebar = page.locator('.sidebar');
+  const sidebarBox = await sidebar.boundingBox();
+  const tabBox = await page.locator('.sidebar .star-tab').boundingBox();
+  const selectBox = await systemSelect.boundingBox();
+  expect(sidebarBox).not.toBeNull();
+  expect(tabBox).not.toBeNull();
+  expect(selectBox).not.toBeNull();
+  expect(tabBox!.x + tabBox!.width).toBeLessThanOrEqual(sidebarBox!.x + sidebarBox!.width + 1);
+  expect(selectBox!.x + selectBox!.width).toBeLessThanOrEqual(
+    sidebarBox!.x + sidebarBox!.width + 1
+  );
+  await page.setViewportSize({ width: 1280, height: 720 });
+
   const optionTexts = await systemSelect.locator('option').allTextContents();
   expect(optionTexts).toContain('Use empire default');
   expect(optionTexts).toContain('No governor — use empire focus');
@@ -233,7 +249,9 @@ test('defense governor exposes and persists planet, system, and empire targets',
   };
   expect(planetState.planets.owned['1'].governor).toBe('defense');
   expect(planetState.planets.owned['1'].governor_defense_target).toBe(2);
-  await planetGovernor.click();
+  await expect(page.locator('.governor-menu')).toBeVisible();
+  await page.locator('.sidebar .star-tab').click();
+  await expect(page.locator('.governor-menu')).toBeHidden();
 
   await page.locator('header').getByRole('button', { name: 'Players', exact: true }).click();
   const playersDialog = page.getByRole('dialog', { name: 'Players' });
