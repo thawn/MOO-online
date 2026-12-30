@@ -14,6 +14,7 @@ import type {
   ApiResearchState,
   ShipHullSize,
   ShipComponent,
+  EffectivePlanetAllocation,
 } from '@mooo/shared';
 
 export interface WasteDetectionParams {
@@ -24,7 +25,7 @@ export interface WasteDetectionParams {
   researchState: ApiResearchState;
   hullSizes: ShipHullSize[];
   shipComponents: ShipComponent[];
-  livePlanetSliders: Record<number, Record<SliderKey, number>>;
+  planetAllocations: Record<number, EffectivePlanetAllocation>;
 }
 
 /** Detect resource waste warnings from current game state. */
@@ -37,14 +38,20 @@ export function detectWasteWarnings(params: WasteDetectionParams): WasteWarning[
     researchState,
     hullSizes,
     shipComponents,
-    livePlanetSliders,
+    planetAllocations,
   } = params;
   const studiedTechs = researchState.visibleTechs.filter((t) =>
     researchState.researchedTechIds.includes(t.id)
   );
   const techBonusesR = computeTechBonuses(studiedTechs);
-  const effectivePlanets = ownedPlanets.map((planet) =>
-    livePlanetSliders[planet.id] ? { ...planet, ...livePlanetSliders[planet.id] } : planet
+  const effectivePlanets = ownedPlanets.map((planet) => {
+    const allocation = planetAllocations[planet.id];
+    return allocation ? { ...planet, ...allocation.sliders, focus: allocation.focus } : planet;
+  });
+  const governedPlanetIds = new Set(
+    Object.entries(planetAllocations)
+      .filter(([, allocation]) => allocation.governed)
+      .map(([id]) => Number(id))
   );
   const researchPerTurn = effectivePlanets.reduce(
     (total, planet) =>
@@ -60,6 +67,7 @@ export function detectWasteWarnings(params: WasteDetectionParams): WasteWarning[
     techBonuses: techBonusesR,
     hullSizes,
     shipComponents,
+    governedPlanetIds,
   });
 }
 

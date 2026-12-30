@@ -8,6 +8,7 @@
     Fleet,
     Star,
     GameStateResponse,
+    EffectivePlanetAllocation,
   } from '@mooo/shared';
   import type { WasteWarning } from '@mooo/shared';
   import { GOVERNOR_TYPES } from '@mooo/shared';
@@ -54,6 +55,7 @@
     stars: Star[];
     gameConfig: GameStateResponse['config'];
     livePlanetSliders: Record<number, Record<SliderKey, number>>;
+    planetAllocations: Record<number, EffectivePlanetAllocation>;
     selectedShipId: number | null;
     reachableStarIds: Set<number>;
     emergencyFundingPpByStar: Map<number, number>;
@@ -118,6 +120,7 @@
     stars,
     gameConfig,
     livePlanetSliders,
+    planetAllocations,
     selectedShipId,
     reachableStarIds,
     emergencyFundingPpByStar,
@@ -335,6 +338,7 @@
         {onSliderChange}
         starGovernor={sidebarStarData?.governor ?? 'inherit'}
         starGovernorDefenseTarget={sidebarStarData?.governor_defense_target ?? 1}
+        planetAllocation={planetAllocations[p.id]}
       />
     {/each}
   </div>
@@ -389,6 +393,7 @@
 <style>
   .star-tab {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
     padding: 0.5rem 0.5rem 0.5rem 0.5rem;
@@ -413,12 +418,17 @@
   .tab-label {
     display: flex;
     flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .tab-name {
     font-size: 0.95rem;
     font-weight: 600;
     color: #e6edf3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .tab-type {
@@ -430,9 +440,15 @@
   .tab-distance {
     font-size: 0.68rem;
     color: #7d8590;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .star-focus-select {
+    flex: 1 1 8rem;
+    min-width: 0;
+    max-width: 100%;
     background: #102a43;
     border: 1px solid #58a6ff;
     border-radius: 3px;
@@ -442,7 +458,6 @@
     padding: 0.15rem 0.3rem;
     cursor: pointer;
     outline: none;
-    margin-left: auto;
   }
 
   .star-focus-select:hover {
@@ -473,10 +488,12 @@
 
   .star-focus-wrapper {
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0.1rem;
-    margin-left: auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 0.4rem;
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .star-focus-label {
@@ -485,6 +502,7 @@
     opacity: 0.8;
     text-transform: uppercase;
     letter-spacing: 0.03em;
+    white-space: nowrap;
   }
 
   .planet-entries {

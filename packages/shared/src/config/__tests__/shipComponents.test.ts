@@ -11,6 +11,7 @@ import {
   computeShipAttack,
   computeShipShield,
   computeShipCost,
+  computeDefaultTroopTransportValue,
   computeFTLDriveCost,
   computeFTLDriveSlots,
   hullRank,
@@ -461,5 +462,46 @@ describe('validateShipDesign with FTL slot scaling', () => {
       componentConfigs
     );
     expect(result.valid).toBe(false);
+  });
+});
+
+describe('computeDefaultTroopTransportValue', () => {
+  it('values troops using the default non-FTL troop transport', () => {
+    const value = computeDefaultTroopTransportValue(
+      [
+        {
+          name: 'Interstellar Troop Transport',
+          hull_size: 'small',
+          components: ['ftl_drive', 'troop_pod'],
+        },
+        { name: 'Troop Transport', hull_size: 'tiny', components: ['troop_pod'] },
+      ],
+      [
+        { name: 'tiny', slots: 2, base_cost: 50, base_hp: 10 },
+        { name: 'small', slots: 4, base_cost: 100, base_hp: 20 },
+      ] as never[],
+      [
+        {
+          name: 'ftl_drive',
+          slot_cost: 2,
+          production_cost: 100,
+          min_hull_size: 'small',
+          effects: { ftl: true },
+          tech_name: null,
+        },
+        {
+          name: 'troop_pod',
+          slot_cost: 2,
+          production_cost: 40,
+          min_hull_size: null,
+          effects: { troops: 1 },
+          tech_name: null,
+        },
+      ] as never[]
+    );
+    expect(value?.design.name).toBe('Troop Transport');
+    expect(value?.shipCostPp).toBe(90);
+    expect(value?.troopCapacity).toBe(1);
+    expect(value?.perTroopPp).toBe(90);
   });
 });

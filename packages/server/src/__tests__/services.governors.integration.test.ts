@@ -161,6 +161,37 @@ describe('immediate governor application', () => {
     expect(manual!.researchResources).toBe(governed!.researchResources);
     expect(manual!.ecoResources).toBe(governed!.ecoResources);
   });
+
+  it('freezes the effective governor allocation when switching to manual after state changed', async () => {
+    await pool.execute(
+      'UPDATE planets SET max_pop = 9.6, industry = 100, industryResources = 100, ecoResources = 0, shipResources = 0 WHERE id = 1'
+    );
+    expect((await storeUserInput(1, { planets: { 1: { governor: 'ship' } } })).ok).toBe(true);
+    await pool.execute(
+      "UPDATE planets SET industryResources = 100, shipResources = 0, focus = 'industryResources' WHERE id = 1"
+    );
+
+    expect((await storeUserInput(1, { planets: { 1: { governor: 'none' } } })).ok).toBe(true);
+    const manual = await PlanetsRepo.getById(1);
+    expect(manual!.shipResources).toBeGreaterThan(0);
+    expect(manual!.industryResources).toBe(0);
+    expect(manual!.focus).toBe('shipResources');
+  });
+
+  it('returns effective governor allocations in game state before the next turn', async () => {
+    await pool.execute(
+      'UPDATE planets SET max_pop = 9.6, industry = 100, industryResources = 100, ecoResources = 0, shipResources = 0 WHERE id = 1'
+    );
+    expect((await storeUserInput(1, { planets: { 1: { governor: 'ship' } } })).ok).toBe(true);
+    await pool.execute(
+      'UPDATE planets SET industryResources = 100, shipResources = 0 WHERE id = 1'
+    );
+
+    const state = await buildGameStateResponse(1);
+    const planet = state.planets.owned['1'];
+    expect(planet.shipResources).toBeGreaterThan(0);
+    expect(planet.industryResources).toBe(0);
+  });
 });
 
 describe('defense governor integration', () => {

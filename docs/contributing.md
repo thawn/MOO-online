@@ -311,16 +311,17 @@ All endpoints accept/return JSON. `currentPlayer` is an integer — no auth. COR
 
 ### Credits, trade and diplomacy endpoints
 
-| Method | Path                        | Description                                                       |
-| ------ | --------------------------- | ----------------------------------------------------------------- |
-| `POST` | `/api/send_credits`         | Send a credit gift to another player                              |
-| `POST` | `/api/share_tech`           | Share a technology with another player                            |
-| `POST` | `/api/trade_tech`           | Propose/execute a tech trade                                      |
-| `POST` | `/api/offer_treaty`         | Offer a treaty (trade, NAP, alliance, etc.)                       |
-| `POST` | `/api/break_treaty`         | Break an existing treaty                                          |
-| `POST` | `/api/resolve_treaty_offer` | Accept, decline, acknowledge, or counter a paused AI treaty offer |
-| `POST` | `/api/offer_tribute`        | Offer a multi-turn tribute agreement                              |
-| `POST` | `/api/break_tribute`        | Break an active tribute agreement                                 |
+| Method | Path                               | Description                                                       |
+| ------ | ---------------------------------- | ----------------------------------------------------------------- |
+| POST   | `/api/send_gift`                   | Gift credits, technologies, and/or planets without a treaty       |
+| POST   | `/api/trade_tech`                  | Propose/execute a tech trade                                      |
+| POST   | `/api/offer_treaty`                | Offer any treaty type with optional sweeteners                    |
+| POST   | `/api/break_treaty`                | Break an explicit active treaty/agreement type                    |
+| POST   | `/api/treaty_negotiation_context`  | Get player transferable assets for the diplomacy offer card       |
+| POST   | `/api/accept_treaty_counter_offer` | Accept an AI counter-offer deterministically                      |
+| POST   | `/api/resolve_treaty_offer`        | Accept, decline, acknowledge, or counter a paused AI treaty offer |
+| POST   | `/api/offer_tribute`               | Offer a multi-turn tribute agreement                              |
+| POST   | `/api/break_tribute`               | Break an active tribute agreement                                 |
 
 ### Battle/results endpoints
 
@@ -446,8 +447,8 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | `routes/resolveTreatyOffer.ts`                | `POST /api/resolve_treaty_offer` — resolves a paused AI offer and resumes next-turn processing                       |
 | `routes/offerTribute.ts`                      | `POST /api/offer_tribute`                                                                                            |
 | `routes/breakTribute.ts`                      | `POST /api/break_tribute`                                                                                            |
-| `routes/sendCredits.ts`                       | `POST /api/send_credits`                                                                                             |
-| `routes/shareTech.ts`                         | `POST /api/share_tech`                                                                                               |
+| `routes/sendGift.ts`                          | `POST /api/send_gift`                                                                                                |
+| `routes/treatyNegotiation.ts`                 | `POST /api/treaty_negotiation_context`, `POST /api/accept_treaty_counter_offer`                                      |
 | `routes/tradeTech.ts`                         | `POST /api/trade_tech`                                                                                               |
 | `routes/combineShips.ts`                      | `POST /api/combine_ships`                                                                                            |
 | `routes/disbandFleet.ts`                      | `POST /api/disband_fleet`                                                                                            |

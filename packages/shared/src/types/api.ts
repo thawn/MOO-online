@@ -639,30 +639,15 @@ export interface BreakTributeResponse {
   penalty: number;
 }
 
-export interface SendCreditsRequest {
+export interface SendGiftRequest {
   currentPlayer: number;
   opponentId: number;
-  /** Credits to send (must be > 0). */
-  amount: number;
+  /** Credits, technologies, and/or planets transferred without a treaty. */
+  sweeteners: TreatySweeteners;
 }
 
-export interface SendCreditsResponse {
+export interface SendGiftResponse {
   message: string;
-  creditsRemaining: number;
-  standingDelta: number;
-}
-
-export interface ShareTechRequest {
-  currentPlayer: number;
-  opponentId: number;
-  /** Tech ID to share (must be one the player owns and hasn't shared yet). */
-  techId: number;
-}
-
-export interface ShareTechResponse {
-  message: string;
-  /** Tech name that was shared. */
-  techName: string;
   standingDelta: number;
 }
 
@@ -705,6 +690,8 @@ export interface OfferTreatyRequest {
   currentPlayer: number;
   opponentId: number;
   treatyType: TreatyType;
+  /** Compensation offered by the player to the AI. */
+  sweeteners?: TreatySweeteners;
 }
 
 export interface OfferTreatyResponse {
@@ -712,12 +699,56 @@ export interface OfferTreatyResponse {
   accepted: boolean;
   treatyType: TreatyType;
   standingDelta: number;
+  /** AI counter-offer when a non-war player offer is rejected. */
+  counterOffer?: TreatyCounterOffer;
+  /** Best acceptance chance with all available assets when no counter is achievable. */
+  maxAcceptanceChance?: number;
+}
+
+/** AI counter-offer to a player-initiated treaty proposal. */
+export interface TreatyCounterOffer {
+  /** Treaty type the AI is willing to accept (may differ from the requested tier). */
+  treatyType: TreatyType;
+  /** Treaty type the player originally requested. */
+  requestedTreatyType: TreatyType;
+  /** Total player compensation required for the counter treaty. */
+  sweeteners: TreatySweeteners;
+  /** Additional compensation required beyond the player's original offer. */
+  additionalSweeteners: TreatySweeteners;
+  /** Total standing value of `sweeteners`. */
+  value: number;
+  /** Standing value of `additionalSweeteners`. */
+  additionalValue: number;
+  /** Acceptance chance the counter is sized for (e.g. 0.95). */
+  targetAcceptanceChance: number;
+  /** True when accepting this counter applies the treaty deterministically. */
+  guaranteed: boolean;
+}
+
+export interface AcceptTreatyCounterOfferRequest {
+  currentPlayer: number;
+  opponentId: number;
+  treatyType: TreatyType;
+  sweeteners: TreatySweeteners;
+}
+
+export interface TreatyNegotiationContextRequest {
+  currentPlayer: number;
+  opponentId: number;
+}
+
+export interface TreatyNegotiationContext {
+  /** Assets the player can transfer to this opponent, with standing values. */
+  playerAssets: ProposerAssets;
+  /** Initiating player's treaty threshold factor (matches offer acceptance). */
+  thresholdFactor: number;
 }
 
 export interface BreakTreatyRequest {
   currentPlayer: number;
   opponentId: number;
-  treatyType?: 'trade';
+  /** Agreement/treaty to break (diplomatic treaty or independent agreement). */
+  treatyType: TreatyType;
 }
 
 export interface BreakTreatyResponse {

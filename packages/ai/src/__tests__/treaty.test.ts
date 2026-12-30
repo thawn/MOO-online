@@ -249,7 +249,7 @@ describe('treaty attack thresholds', () => {
     const state = buildState({
       ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
       detectedEnemyShips: [armedShip(10, 2, 2)],
-      exploredPlanets: { '10': enemyPlanet() },
+      exploredPlanets: { '10': enemyPlanet({ population: 10, max_pop: 12 }) },
       diplomaticStates: [{ opponentId: 2, standing: 50, treaty: 'non_aggression' }],
     });
 
@@ -281,7 +281,7 @@ describe('treaty attack thresholds', () => {
     const state = buildState({
       ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
       detectedEnemyShips: [armedShip(10, 2, 2)],
-      exploredPlanets: { '10': enemyPlanet() },
+      exploredPlanets: { '10': enemyPlanet({ population: 10, max_pop: 12 }) },
       diplomaticStates: [{ opponentId: 2, standing: 50, treaty: 'non_aggression' }],
     });
     expect(getTreatyBreakTargets(state)).toEqual([2]);
@@ -302,7 +302,7 @@ describe('treaty attack thresholds', () => {
     const state = buildState({
       ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
       detectedEnemyShips: [armedShip(10, 2, 2)],
-      exploredPlanets: { '10': enemyPlanet() },
+      exploredPlanets: { '10': enemyPlanet({ population: 10, max_pop: 12 }) },
       diplomaticStates: [{ opponentId: 2, standing: 50, treaty: 'non_aggression' }],
     });
 
@@ -394,13 +394,16 @@ describe('offensive war declarations', () => {
     const state = buildState({
       ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
       detectedEnemyShips: [armedShip(10, 2, 2)],
+      exploredPlanets: { '10': enemyPlanet({ population: 10, max_pop: 12 }) },
     });
     const warActions = getOffensiveWarDeclarationActions(state);
-    expect(warActions).toContainEqual({
-      type: 'offerTreaty',
-      opponentId: 2,
-      treatyType: 'war',
-    });
+    expect(warActions).toContainEqual(
+      expect.objectContaining({
+        type: 'offerTreaty',
+        opponentId: 2,
+        treatyType: 'war',
+      })
+    );
 
     const actions = runAITurn(state);
     const warIndex = actions.findIndex(
@@ -426,5 +429,30 @@ describe('offensive war declarations', () => {
       diplomaticStates: [{ opponentId: 2, standing: -60, treaty: 'war' }],
     });
     expect(getOffensiveWarDeclarationActions(alreadyAtWar)).toEqual([]);
+  });
+  it('does not start war against a neutral opponent despite military advantage', () => {
+    const state = buildState({
+      ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
+      detectedEnemyShips: [armedShip(10, 2, 2)],
+      diplomaticStates: [{ opponentId: 2, standing: 50, posture: 'neutral' }],
+    });
+    expect(canAttackOpponent(state, 2)).toBe(false);
+    expect(getOffensiveWarDeclarationActions(state)).toEqual([]);
+  });
+
+  it('starts war only after a hostile posture with military advantage', () => {
+    const state = buildState({
+      ships: [armedShip(1, 1, 1), armedShip(2, 1, 1)],
+      detectedEnemyShips: [armedShip(10, 2, 2)],
+      exploredPlanets: { '10': enemyPlanet({ population: 10, max_pop: 12 }) },
+      diplomaticStates: [{ opponentId: 2, standing: -45, posture: 'hostile' }],
+    });
+    expect(getOffensiveWarDeclarationActions(state)).toContainEqual(
+      expect.objectContaining({
+        type: 'offerTreaty',
+        opponentId: 2,
+        treatyType: 'war',
+      })
+    );
   });
 });

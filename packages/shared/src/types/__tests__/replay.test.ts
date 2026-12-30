@@ -9,8 +9,8 @@ import {
 import type { ExploredStarsRow, PlayerTechsRow } from '../generated.js';
 
 describe('replay types', () => {
-  it('REPLAY_VERSION equals 5', () => {
-    expect(REPLAY_VERSION).toBe(5);
+  it('REPLAY_VERSION equals 7', () => {
+    expect(REPLAY_VERSION).toBe(7);
   });
 
   it('creates a valid GameSnapshot with all required fields', () => {
@@ -32,10 +32,12 @@ describe('replay types', () => {
       player_tributes: [],
       pending_treaty_offers: [],
       player_treaty_tracking: [],
+      ai_diplomatic_intents: [],
+      ai_attack_campaigns: [],
       battle_results: [],
     };
 
-    expect(snapshot.version).toBe(5);
+    expect(snapshot.version).toBe(7);
     expect(snapshot.turn).toBe(0);
     expect(Array.isArray(snapshot.stars)).toBe(true);
     expect(Array.isArray(snapshot.planets)).toBe(true);
@@ -72,6 +74,8 @@ describe('replay types', () => {
       player_tributes: [],
       pending_treaty_offers: [],
       player_treaty_tracking: [],
+      ai_diplomatic_intents: [],
+      ai_attack_campaigns: [],
       battle_results: [],
     };
 
@@ -134,6 +138,8 @@ describe('replay types', () => {
       player_tributes: [],
       pending_treaty_offers: [],
       player_treaty_tracking: [],
+      ai_diplomatic_intents: [],
+      ai_attack_campaigns: [],
       battle_results: [],
     };
     expect(isValidGameSnapshot(snapshot)).toBe(true);
@@ -160,6 +166,8 @@ describe('replay types', () => {
       player_tributes: [],
       pending_treaty_offers: [],
       player_treaty_tracking: [],
+      ai_diplomatic_intents: [],
+      ai_attack_campaigns: [],
       battle_results: [],
     };
     expect(parseReplayFile(JSON.stringify([snapshot]))).toHaveLength(1);

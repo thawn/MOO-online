@@ -2,22 +2,27 @@ import { computeShipAttack, treatyAllowsCombat } from '@mooo/shared';
 import type { Planet, Ship, ShipComponent, ShipDesign } from '@mooo/shared';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { breakTreatyWithOpponent } from './treatyEnforcement.js';
+import { treatyKey, type TreatyMap } from './treaties.js';
 import { fail } from './types.js';
 import type { ServiceResult } from './types.js';
 
 /**
- * Return the defender's armed ships that block landing on `planet`: ships at
- * the planet's star or orbiting the target planet itself.
+ * Return opponent armed ships that block landing on `planet`: ships at the
+ * planet's star or orbiting the target planet itself. Ships owned by the
+ * attacker or by treaty partners that suppress combat (allies, NAP+, peace,
+ * ceasefire) are not opponents and never block.
  */
-export function getArmedDefenderShipsAtStar(
+export function getArmedOpponentShipsAtStar(
   allShips: Ship[],
   designsById: Map<number, ShipDesign>,
   componentConfigs: ShipComponent[],
   planet: Planet,
-  defenderId: number
+  attackerId: number,
+  treatyMap: TreatyMap
 ): Ship[] {
   return allShips.filter((s) => {
-    if (s.owner_id !== defenderId) return false;
+    if (s.owner_id === attackerId) return false;
+    if (!treatyAllowsCombat(treatyMap.get(treatyKey(attackerId, s.owner_id)))) return false;
     if (s.location_type === 'transit') return false;
     if (s.location_type === 'planet' && s.location_id !== planet.id) return false;
     if (s.location_type === 'star' && s.location_id !== planet.star_id) return false;
@@ -27,16 +32,23 @@ export function getArmedDefenderShipsAtStar(
   });
 }
 
-export function hasArmedDefenderAtStar(
+export function hasArmedOpponentAtStar(
   allShips: Ship[],
   designsById: Map<number, ShipDesign>,
   componentConfigs: ShipComponent[],
   planet: Planet,
-  defenderId: number
+  attackerId: number,
+  treatyMap: TreatyMap
 ): boolean {
   return (
-    getArmedDefenderShipsAtStar(allShips, designsById, componentConfigs, planet, defenderId)
-      .length > 0
+    getArmedOpponentShipsAtStar(
+      allShips,
+      designsById,
+      componentConfigs,
+      planet,
+      attackerId,
+      treatyMap
+    ).length > 0
   );
 }
 

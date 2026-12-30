@@ -48,6 +48,8 @@ export interface PlanetTurnCoreOptions {
   effectiveFocus?: string | null;
   /** When true, skip troop capacity cap. */
   skipTroopCap?: boolean;
+  /** When false, surplus ecology cannot be spent on terraforming. */
+  allowTerraforming?: boolean;
 }
 
 /**
@@ -87,6 +89,7 @@ export function applyPlanetTurnCore(
   ensureSliderSum(planet);
 
   const governed = options.governed;
+  const allowTerraforming = options.allowTerraforming ?? true;
   let terraformingGdp = 0;
   let advancedToGaia = false;
   let p = { ...planet };
@@ -127,6 +130,7 @@ export function applyPlanetTurnCore(
       // Terraforming: when pop >= 80% max_pop and terraforming is possible,
       // surplus_eco goes toward terraform progress instead of population growth.
       if (
+        allowTerraforming &&
         p.population >= TERRAFORM_POP_THRESHOLD * p.max_pop &&
         tf.terraformLevel > 0 &&
         canTerraform(p.environment, tf.terraformLevel)

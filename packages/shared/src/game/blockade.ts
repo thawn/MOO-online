@@ -55,14 +55,20 @@ export function getBlockadingPlayerIds(
  * @param starId         The star system to check.
  * @param playerId       The player to check (the one who might be blockaded).
  * @param componentConfigs Ship component config.
+ * @param isOpponent     Optional filter for which other owners count as opponents.
+ *                       Defaults to every other player.
  */
 export function isPlayerBlockadedAtStar(
   ships: Ship[],
   starId: number,
   playerId: number,
-  componentConfigs: ShipComponent[]
+  componentConfigs: ShipComponent[],
+  isOpponent: (ownerId: number) => boolean = (ownerId) => ownerId !== playerId
 ): boolean {
   const blockaders = getBlockadingPlayerIds(ships, starId, componentConfigs);
   blockaders.delete(playerId);
-  return blockaders.size > 0;
+  for (const ownerId of blockaders) {
+    if (isOpponent(ownerId)) return true;
+  }
+  return false;
 }

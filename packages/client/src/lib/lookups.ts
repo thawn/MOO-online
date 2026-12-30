@@ -5,6 +5,7 @@ import type {
   Player,
   PlayerPublic,
   ShipComponent,
+  DiplomaticState,
 } from '@mooo/shared';
 import {
   designHasColonyBase,
@@ -17,6 +18,7 @@ import {
   shipTroopCapacity,
   computeShipAttack,
   parseAttackTargets,
+  treatyAllowsCombat,
 } from '@mooo/shared';
 
 /**
@@ -182,10 +184,12 @@ export function computeLoadTroopsDonorIds(
 }
 
 /**
- * Compute set of planet IDs whose star systems contain enemy combat ships that
- * block invasion. Ships whose owner is explicitly targeted by the current
- * player's attack order in that star system are excluded, since space combat
- * will resolve before ground combat next turn.
+ * Compute set of planet IDs whose star systems contain opponent combat ships
+ * that block invasion. Ships owned by the current player or by treaty partners
+ * that suppress combat (allies, NAP+, peace, ceasefire) never block. Ships
+ * whose owner is explicitly targeted by the current player's attack order in
+ * that star system are excluded, since space combat will resolve before ground
+ * combat next turn.
  */
 export function computeEnemyCombatPlanetIds(
   ownedPlanets: PlanetWithStats[],
@@ -193,12 +197,16 @@ export function computeEnemyCombatPlanetIds(
   detectedShips: Ship[],
   shipComponents: ShipComponent[],
   ownShips: readonly Ship[] = [],
-  currentPlayerId?: number
+  currentPlayerId?: number,
+  diplomaticStates: readonly DiplomaticState[] = []
 ): Set<number> {
   const allPlanets = [...ownedPlanets, ...exploredPlanets];
   const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
   const result = new Set<number>();
   for (const s of detectedShips) {
+    if (currentPlayerId != null && s.owner_id === currentPlayerId) continue;
+    const diplomaticState = diplomaticStates.find((d) => d.opponentId === s.owner_id);
+    if (diplomaticState?.treaty && !treatyAllowsCombat(diplomaticState.treaty)) continue;
     if (s.location_type === 'transit' || !s.design) continue;
     if (computeShipAttack(s.design.components, shipComponents) <= 0) continue;
 

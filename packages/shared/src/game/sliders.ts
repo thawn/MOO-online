@@ -2,6 +2,27 @@
  * Generic internal helpers for any set of sliders that must sum to 100.
  */
 
+const SLIDER_BOUNDARY_EPSILON = 1e-9;
+
+/**
+ * Remove floating-point noise at the slider bounds so values like
+ * `-6.2e-15` or `100.00000000000001` become exact 0/100.
+ */
+export function normalizeSliderValue(value: number): number {
+  if (!Number.isFinite(value)) return value;
+  if (Math.abs(value) <= SLIDER_BOUNDARY_EPSILON) return 0;
+  if (Math.abs(value - 100) <= SLIDER_BOUNDARY_EPSILON) return 100;
+  return value;
+}
+
+function normalizeSliderRecord<T extends string>(
+  record: Record<T, number>,
+  keys: readonly T[]
+): Record<T, number> {
+  for (const key of keys) record[key] = normalizeSliderValue(record[key]);
+  return record;
+}
+
 /**
  * Validate that a slider group sums to exactly 100 (within floating-point tolerance).
  */
@@ -43,10 +64,10 @@ function applyChangeGeneric<T extends string>(
       .filter((k) => k !== changedKey && k !== focusKey)
       .reduce((acc, k) => acc + result[k], 0);
 
-    const clamped = Math.min(Math.max(0, newValue), 100 - fixedSum);
+    const clamped = Math.min(Math.max(0, newValue), Math.max(0, 100 - fixedSum));
     result[changedKey] = clamped;
-    result[focusKey] = 100 - clamped - fixedSum;
-    return result;
+    result[focusKey] = Math.max(0, 100 - clamped - fixedSum);
+    return normalizeSliderRecord(result, keys);
   }
 
   // Focus slider moved — apply equal delta to unlocked others, clamping to 0.
@@ -73,7 +94,7 @@ function applyChangeGeneric<T extends string>(
   }
   result[focusKey] -= deficit;
 
-  return result;
+  return normalizeSliderRecord(result, keys);
 }
 
 /**
@@ -88,11 +109,12 @@ function transferFocusGeneric<T extends string>(
 ): Record<T, number> {
   if (oldFocus === newFocus) return sliders as Record<T, number>;
   const normalized = Object.fromEntries(keys.map((k) => [k, sliders[k] ?? 0])) as Record<T, number>;
-  return {
+  const transferred = {
     ...normalized,
     [newFocus]: normalized[newFocus] + normalized[oldFocus],
     [oldFocus]: 0,
   };
+  return normalizeSliderRecord(transferred, keys);
 }
 
 /**
@@ -114,12 +136,12 @@ function computeSliderMaxGeneric<T extends string>(
       const lockedSum = keys
         .filter((k) => k !== focusKey && lockedKeys.has(k))
         .reduce((s, k) => s + (values[k] ?? 0), 0);
-      out[key] = 100 - lockedSum;
+      out[key] = normalizeSliderValue(Math.max(0, 100 - lockedSum));
     } else {
       const fixedSum = keys
         .filter((k) => k !== key && k !== focusKey)
         .reduce((s, k) => s + (values[k] ?? 0), 0);
-      out[key] = 100 - fixedSum;
+      out[key] = normalizeSliderValue(Math.max(0, 100 - fixedSum));
     }
   }
   return out;

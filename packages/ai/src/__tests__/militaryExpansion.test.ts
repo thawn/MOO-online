@@ -869,3 +869,211 @@ describe('expanded military build allocation', () => {
     ).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe('best weapon ship design', () => {
+  const COMPONENTS = [
+    FTL_COMPONENT,
+    {
+      id: 2,
+      name: 'weapon_laser',
+      slot_cost: 2,
+      production_cost: 40,
+      min_hull_size: null,
+      effects: { attack: 2 },
+      tech_name: null,
+    },
+    {
+      id: 3,
+      name: 'weapon_missile',
+      slot_cost: 2,
+      production_cost: 55,
+      min_hull_size: null,
+      effects: { attack: 4 },
+      tech_name: 'Missile Systems',
+    },
+    {
+      id: 4,
+      name: 'weapon_plasma',
+      slot_cost: 2,
+      production_cost: 70,
+      min_hull_size: 'medium',
+      effects: { attack: 8 },
+      tech_name: 'Plasma Weapons',
+    },
+    {
+      id: 5,
+      name: 'weapon_antimatter',
+      slot_cost: 2,
+      production_cost: 145,
+      min_hull_size: 'large',
+      effects: { attack: 20 },
+      tech_name: 'Antimatter Weapons',
+    },
+  ] as unknown as AiGameState['shipComponents'];
+  const WEAPON_HULLS = [
+    { id: 21, name: 'small', slots: 4, base_cost: 100, base_hp: 20 },
+    { id: 22, name: 'medium', slots: 8, base_cost: 200, base_hp: 40 },
+    { id: 23, name: 'large', slots: 16, base_cost: 400, base_hp: 80 },
+  ] as unknown as AiGameState['hullSizes'];
+
+  it('uses laser when no better weapon is researched', () => {
+    const state = withRangeTech(
+      buildState({
+        shipDesigns: [],
+        shipComponents: COMPONENTS,
+        hullSizes: WEAPON_HULLS,
+        research: { ...buildState().research, researchedTechNames: [] },
+      })
+    );
+    const warship = getCreateDesignActions(state).find((a) =>
+      a.components.some((c) => c.includes('weapon'))
+    );
+    expect(warship?.components.filter((c) => c !== 'ftl_drive')).toEqual(['weapon_laser']);
+  });
+
+  it('uses the best researched weapon and ignores locked weapons', () => {
+    const state = withRangeTech(
+      buildState({
+        shipDesigns: [],
+        shipComponents: COMPONENTS,
+        hullSizes: WEAPON_HULLS,
+        research: { ...buildState().research, researchedTechNames: ['Missile Systems'] },
+      })
+    );
+    const warship = getCreateDesignActions(state).find((a) =>
+      a.components.some((c) => c.includes('weapon'))
+    );
+    expect(warship?.components).toContain('weapon_missile');
+    expect(warship?.components).not.toContain('weapon_laser');
+    expect(warship?.components).not.toContain('weapon_plasma');
+  });
+
+  it('picks a hull that satisfies the best weapon minimum hull size', () => {
+    const state = withRangeTech(
+      buildState({
+        shipDesigns: [],
+        shipComponents: COMPONENTS,
+        hullSizes: WEAPON_HULLS,
+        research: {
+          ...buildState().research,
+          researchedTechNames: ['Missile Systems', 'Plasma Weapons'],
+        },
+      })
+    );
+    const warship = getCreateDesignActions(state).find((a) =>
+      a.components.some((c) => c.includes('weapon'))
+    );
+    expect(warship?.hullSize).toBe('medium');
+    expect(warship?.components.every((c) => c === 'ftl_drive' || c === 'weapon_plasma')).toBe(true);
+    expect(warship?.components.filter((c) => c === 'weapon_plasma').length).toBeGreaterThan(1);
+
+    const large = withRangeTech(
+      buildState({
+        shipDesigns: [],
+        shipComponents: COMPONENTS,
+        hullSizes: WEAPON_HULLS,
+        research: {
+          ...buildState().research,
+          researchedTechNames: ['Missile Systems', 'Plasma Weapons', 'Antimatter Weapons'],
+        },
+      })
+    );
+    const largeWarship = getCreateDesignActions(large).find((a) =>
+      a.components.some((c) => c.includes('weapon'))
+    );
+    expect(largeWarship?.hullSize).toBe('large');
+    expect(largeWarship?.components).toContain('weapon_antimatter');
+  });
+
+  it('creates a new design when the owned warship has a weaker weapon', () => {
+    const state = withRangeTech(
+      buildState({
+        shipDesigns: [FIGHTER_DESIGN],
+        shipComponents: COMPONENTS,
+        hullSizes: WEAPON_HULLS,
+        research: { ...buildState().research, researchedTechNames: ['Missile Systems'] },
+        galaxyShipDesignNames: ['AI Fighter'],
+      })
+    );
+    const warships = getCreateDesignActions(state).filter((a) =>
+      a.components.some((c) => c.includes('weapon'))
+    );
+    expect(warships).toHaveLength(1);
+    expect(warships[0].components).toContain('weapon_missile');
+    expect(warships[0].name).toBe('AI Fighter 2');
+  });
+
+  it('does not create another design when an owned warship already uses the best weapon', () => {
+    const missileDesign = {
+      id: 12,
+      name: 'AI Fighter 2',
+      hull_size: 'small',
+      components: ['ftl_drive', 'weapon_missile'],
+      owner_id: 1,
+    };
+    const state = withRangeTech(
+      buildState({
+        shipDesigns: [FIGHTER_DESIGN, missileDesign],
+        shipComponents: COMPONENTS,
+        hullSizes: WEAPON_HULLS,
+        research: { ...buildState().research, researchedTechNames: ['Missile Systems'] },
+      })
+    );
+    const warships = getCreateDesignActions(state).filter((a) =>
+      a.components.some((c) => c.includes('weapon'))
+    );
+    expect(warships).toHaveLength(0);
+  });
+
+  it('generates design names unique across the galaxy and reuses suffixed own designs', () => {
+    const state = buildState({
+      shipDesigns: [{ ...SCOUT_DESIGN, name: 'AI Scout 2' }],
+      shipComponents: COMPONENTS,
+      hullSizes: WEAPON_HULLS,
+      galaxyShipDesignNames: ['AI Scout', 'AI Scout 2', 'AI Scout 3', 'AI Transport'],
+    });
+    const actions = getCreateDesignActions(state);
+    const scout = actions.find(
+      (a) => a.components.includes('ftl_drive') && a.components.length === 1
+    );
+    const transport = actions.find(
+      (a) => a.components.includes('colony_pod') && a.components.includes('ftl_drive')
+    );
+    expect(scout).toBeUndefined();
+    expect(transport?.name).toBe('AI Transport 2');
+  });
+
+  it('builds the strongest weapon design and defers obsolete upgrades', () => {
+    const missileDesign = {
+      id: 12,
+      name: 'AI Fighter 2',
+      hull_size: 'small',
+      components: ['ftl_drive', 'weapon_missile'],
+      owner_id: 1,
+    };
+    const state = withRangeTech(
+      buildState({
+        planets: { '1': makePlanet({ industry: 30 }) },
+        shipDesigns: [FIGHTER_DESIGN, missileDesign],
+        shipComponents: COMPONENTS,
+        hullSizes: WEAPON_HULLS,
+        research: { ...buildState().research, researchedTechNames: ['Missile Systems'] },
+      })
+    );
+    const builds = getBuildActions(state).filter((a) => a.type === 'buildShip');
+    expect(builds.length).toBeGreaterThan(0);
+    expect(builds.every((a) => a.designId === missileDesign.id)).toBe(true);
+
+    const upgradePending = withRangeTech(
+      buildState({
+        planets: { '1': makePlanet({ industry: 30 }) },
+        shipDesigns: [FIGHTER_DESIGN],
+        shipComponents: COMPONENTS,
+        hullSizes: WEAPON_HULLS,
+        research: { ...buildState().research, researchedTechNames: ['Missile Systems'] },
+      })
+    );
+    const pendingBuilds = getBuildActions(upgradePending).filter((a) => a.type === 'buildShip');
+    expect(pendingBuilds.filter((a) => a.designId === FIGHTER_DESIGN.id)).toHaveLength(0);
+  });
+});

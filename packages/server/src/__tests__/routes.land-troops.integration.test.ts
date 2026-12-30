@@ -28,6 +28,7 @@ import {
   PlanetsRepo,
   PlayersRepo,
 } from './integrationFixtures.js';
+import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 
 // ================================================================
 // POST /api/land_troops
@@ -41,9 +42,10 @@ describe('POST /api/land_troops', () => {
   beforeEach(async () => {
     currentPool = createTestDb();
     app = await buildApp();
-    await PlayersRepo.createPlayers(2);
+    await PlayersRepo.createPlayers(3);
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
     await ShipDesignsRepo.copyDefaultsForPlayer(2);
+    await ShipDesignsRepo.copyDefaultsForPlayer(3);
     const [star] = await StarsRepo.insertMany([
       {
         type: 'yellow',
@@ -204,6 +206,104 @@ describe('POST /api/land_troops', () => {
       method: 'POST',
       url: '/api/land_troops',
       payload: { currentPlayer: 1, dest_planet_id: enemyPlanetId, ship_ids: [1] },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toMatch(/combat ships/i);
+  });
+
+  it('allows landing when only an allied armed ship is present at the star', async () => {
+    await TreatiesRepo.createOrReplace(1, 3, 'alliance', 1, 1);
+    const p3Designs = await ShipDesignsRepo.getForPlayer(3);
+    const p3Armed = p3Designs.find((d) => d.components.includes('weapon_laser'))!;
+    await ShipsRepo.insert({
+      name: 'P3 Ally Fighter',
+      owner_id: 3,
+      design_id: p3Armed.id,
+      location_type: 'star',
+      location_id: starId,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    const troopDesign = await ShipDesignsRepo.create('Troop Transport', 'tiny', ['troop_pod'], 1);
+    const troopShip = await ShipsRepo.insert({
+      name: 'P1 Troop Transport',
+      owner_id: 1,
+      design_id: troopDesign.id,
+      location_type: 'star',
+      location_id: starId,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/land_troops',
+      payload: {
+        currentPlayer: 1,
+        dest_planet_id: enemyPlanetId,
+        ship_ids: [troopShip.id],
+      },
+    });
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('rejects landing when a third-party opponent armed ship is present at the star', async () => {
+    const p3Designs = await ShipDesignsRepo.getForPlayer(3);
+    const p3Armed = p3Designs.find((d) => d.components.includes('weapon_laser'))!;
+    await ShipsRepo.insert({
+      name: 'P3 Hostile Fighter',
+      owner_id: 3,
+      design_id: p3Armed.id,
+      location_type: 'star',
+      location_id: starId,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    const troopDesign = await ShipDesignsRepo.create('Troop Transport', 'tiny', ['troop_pod'], 1);
+    const troopShip = await ShipsRepo.insert({
+      name: 'P1 Troop Transport',
+      owner_id: 1,
+      design_id: troopDesign.id,
+      location_type: 'star',
+      location_id: starId,
+      dest_star_id: null,
+      transit_progress: 0,
+      hp: 10,
+      max_hp: 10,
+      is_retreating: false,
+      fleet_id: null,
+      origin_x: null,
+      origin_y: null,
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/land_troops',
+      payload: {
+        currentPlayer: 1,
+        dest_planet_id: enemyPlanetId,
+        ship_ids: [troopShip.id],
+      },
     });
     expect(res.statusCode).toBe(400);
     expect(res.json().message).toMatch(/combat ships/i);

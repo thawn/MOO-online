@@ -210,4 +210,98 @@ test.describe('UI: Invasion via Troop Pods', () => {
 
     await expect(page.locator('.invade-btn')).toBeVisible({ timeout: 5_000 });
   });
+
+  test('allied warship at the target star does not hide the invade button', async ({
+    page,
+    request,
+  }) => {
+    const galaxyResp = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
+      data: {
+        mode: 'combat_arena',
+        num_players: 3,
+        currentPlayer: 1,
+      },
+    });
+    expect(galaxyResp.status()).toBe(200);
+    const galaxyData = (await galaxyResp.json()) as any;
+
+    const exploredPlanets = galaxyData.planets.explored;
+    const p2PlanetId = Number(
+      Object.keys(exploredPlanets).find((id) => exploredPlanets[id].owner_id === 2)
+    );
+    expect(p2PlanetId).toBeGreaterThan(0);
+    const enemyPlanetName = exploredPlanets[p2PlanetId].name;
+    const starId = galaxyData.stars[0].id;
+
+    // Move P2's armed ships away so only the allied P3 warships remain at the star.
+    const p2State = (await getGameState(request, 2)) as any;
+    const neutralPlanetId = Number(
+      Object.keys(exploredPlanets).find((id) => exploredPlanets[id].owner_id === null)
+    );
+    expect(neutralPlanetId).toBeGreaterThan(0);
+    const p2ArmedShips = p2State.ships.own.filter(
+      (s: any) =>
+        s.design &&
+        s.design.components.some((c: string) =>
+          ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c)
+        )
+    );
+    for (const ship of p2ArmedShips) {
+      await request.post(`${apiBaseUrl()}/api/move_ship`, {
+        data: { currentPlayer: 2, ship_id: ship.id, dest_planet_id: neutralPlanetId },
+      });
+    }
+
+    const p1State = (await getGameState(request, 1)) as any;
+    const p3WarshipDetected = p1State.ships.detected.some(
+      (s: any) =>
+        s.owner_id === 3 &&
+        s.design &&
+        s.design.components.some((c: string) =>
+          ['weapon_laser', 'weapon_missile', 'weapon_plasma'].includes(c)
+        )
+    );
+    expect(p3WarshipDetected).toBe(true);
+
+    await page.route('**/api/get_player_game_data', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const p3State = body.diplomaticStates.find((d: any) => d.opponentId === 3);
+      expect(p3State).toBeDefined();
+      p3State.treaty = 'alliance';
+      await route.fulfill({ response, json: body });
+    });
+
+    await page.goto(viteBaseUrl());
+    await waitForReady(page);
+    await page.waitForFunction(() => typeof (window as any).__selectStar === 'function', {
+      timeout: 10_000,
+    });
+    await page.evaluate((id) => (window as any).__selectStar(id), starId);
+    await expect(page.locator('.hint')).toBeHidden({ timeout: 5_000 });
+    await expect(page.locator('.planet-entry')).toHaveCount(5, { timeout: 5_000 });
+
+    const clicked = await page.evaluate((name) => {
+      const entries = document.querySelectorAll('.planet-entry [class*="planet-entry-name"] span');
+      for (const el of entries) {
+        if (
+          el.textContent &&
+          el.textContent.startsWith(name) &&
+          !el.className.includes('inline-rename') &&
+          !el.className.includes('rename-display')
+        ) {
+          const header = el.closest('.planet-entry')?.querySelector('.planet-entry-header');
+          if (header) {
+            (header as HTMLElement).click();
+            return true;
+          }
+        }
+      }
+      return false;
+    }, enemyPlanetName);
+    expect(clicked).toBe(true);
+    await page.waitForTimeout(300);
+
+    await expect(page.locator('.invade-btn')).toBeVisible({ timeout: 5_000 });
+  });
 });

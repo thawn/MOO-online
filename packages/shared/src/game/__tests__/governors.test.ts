@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Star } from '../../types/star.js';
 import {
   computeGovernorAllocation,
+  resolveEffectivePlanetAllocation,
   resolveEffectiveGovernor,
   resolveEffectiveGovernorAssignment,
   type GovernorType,
@@ -9,6 +10,7 @@ import {
 import { DEFAULT_PLANET_SPECIALS, planet, player } from './fixtures.js';
 import { calculatePlanetStats } from '../planetStats.js';
 import { applyPlanetTurnCore, type TurnTerraformingParams } from '../planetTurnCore.js';
+import { applyTurnToPlanet } from '../turnSimulation.js';
 import type { Planet } from '../../types/planet.js';
 import type { Player } from '../../types/player.js';
 
@@ -315,5 +317,207 @@ describe('defense governor', () => {
       DEFAULT_PLANET_SPECIALS
     );
     expect(zeroTarget?.focus).toBe('shipResources');
+  });
+});
+
+describe('resolveEffectivePlanetAllocation', () => {
+  it('prefers an active governor over manual slider overrides', () => {
+    const allocation = resolveEffectivePlanetAllocation(
+      planet({ governor: 'ship', industry: 200 }),
+      enabledPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      null,
+      RAMP_TF,
+      {
+        sliders: {
+          shipResources: 0,
+          defenseResources: 0,
+          industryResources: 100,
+          ecoResources: 0,
+          researchResources: 0,
+        },
+        focus: 'industryResources',
+      }
+    );
+    expect(allocation.governed).toBe(true);
+    expect(allocation.governor).toBe('ship');
+    expect(allocation.sliders.shipResources).toBeGreaterThan(0);
+    expect(allocation.sliders.industryResources).toBe(0);
+  });
+
+  it('uses manual sliders when no governor is active', () => {
+    const allocation = resolveEffectivePlanetAllocation(
+      planet({ governor: 'none' }),
+      enabledPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      null,
+      RAMP_TF,
+      {
+        sliders: {
+          shipResources: 0,
+          defenseResources: 0,
+          industryResources: 20,
+          ecoResources: 0,
+          researchResources: 80,
+        },
+        focus: 'researchResources',
+      }
+    );
+    expect(allocation.governed).toBe(false);
+    expect(allocation.focus).toBe('researchResources');
+    expect(allocation.sliders.researchResources).toBe(80);
+    expect(allocation.sliders.industryResources).toBe(20);
+  });
+});
+
+describe('waste-free governor allocations', () => {
+  it('ship governor caps industry exactly and sends the remainder to ships above 80% population', () => {
+    const base = planet({
+      governor: 'ship',
+      max_pop: 10,
+      population: 8,
+      industry: 95,
+      industryResources: 100,
+      ecoResources: 0,
+      shipResources: 0,
+    });
+    const allocation = computeGovernorAllocation(
+      base,
+      enabledPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      null,
+      RAMP_TF
+    )!;
+    expect(allocation.sliders.ecoResources).toBeCloseTo(25);
+    expect(allocation.sliders.industryResources).toBeCloseTo(31.25);
+    expect(allocation.sliders.shipResources).toBeCloseTo(43.75);
+    expect(allocation.focus).toBe('shipResources');
+
+    const { planet: projected } = applyTurnToPlanet(
+      base,
+      enabledPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      { ...RAMP_TF, sizePopulation: 8 }
+    );
+    expect(projected.industry).toBeCloseTo(100);
+    expect(projected.shipResources).toBeCloseTo(43.75);
+  });
+
+  it('ship and defense governors stop excess ecology at the 80% population threshold', () => {
+    const base = planet({
+      governor: 'ship',
+      max_pop: 10,
+      population: 8,
+      industry: 50,
+      industryResources: 100,
+      ecoResources: 0,
+    });
+    const ship = computeGovernorAllocation(
+      base,
+      enabledPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      null,
+      RAMP_TF
+    )!;
+    expect(ship.sliders.ecoResources).toBeCloseTo(19.230769);
+    expect(ship.sliders.industryResources).toBeCloseTo(80.769231);
+    expect(ship.sliders.shipResources).toBe(0);
+
+    const defense = computeGovernorAllocation(
+      { ...base, governor: 'defense', governor_defense_target: 5, defense: 5 },
+      enabledPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      null,
+      RAMP_TF
+    )!;
+    expect(defense.sliders.ecoResources).toBeCloseTo(19.230769);
+    expect(defense.sliders.industryResources).toBeCloseTo(80.769231);
+    expect(defense.sliders.defenseResources).toBe(0);
+    expect(defense.sliders.shipResources).toBe(0);
+  });
+
+  it('defense governor funds only the remaining defense target and sends the rest to ships', () => {
+    const base = planet({
+      governor: 'defense',
+      governor_defense_target: 5,
+      max_pop: 10,
+      population: 8,
+      industry: 100,
+      defense: 4.9,
+      industryResources: 100,
+      ecoResources: 0,
+    });
+    const allocation = computeGovernorAllocation(
+      base,
+      enabledPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      null,
+      RAMP_TF
+    )!;
+    expect(allocation.sliders.ecoResources).toBeCloseTo(25);
+    expect(allocation.sliders.defenseResources).toBeCloseTo(62.5);
+    expect(allocation.sliders.shipResources).toBeCloseTo(12.5);
+    expect(allocation.focus).toBe('defenseResources');
+  });
+
+  it('only the terraform governor spends ecology on terraforming', () => {
+    const tf: TurnTerraformingParams = {
+      terraformLevel: 8,
+      populationFactors: { terran: 1.2, gaia: 1.5 },
+      sizePopulation: 8,
+      terraformProgress: 0,
+      terraformCount: 0,
+    };
+    const terraformPlayer = player({
+      governors_enabled: 1,
+      empire_governor: 'none',
+      terraform_level: 8,
+    });
+    const make = (governor: GovernorType) =>
+      planet({
+        governor,
+        environment: 'terran',
+        max_pop: 10,
+        population: 8,
+        industry: 100,
+        industryResources: 100,
+        terraform_progress: 0,
+        terraform_count: 0,
+      });
+
+    const shipResult = applyTurnToPlanet(
+      make('ship'),
+      terraformPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      tf
+    );
+    const defenseResult = applyTurnToPlanet(
+      make('defense'),
+      terraformPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      tf
+    );
+    const terraformResult = applyTurnToPlanet(
+      make('terraform'),
+      terraformPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      tf
+    );
+    expect(shipResult.terraformingGdp).toBe(0);
+    expect(shipResult.planet.terraform_progress).toBe(0);
+    expect(defenseResult.terraformingGdp).toBe(0);
+    expect(defenseResult.planet.terraform_progress).toBe(0);
+    expect(terraformResult.terraformingGdp).toBeGreaterThan(0);
+    expect(terraformResult.planet.terraform_progress).toBeGreaterThan(0);
   });
 });

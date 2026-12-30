@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import type { BreakTreatyRequest, BreakTreatyResponse } from '@mooo/shared';
+import type { BreakTreatyRequest, BreakTreatyResponse, TreatyType } from '@mooo/shared';
+import { TREATY_TYPES } from '@mooo/shared';
 import { breakTreaty } from '../services/breakTreaty.js';
 
 export async function breakTreatyRoute(app: FastifyInstance) {
@@ -16,11 +17,13 @@ export async function breakTreatyRoute(app: FastifyInstance) {
     if (!Number.isInteger(opponentId) || opponentId <= 0) {
       return reply.status(400).send({ message: 'Valid opponentId is required' });
     }
-
-    if (treatyType !== undefined && treatyType !== 'trade') {
-      return reply.status(400).send({ message: 'Invalid treaty type' });
+    if (typeof treatyType !== 'string' || !TREATY_TYPES.includes(treatyType as TreatyType)) {
+      return reply.status(400).send({
+        message: `treatyType is required and must be one of: ${TREATY_TYPES.join(', ')}`,
+      });
     }
-    const result = await breakTreaty(currentPlayer, opponentId, treatyType);
+
+    const result = await breakTreaty(currentPlayer, opponentId, treatyType as TreatyType);
 
     if (!result.ok) {
       return reply.status(result.status).send({ message: result.message });

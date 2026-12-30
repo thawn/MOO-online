@@ -56,25 +56,34 @@ locked caps the focus at 100 minus the locked sum.
 After researching Sociology level 6, players can assign an AI governor to a
 planet, an entire star system, or their empire. Effective assignments resolve
 planet → system → empire; explicit `none` disables inheritance. Governor
-allocations are calculated and persisted immediately when an assignment
-changes, and recomputed again before each turn:
+allocations are calculated live from the current planet state for the UI,
+warnings, and read-only game state, and are recomputed before each turn so
+they always match what would happen if a player had moved the sliders
+manually. Assignments also persist the resulting sliders immediately, and
+removing a governor freezes the allocation that was in effect as the new
+manual sliders:
 
-- **Ship**: during industry ramp-up, balances the ecology and industry sliders
-  to maximize the next-turn GDP projection (using the same next-turn simulation
-  shown in the planet panel), never allocating below the pollution-safe ecology
-  minimum; once max industry is reached, switches to minimum ecology plus ship
-  production.
-- **Defense**: uses the same GDP-optimal ramp-up as Ship, then allocates
-  minimum ecology plus defense production until it reaches its configured
-  planetary-defense target, after which it behaves like the Ship governor.
-  Defense targets are inherited from the scope that supplies the governor
-  (planet, system, or empire).
+- **Ship**: during industry ramp-up below 80% population, balances the ecology
+  and industry sliders to maximize the next-turn GDP projection (using the same
+  next-turn simulation shown in the planet panel), never allocating below the
+  pollution-safe ecology minimum. At or above 80% population it allocates only
+  the pollution-safe ecology minimum, leaving the rest for base population
+  growth. Industry is capped at the amount needed to finish max industry that
+  turn, with any remainder immediately allocated to ships. Once max industry is
+  reached, it switches to minimum ecology plus ship production.
+- **Defense**: uses the same ramp-up ecology rules as Ship. Industry is capped
+  at the amount needed to finish max industry and defense is capped at the
+  remaining amount needed to reach its configured planetary-defense target;
+  any remainder goes to ships. Defense targets are inherited from the scope
+  that supplies the governor (planet, system, or empire).
 - **Research**: 100% ecology while population is at or below 60% of max
   population, then minimum ecology plus research.
-- **Terraforming**: during industry ramp-up, uses the same GDP-optimal
-  ecology/industry split as the ship governor; once max industry is reached,
-  switches to 100% ecology until the next environment is reached, repeats for
-  each available environment level, and finally behaves as the ship governor.
+- **Terraforming**: the only governor that may spend excess ecology on
+  terraforming. During industry ramp-up it uses the GDP-optimal ecology/industry
+  split, capping industry to the amount needed to finish max industry and
+  routing the remainder to ecology. Once max industry is reached, it switches
+  to 100% ecology until the next environment is reached, repeats for each
+  available environment level, and finally behaves as the Ship governor.
 
 With no governor, sliders remain manually controlled. Owned planets in the
 side panel and planets modal always show the active effective governor or a
@@ -181,8 +190,10 @@ increases for repeated terraforming of the same planet.
 ### Activation
 
 When the planet runs an ECO surplus (after cleaning pollution), the surplus is
-directed to terraforming if population is above the 80% threshold and
-terraforming is possible. Progress accumulates across turns. When progress
+directed to terraforming if population is above the 80% threshold, terraforming
+is possible, and the planet is manually controlled or has the Terraforming
+governor. Other governor types cannot spend ecology on terraforming. Progress
+accumulates across turns. When progress
 reaches the cost, the environment advances one step. Overflow progress carries
 forward. Advancing to gaia from terran requires terraform level 8.
 
@@ -652,12 +663,14 @@ Conquering enemy planets requires a multi-step process:
 3. **Ground combat**: Automatically resolved each turn when attacking ships
    with troop pods share a planet orbit with an enemy-owned planet.
 
-While the defender still has armed ships at the star or target planet,
+While an opponent still has armed ships at the star or target planet,
 `land_troops` is rejected unless the attacker has an explicit attack order
-targeting the planet's owner from ships in that star system (for example via
-the Ship Panel **Attack** button). The UI hides the **Invade** button for the
-same condition. When landing is allowed, space combat resolves first during the
-turn advance; if defender ships survive, ground combat is skipped.
+targeting that ship owner from ships in that star system (for example via
+the Ship Panel **Attack** button). Ships belonging to the attacker, allies, or
+other treaty partners that suppress combat (NAP+, peace, ceasefire) do not
+block invasion. The UI hides the **Invade** button for the same condition. When
+landing is allowed, space combat resolves first during the turn advance; if
+opponent ships survive, ground combat is skipped.
 
 ### Troop pods
 
@@ -720,8 +733,10 @@ planet-orbiting ships return to star level in the same system.
 
 ### Invasion and blockades
 
-If the attacker's player is blockaded at the target star, invasion cannot proceed.
-The blockading ships remain in orbit without resolving ground combat.
+If the attacker's player is blockaded at the target star by an opponent,
+invasion cannot proceed. The blockading ships remain in orbit without resolving
+ground combat. A blockade maintained only by allied or other non-opponent ships
+does not block invasion.
 
 ### Ground weapons research
 
@@ -802,6 +817,8 @@ The game detects wasted resources to warn the player:
 - **Wasted research**: Research output generating but no current tech selected
 
 Warnings are surfaced in the client UI to help the player optimize allocations.
+Planet allocation warnings are omitted for governor-controlled planets because
+governors manage those sliders; ship queue and research warnings still apply.
 
 ## Diplomacy
 
@@ -830,8 +847,9 @@ counter-offer budgets.
 
 | Action                     | Effect                                                                                       |
 | -------------------------- | -------------------------------------------------------------------------------------------- |
-| Send credits               | Positive: `min(10, round2(amount / opponent_income * 2))`                                    |
-| Share technology           | Positive: based on tech cost and opponent research level                                     |
+| Gift: credits              | Positive: `min(10, round2(amount / opponent_income * 2))`                                    |
+| Gift: technology           | Positive: based on tech cost and opponent research level                                     |
+| Gift: planet               | Positive: `planetCompensationValue(population, recipient_income, special)`                   |
 | Trade technology           | Positive or zero: based on offer vs required cost                                            |
 | Trade agreement            | +2.5 on formation; ongoing trade income improves standing like a credit gift                 |
 | Combat (own losses)        | Negative: `-standingDeltaFromCredits(pp_lost / 0.5, own_income)` (destroyed ships only)      |
@@ -844,6 +862,15 @@ Combat outcomes never grant a positive attacker-loss bonus: losing an attack
 does not increase the defender's standing. Unarmed ships never count as
 attackers, and surrender encounters do not trigger joint-attack bonuses.
 
+### Gifts
+
+The diplomacy offer card defaults to **Gift (no treaty)**. A gift immediately
+transfers any combination of credits, technologies, and/or planets to the
+opponent without forming a treaty, rolling acceptance, or creating a counter
+offer. Gifts use the same asset valuation, transfer rules, and standing gains
+as treaty sweeteners; an empty gift is rejected. Gifting requires Diplomatic
+Protocols (Sociology level 1).
+
 ### Tribute
 
 A tribute agreement is a multi-turn diplomatic pact where one player pays
@@ -851,7 +878,7 @@ credits each turn to another.
 
 **Offering tribute:**
 
-- From the diplomacy modal, set a per-turn credit amount and duration (1-10 turns).
+- From the diplomacy offer card, select Tribute and set a per-turn credit amount and duration (1-10 turns).
 - Amount per turn is capped at 100% of your net credits income (planet credit generation minus ship upkeep).
 - You must have enough credits for the full tribute (`amount × duration`).
 - Cannot offer tribute while at war (standing < -30 with the opponent).
@@ -904,6 +931,20 @@ sweetener, and treaty-effect rules, without a dialog:
 - **War declarations** are informational only. The dialog has a single
   **Acknowledge** button; there is no option to decline, counter, or prevent
   hostilities. Acknowledging applies the war declaration and resumes the turn.
+  Declaring war lowers both players' standing toward each other, and an AI will
+  not seek peace until its war commitment has elapsed.
+- Offensive AI wars, treaty breaks, invasions, and extra troop-transport builds
+  require an approved cost-benefit campaign: diplomatic planet value must exceed
+  projected ship losses, troop losses, lost trade income over 10 turns, and
+  diplomatic transition penalties. Standing loss caused by the defender losing a
+  planet is not charged against the campaign. Wars against an attacker that is
+  already attacking the AI are exempt.
+- Approved offensive campaigns persist their initial target planets. The AI
+  pursues those targets across turns, allocates multiple troop transports as
+  needed, uses FTL transports for cross-system attacks, and reloads reusable
+  FTL hulls from regular transports. It may append new targets after capturing
+  the first target while still winning, and abandons the campaign after
+  sustained can-win failure (`campaignAbandonHysteresisTurns`, default 3).
 - **Non-war offers** show the proposed treaty, any compensation, and the
   consequences of acceptance. The player can accept, decline, or make one
   counter-offer.
@@ -946,8 +987,41 @@ using the same sigmoid shape as treaty acceptance:
 `probability = clamp(1 / (1 + exp(-k × (adjusted_budget - net_ai_cost))), 0.01, 0.99)`
 (at zero margin the chance is 50%). Each offer allows one counter attempt; on
 rejection the original offer remains available. The same sweetener rules,
-valuation, acceptance check, and treaty effects apply to AI-vs-AI offers, which
-resolve automatically without a dialog.
+valuation, and treaty effects apply to AI-vs-AI offers, which resolve
+automatically without a dialog. AI-vs-AI acceptance is deterministic (accepted
+when effective standing meets the treaty threshold); human-facing offers keep
+the probabilistic acceptance roll.
+
+**Player-initiated offers and AI counter-offers.** The diplomacy modal uses a
+single offer card with a dropdown for Gift (default, no treaty), Tribute, Trade
+Technology (when tradeable technology exists), and treaty types. When the
+player proposes a treaty, they may attach compensation using the same
+credits/technologies/planets valuation and transfer rules. The acceptance roll
+uses effective standing `clampStanding(standing + sweetener_value)` with the
+player's Sociology treaty threshold factor; on acceptance the compensation is
+transferred with the treaty.
+
+If a non-war player offer is rejected, the AI responds with a counter-offer
+sized for a 95% acceptance chance (`treaty_counter_target_probability`). It
+prefers the requested treaty and extends the player's existing offer with the
+cheapest additional assets until the target chance is met. If the player's
+available assets cannot reach the target for that treaty even if everything is
+offered, the AI counters with the highest valid lower treaty tier that can
+reach the target; the counter includes the total compensation required for the
+counter treaty. If no valid treaty tier can reach the target, the AI declines
+and reports the best achievable acceptance chance with all player assets.
+
+Taking an AI counter-offer re-validates the assets and the 95% target chance,
+then applies the treaty deterministically (100% acceptance). The negotiated
+terms include the counter treaty type, the required total compensation, and the
+additional assets to add to the player's original offer.
+
+**Breaking agreements.** `POST /api/break_treaty` requires an explicit
+`treatyType` for the agreement being broken (the active diplomatic treaty or
+`trade`). Breaking trade while a diplomatic treaty exists leaves the treaty
+intact, and breaking the diplomatic treaty while trade is active preserves the
+trade agreement. Future independent agreement types use the same explicit
+`treatyType` API shape.
 
 For accepted combat-blocking AI offers, standing ramps in both directions each
 turn from its current value toward `acceptance_threshold + formation_bonus`

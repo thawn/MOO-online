@@ -21,6 +21,7 @@
     getSelectedPlanetForStar,
     queueStarUpdate,
     queuePlanetUpdate,
+    pendingPlanetUpdates,
     replayStore,
     ownShips,
     turn,
@@ -82,6 +83,11 @@
     computeIsColonizable,
   } from './lib/economy.js';
   import { computeInterceptTargets, computeSelectedTroopCountFn } from './lib/combat.js';
+  import {
+    buildEffectivePlanetAllocations,
+    governedPlanetIdsFromAllocations,
+    slidersMapFromAllocations,
+  } from './lib/effectiveAllocations.js';
   import * as movementActions from './lib/app/movementActions.js';
   import * as wasteActions from './lib/app/wasteActions.js';
   import * as navActions from './lib/app/navActions.js';
@@ -411,7 +417,7 @@
     computeFleetTroops(troopPodShipsAtStar, $gameConfig.shipComponents)
   );
 
-  /** Set of planet IDs whose star systems contain enemy combat ships (blocks invasion). */
+  /** Set of planet IDs whose star systems contain opponent combat ships (blocks invasion). */
   const enemyCombatPlanetIds = $derived(
     computeEnemyCombatPlanetIds(
       $ownedPlanets,
@@ -419,7 +425,8 @@
       $detectedShips,
       $gameConfig.shipComponents,
       $ownShips,
-      $currentPlayerId
+      $currentPlayerId,
+      $diplomaticStatesStore
     )
   );
 
@@ -437,8 +444,32 @@
     );
   });
 
+  // Effective allocation derived
+  const effectivePlanetAllocations = $derived.by(() => {
+    if (!$currentPlayerData) return {};
+    return buildEffectivePlanetAllocations({
+      planets: $ownedPlanets,
+      stars: $stars,
+      player: $currentPlayerData,
+      planetSpecials: $gameConfig.planetSpecials,
+      planetEnvironments: $gameConfig.planetEnvironments,
+      planetSizes: $gameConfig.planetSizes,
+      techBonuses: $gameConfig.techBonuses,
+      livePlanetSliders,
+      pendingPlanetUpdates: $pendingPlanetUpdates,
+    });
+  });
+  const effectivePlanetSliders = $derived(slidersMapFromAllocations(effectivePlanetAllocations));
+  const governedPlanetIds = $derived(governedPlanetIdsFromAllocations(effectivePlanetAllocations));
+  const effectiveOwnedPlanets = $derived(
+    $ownedPlanets.map((planet) => {
+      const allocation = effectivePlanetAllocations[planet.id];
+      return allocation ? { ...planet, ...allocation.sliders, focus: allocation.focus } : planet;
+    })
+  );
+
   // Economy derived
-  const allPlanetsForEconomy = $derived([...$ownedPlanets, ...$exploredPlanets]);
+  const allPlanetsForEconomy = $derived([...effectiveOwnedPlanets, ...$exploredPlanets]);
 
   const tradeIncomePerTurn = $derived(
     Object.values($tradeIncomeByPlanet).reduce((sum, income) => sum + income, 0)
@@ -447,7 +478,7 @@
   const creditsIncomePerTurn = $derived(
     computeCreditsIncomePerTurn(
       $currentPlayerData,
-      $ownedPlanets,
+      effectiveOwnedPlanets,
       allPlanetsForEconomy,
       $ownShips,
       $gameConfig.planetSpecials,
@@ -462,7 +493,7 @@
     computeEmergencyFundingPpByStarMap(
       $currentPlayerData,
       creditsIncomePerTurn,
-      $ownedPlanets,
+      effectiveOwnedPlanets,
       $gameConfig.planetSpecials,
       $researchState
     )
@@ -472,7 +503,7 @@
   const tradeGoodsIncomePerTurn = $derived(
     computeTradeGoodsIncome(
       $currentPlayerData,
-      $ownedPlanets,
+      effectiveOwnedPlanets,
       $ownShips,
       $gameConfig.shipBuildQueues,
       $gameConfig.planetSpecials,
@@ -498,12 +529,12 @@
     return creditsIncomePerTurn + tradeGoodsIncomePerTurn - tributeOutgoing;
   });
 
-  /** Live research output incorporating local slider overrides */
+  /** Live research output incorporating manual and governor allocations */
   const liveResearchPerTurn = $derived(
     computeLiveResearchPerTurn(
       $currentPlayerData,
       $ownedPlanets,
-      livePlanetSliders,
+      effectivePlanetSliders,
       $gameConfig.planetSpecials,
       $researchState
     )
@@ -624,6 +655,12 @@
     },
     set livePlanetSliders(v) {
       livePlanetSliders = v;
+    },
+    get planetAllocations() {
+      return effectivePlanetAllocations;
+    },
+    get governedPlanetIds() {
+      return governedPlanetIds;
     },
     get researchOpen() {
       return researchOpen;
@@ -1237,6 +1274,7 @@
               detectedShips={$detectedShips}
               opponents={$opponents}
               stars={$stars}
+              planetAllocations={effectivePlanetAllocations}
               diplomaticStates={$diplomaticStatesStore}
               onClose={() => {
                 planetsOpen = false;
@@ -1289,7 +1327,8 @@
           {playerColors}
           stars={$stars}
           gameConfig={$gameConfig}
-          {livePlanetSliders}
+          livePlanetSliders={effectivePlanetSliders}
+          planetAllocations={effectivePlanetAllocations}
           {selectedShipId}
           {reachableStarIds}
           {emergencyFundingPpByStar}

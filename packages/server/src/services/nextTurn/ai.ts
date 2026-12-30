@@ -9,13 +9,18 @@ import { PlayerResearchAllocationRepo } from '../../db/repositories/PlayerResear
 import { DiplomaticStatesRepo } from '../../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
 import { PendingTreatyOffersRepo } from '../../db/repositories/PendingTreatyOffersRepo.js';
+import { AiDiplomaticIntentsRepo } from '../../db/repositories/AiDiplomaticIntentsRepo.js';
+import { AiAttackCampaignsRepo } from '../../db/repositories/AiAttackCampaignsRepo.js';
 import { buildSweetenerBundle, totalSweetenerCapacity } from '../treatyNegotiation.js';
 import { resolveStrategy } from '../../ai/strategies.js';
+import { resolveAiConfigForPlayer } from '../../ai/config.js';
 import { applyAiAction } from '../../ai/applier.js';
 import {
   calculatePlanetStats,
   calculateResearchOutput,
   computeTechBonuses,
+  computeTotalCreditGeneration,
+  computeTradeIncome,
   computeVisibleShips,
   computeVisibleTechIds,
   getCategoryLevelCost,
@@ -36,6 +41,7 @@ import type {
   TreatyBreakEvent,
   TreatyBreakReason,
 } from '@mooo/shared';
+import { advanceDiplomaticIntents, reconcileAttackCampaigns } from '@mooo/ai';
 import type { AiGameState, AiAction, AiConfig, AiOpponent } from '@mooo/ai';
 import type { SharedConfig, PlayerTechData } from './types.js';
 import type { ServiceResult } from '../types.js';
@@ -171,6 +177,42 @@ export async function buildAiGameState(
   }
 
   const aiBattleResults = prevBattlesByOwnerId.get(aiPlayer.id) ?? [];
+  const aiCreditIncomePerTurn = computeTotalCreditGeneration(
+    aiPlanets,
+    aiPlayer,
+    sharedConfig.planetSpecials,
+    techBonuses
+  );
+  const aiTreaties = await TreatiesRepo.getPlayerTreaties(aiPlayer.id);
+  const tradePairs = [...aiTreaties.entries()]
+    .filter(([, treaty]) => treaty.tradeActive)
+    .map(([opponentId]) => ({
+      player1Id: Math.min(aiPlayer.id, opponentId),
+      player2Id: Math.max(aiPlayer.id, opponentId),
+    }));
+  const techBonusesByPlayer = new Map(
+    allPlayers.map((player) => [player.id, playerTechData.get(player.id)?.techBonuses ?? {}])
+  );
+  const aiTradeIncome = computeTradeIncome(
+    allPlanets,
+    allPlayers,
+    sharedConfig.stars,
+    tradePairs,
+    sharedConfig.planetSpecials,
+    techBonusesByPlayer
+  );
+  const aiTradeIncomeFromPartners = aiTradeIncome.byPartner.get(aiPlayer.id);
+  const tradeIncomeByOpponent: Record<string, number> = {};
+  for (const [opponentId, treaty] of aiTreaties) {
+    tradeIncomeByOpponent[String(opponentId)] = treaty.tradeActive
+      ? (aiTradeIncomeFromPartners?.get(opponentId) ?? 0)
+      : 0;
+  }
+  const defaultShipDesigns = await ShipDesignsRepo.getDefaultDesigns();
+  const galaxyDesigns = await ShipDesignsRepo.getAll();
+  const techNamesByPlayer = Object.fromEntries(
+    allPlayers.map((player) => [String(player.id), playerTechData.get(player.id)?.techNames ?? []])
+  );
 
   const lastTurnPlanetsLost = (() => {
     const lostPlanetIds = new Set<number>();
@@ -251,6 +293,16 @@ export async function buildAiGameState(
     warState: aiWarStateResolved,
     battleResults: aiBattleResults,
     lastTurnPlanetsLost,
+    creditIncomePerTurn: aiCreditIncomePerTurn,
+    tradeIncomeByOpponent,
+    defaultShipDesigns,
+    galaxyShipDesignNames: [
+      ...new Set([...galaxyDesigns.map((d) => d.name), ...defaultShipDesigns.map((d) => d.name)]),
+    ],
+    techNamesByPlayer,
+    attackCampaigns: [...(await AiAttackCampaignsRepo.getForPlayer(aiPlayer.id)).values()].map(
+      ({ playerId: _playerId, ...campaign }) => campaign
+    ),
     diplomaticStates: await buildDiplomaticStates(
       aiPlayer.id,
       allShips,
@@ -271,6 +323,7 @@ async function buildDiplomaticStates(
 ): Promise<AiGameState['diplomaticStates']> {
   const diploEntries = await DiplomaticStatesRepo.getAllEntries(playerId);
   const treaties = await TreatiesRepo.getPlayerTreaties(playerId);
+  const intents = await AiDiplomaticIntentsRepo.getForPlayer(playerId);
   const diplomaticStates: AiGameState['diplomaticStates'] = [];
   const isUnderAttack = (opponentId: number): boolean => {
     for (const ship of allShips) {
@@ -285,6 +338,7 @@ async function buildDiplomaticStates(
   };
   for (const [opponentId, _entry] of diploEntries) {
     const treaty = treaties.get(opponentId);
+    const intent = intents.get(opponentId);
     const { standing, previousStanding } = await DiplomaticStatesRepo.getStandingPair(
       opponentId,
       playerId
@@ -297,12 +351,14 @@ async function buildDiplomaticStates(
       tradeActive: treaty?.tradeActive,
       lastProposalTurn:
         treaty?.lastProposalTurn ?? (await TreatiesRepo.getLastProposalTurn(playerId, opponentId)),
-      lastStandingImprovedTurn:
-        treaty?.lastStandingImprovedTurn ??
-        (await TreatiesRepo.getStandingImprovedTurn(playerId, opponentId)),
       treatyLocked: (treaty?.goodwillTurnsRemaining ?? 0) > 0,
       sweetenerCapacity: await totalSweetenerCapacity(playerId, opponentId),
       underAttack: isUnderAttack(opponentId),
+      posture: intent?.posture ?? 'neutral',
+      pendingPosture: intent?.pendingPosture,
+      pendingPostureTurns: intent?.pendingPostureTurns ?? 0,
+      postureChangedTurn: intent?.postureChangedTurn ?? 0,
+      treatyCreatedTurn: treaty?.createdTurn,
     });
   }
   return diplomaticStates;
@@ -332,6 +388,45 @@ export interface PlannedAiTurn {
   prevBattlesByOwnerId: Map<number, BattleReport[]>;
 }
 
+/** Advance and persist persistent AI diplomatic postures before planning actions. */
+async function updateDiplomaticIntents(state: AiGameState, config: AiConfig): Promise<void> {
+  const updates = advanceDiplomaticIntents(state, config);
+  for (const update of updates) {
+    await AiDiplomaticIntentsRepo.upsert({
+      playerId: state.player.id,
+      opponentId: update.opponentId,
+      posture: update.posture,
+      pendingPosture: update.pendingPosture,
+      pendingPostureTurns: update.pendingPostureTurns,
+      postureChangedTurn: update.postureChangedTurn,
+    });
+    const dip = state.diplomaticStates.find((d) => d.opponentId === update.opponentId);
+    if (dip) {
+      dip.posture = update.posture;
+      dip.pendingPosture = update.pendingPosture;
+      dip.pendingPostureTurns = update.pendingPostureTurns;
+      dip.postureChangedTurn = update.postureChangedTurn;
+    }
+  }
+}
+
+/** Reconcile and persist AI attack campaign lifecycles before strategy planning. */
+async function updateAttackCampaigns(state: AiGameState, config: AiConfig): Promise<void> {
+  const updates = reconcileAttackCampaigns(state, config);
+  for (const update of updates) {
+    await AiAttackCampaignsRepo.upsert({
+      playerId: state.player.id,
+      ...update.campaign,
+    });
+    if (!state.attackCampaigns) state.attackCampaigns = [];
+    const index = state.attackCampaigns.findIndex(
+      (campaign) => campaign.opponentId === update.opponentId
+    );
+    if (index >= 0) state.attackCampaigns[index] = update.campaign;
+    else state.attackCampaigns.push(update.campaign);
+  }
+}
+
 /**
  * Build AI states and choose actions without applying them.
  * Allows a turn to pause on AI treaty proposals before any state changes.
@@ -357,6 +452,7 @@ export async function planAiTurns(
 
   const allPlanets = await PlanetsRepo.getAll();
   const plans: PlannedAiTurn[] = [];
+  const plannedDesignNames: string[] = [];
 
   for (const aiPlayer of aiPlayers) {
     try {
@@ -368,8 +464,19 @@ export async function planAiTurns(
         allPlanets,
         players
       );
-      const strategy = resolveStrategy(aiPlayer, options.configForPlayer?.(aiPlayer));
+      if (plannedDesignNames.length > 0) {
+        aiGameState.galaxyShipDesignNames = [
+          ...new Set([...(aiGameState.galaxyShipDesignNames ?? []), ...plannedDesignNames]),
+        ];
+      }
+      const aiConfig = options.configForPlayer?.(aiPlayer) ?? resolveAiConfigForPlayer(aiPlayer);
+      await updateDiplomaticIntents(aiGameState, aiConfig);
+      await updateAttackCampaigns(aiGameState, aiConfig);
+      const strategy = resolveStrategy(aiPlayer, aiConfig);
       const aiActions = await strategy.chooseActions(aiGameState);
+      for (const action of aiActions) {
+        if (action.type === 'createShipDesign') plannedDesignNames.push(action.name);
+      }
       if (aiActions.length > 0) {
         plans.push({ aiPlayer, actions: aiActions, prevBattlesByOwnerId });
       }
@@ -421,6 +528,24 @@ export async function stagePendingTreatyOffers(
             currentTurn,
             sweeteners
           );
+          if (action.treatyType === 'war' && action.attackTargets?.length) {
+            const existingCampaign = await AiAttackCampaignsRepo.get(
+              plan.aiPlayer.id,
+              currentPlayerId
+            );
+            await AiAttackCampaignsRepo.upsert({
+              playerId: plan.aiPlayer.id,
+              opponentId: currentPlayerId,
+              targetPlanets: action.attackTargets,
+              status: 'pending',
+              capturedInitialTargets: 0,
+              unwinnableTurns: 0,
+              createdTurn: existingCampaign?.createdTurn ?? currentTurn,
+              updatedTurn: currentTurn,
+              abandonedTurn: 0,
+              abandonReason: '',
+            });
+          }
           await TreatiesRepo.setLastProposalTurn(
             plan.aiPlayer.id,
             currentPlayerId,
@@ -503,6 +628,26 @@ async function applyAiActions(
       }
     }
     const result = await applyAiAction(aiPlayerId, action);
+    if (
+      action.type === 'offerTreaty' &&
+      action.treatyType === 'war' &&
+      action.attackTargets?.length &&
+      result?.ok
+    ) {
+      const existingCampaign = await AiAttackCampaignsRepo.get(aiPlayerId, action.opponentId);
+      await AiAttackCampaignsRepo.upsert({
+        playerId: aiPlayerId,
+        opponentId: action.opponentId,
+        targetPlanets: action.attackTargets,
+        status: 'active',
+        capturedInitialTargets: 0,
+        unwinnableTurns: 0,
+        createdTurn: existingCampaign?.createdTurn ?? 0,
+        updatedTurn: existingCampaign?.updatedTurn ?? 0,
+        abandonedTurn: 0,
+        abandonReason: '',
+      });
+    }
     onAiActionApplied?.(aiPlayerId, action, result);
   }
 

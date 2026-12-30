@@ -50,6 +50,7 @@ function makeCtx(overrides: Partial<WasteCx> = {}): WasteCx {
     wasteModalOpen: false,
     wasteHighlightCat: null,
     livePlanetSliders: {},
+    planetAllocations: {},
     activeTab: 'map',
     researchOpen: false,
     settingsAutoFixEcology: false,

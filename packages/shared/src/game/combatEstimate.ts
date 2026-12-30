@@ -7,15 +7,17 @@
  * These functions are pure — no side effects, no DB access.
  */
 
-import type { Ship, ShipComponent, ShipSpotted } from '../types/ship.js';
+import type { Ship, ShipComponent, ShipHullSize, ShipSpotted } from '../types/ship.js';
 import type { Star } from '../types/star.js';
 import type { WarState } from '../types/api.js';
 import {
   computeShipAttack,
+  computeShipHP,
   computeComponentsTroopCapacity,
   designTroopCapacity,
 } from '../config/shipComponents.js';
 import { resolveGroundCombat } from './groundCombat.js';
+import { resolveLocationCombatWithDefense } from './planetaryDefense.js';
 import { starDistance } from './shipMovement.js';
 
 /** Fixed RNG seed for deterministic planning. */
@@ -204,4 +206,200 @@ export function computeThreatLevel(input: ThreatEstimateInput): number {
   }
 
   return level;
+}
+
+// ─── Ground Assault Requirements ──────────────────────────────────────────
+
+export interface GroundAssaultEstimate {
+  viable: boolean;
+  /** Minimum attacking troops needed to win under deterministic planning RNG. */
+  requiredTroops: number;
+  attackerSurvivors: number;
+  troopLosses: number;
+  rounds: number;
+}
+
+/**
+ * Find the minimum attacking troops needed for a deterministic ground-combat
+ * victory, then return the projected survivors and losses for that force.
+ */
+export function estimateMinimumInvasionTroops(
+  attackerTroopAttack: number,
+  defenderTroops: number,
+  defenderTroopAttack: number,
+  planetDefense: number
+): GroundAssaultEstimate {
+  const evaluate = (troops: number) =>
+    estimateInvasionFeasibility(
+      troops,
+      attackerTroopAttack,
+      defenderTroops,
+      defenderTroopAttack,
+      planetDefense
+    );
+
+  let upper = Math.max(1, defenderTroops * 4 + planetDefense * 4 + 1);
+  while (!evaluate(upper).viable && upper < 100000) upper *= 2;
+  if (!evaluate(upper).viable) {
+    return {
+      viable: false,
+      requiredTroops: 0,
+      attackerSurvivors: 0,
+      troopLosses: 0,
+      rounds: 0,
+    };
+  }
+
+  // Deterministic ground combat is not strictly monotonic in attacker count
+  // (round-count changes can create small non-viable pockets near the
+  // threshold), so find the first winning force with an upward scan instead
+  // of binary-searching. Cap the number of probes for very large forces.
+  const step = Math.max(0.01, upper / 10000);
+  let previous = 0;
+  for (let probe = step; probe <= upper + step; probe += step) {
+    const troops = Number(probe.toFixed(2));
+    if (troops <= 0) continue;
+    if (!evaluate(troops).viable) {
+      previous = probe;
+      continue;
+    }
+
+    // Refine the interval where the first win was found to at least 0.01.
+    if (step > 0.01) {
+      const fineStep = Math.min(0.01, step / 10);
+      for (let fine = previous + fineStep; fine <= probe + 1e-9; fine += fineStep) {
+        const candidate = Number(fine.toFixed(2));
+        if (candidate <= 0) continue;
+        const result = evaluate(candidate);
+        if (result.viable) {
+          return {
+            viable: true,
+            requiredTroops: candidate,
+            attackerSurvivors: result.attackerSurvivors,
+            troopLosses: Math.max(0, candidate - result.attackerSurvivors),
+            rounds: result.rounds,
+          };
+        }
+      }
+    }
+
+    const result = evaluate(troops);
+    return {
+      viable: true,
+      requiredTroops: troops,
+      attackerSurvivors: result.attackerSurvivors,
+      troopLosses: Math.max(0, troops - result.attackerSurvivors),
+      rounds: result.rounds,
+    };
+  }
+
+  return {
+    viable: false,
+    requiredTroops: 0,
+    attackerSurvivors: 0,
+    troopLosses: 0,
+    rounds: 0,
+  };
+}
+
+// ─── Space Battle Losses ──────────────────────────────────────────────────
+
+export interface SpaceBattleEstimateInput {
+  attackers: Ship[];
+  defenders: Ship[];
+  componentConfigs: ShipComponent[];
+  hullConfigs: ShipHullSize[];
+  planetDefenses?: Array<{
+    planetId: number;
+    planetName: string;
+    ownerId: number;
+    defense: number;
+  }>;
+  starName: string;
+  starId: number;
+  playerTechNames?: Map<number, string[]>;
+  surrenderChances?: Record<number, number>;
+  xenoFriendliness?: Record<number, number>;
+  rng?: () => number;
+}
+
+export interface SpaceBattleEstimate {
+  attackerWon: boolean;
+  attackerLostShipIds: number[];
+  defenderLostShipIds: number[];
+  attackerSurvivors: Ship[];
+  defenderSurvivors: Ship[];
+  defenseRemaining: Record<number, number>;
+}
+
+/**
+ * Deterministic space-battle estimate including planetary defenses.
+ * Returns own/defender ship IDs lost plus whether any defender or orbital
+ * defense remains after the battle.
+ */
+export function estimateSpaceBattleLosses(input: SpaceBattleEstimateInput): SpaceBattleEstimate {
+  const planetDefenses = input.planetDefenses ?? [];
+  const normalize = (ship: Ship): Ship => {
+    const hp =
+      Number.isFinite(ship.hp) && ship.hp > 0
+        ? ship.hp
+        : Number.isFinite(ship.max_hp) && ship.max_hp > 0
+          ? ship.max_hp
+          : Math.max(
+              1,
+              ship.design
+                ? computeShipHP(
+                    ship.design.hull_size,
+                    ship.design.components,
+                    input.hullConfigs,
+                    input.componentConfigs
+                  )
+                : 1
+            );
+    const maxHp = Number.isFinite(ship.max_hp) && ship.max_hp > 0 ? ship.max_hp : hp;
+    return { ...ship, hp, max_hp: maxHp };
+  };
+  const normalizedAttackers = input.attackers.map(normalize);
+  const normalizedDefenders = input.defenders.map(normalize);
+  const ships = [...normalizedAttackers, ...normalizedDefenders];
+  const result = resolveLocationCombatWithDefense(
+    ships,
+    input.componentConfigs,
+    input.hullConfigs,
+    input.starName,
+    input.starId,
+    planetDefenses,
+    input.surrenderChances ?? {},
+    input.xenoFriendliness ?? {},
+    input.rng ?? PLANNING_RNG,
+    input.playerTechNames ?? new Map(),
+    new Set(),
+    undefined
+  );
+
+  const survivorIds = new Set(result.survivors.map((ship) => ship.id));
+  const attackerIds = new Set(normalizedAttackers.map((ship) => ship.id));
+  const defenderIds = new Set(normalizedDefenders.map((ship) => ship.id));
+  const attackerSurvivors = result.survivors.filter((ship) => attackerIds.has(ship.id));
+  const defenderSurvivors = result.survivors.filter((ship) => defenderIds.has(ship.id));
+  const attackerLostShipIds = normalizedAttackers
+    .filter((ship) => !survivorIds.has(ship.id))
+    .map((ship) => ship.id);
+  const defenderLostShipIds = normalizedDefenders
+    .filter((ship) => !survivorIds.has(ship.id))
+    .map((ship) => ship.id);
+  const defenseRemaining = Object.fromEntries(
+    planetDefenses.map((pd) => [pd.planetId, result.defenseRemaining[pd.planetId] ?? pd.defense])
+  );
+  const defendersRemain =
+    defenderSurvivors.length > 0 || Object.values(defenseRemaining).some((value) => value > 0);
+
+  return {
+    attackerWon: !defendersRemain,
+    attackerLostShipIds,
+    defenderLostShipIds,
+    attackerSurvivors,
+    defenderSurvivors,
+    defenseRemaining,
+  };
 }

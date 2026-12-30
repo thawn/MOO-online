@@ -16,7 +16,7 @@ vi.mock('../galaxy/generator.js', () => ({ generateGalaxy: vi.fn() }));
 
 import { pool } from '../db/connection.js';
 import { PlayersRepo, seedMinimalGame } from './integrationFixtures.js';
-import { sendCredits } from '../services/sendCredits.js';
+import { sendGift } from '../services/sendGift.js';
 import { offerTreaty } from '../services/offerTreaty.js';
 import { storeResearch } from '../services/storeResearch.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
@@ -34,7 +34,7 @@ describe('Sociology server integration', () => {
   });
 
   it('gates peaceful action initiation until Sociology level 1', async () => {
-    const blocked = await sendCredits(1, 2, 100);
+    const blocked = await sendGift(1, 2, { credits: 100, techIds: [], planetIds: [] });
     expect(blocked.ok).toBe(false);
     if (!blocked.ok) expect(blocked.status).toBe(403);
 
@@ -45,7 +45,7 @@ describe('Sociology server integration', () => {
     expect(war.ok).toBe(true);
 
     await PlayersRepo.updateColumnForOwner(1, 1, 'diplomacy_enabled', 1);
-    const allowed = await sendCredits(1, 2, 100);
+    const allowed = await sendGift(1, 2, { credits: 100, techIds: [], planetIds: [] });
     expect(allowed.ok).toBe(true);
   });
 

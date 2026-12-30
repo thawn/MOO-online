@@ -59,6 +59,8 @@ export interface WasteDetectionParams {
   hullSizes: ShipHullSize[];
   /** Component configs for ship cost calculation. */
   shipComponents: ShipComponent[];
+  /** Planet ids whose allocation is currently controlled by a governor. */
+  governedPlanetIds?: ReadonlySet<number>;
 }
 
 /**
@@ -84,12 +86,16 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
     techBonuses,
     hullSizes,
     shipComponents,
+    governedPlanetIds,
   } = params;
 
   const warnings: WasteWarning[] = [];
   const tfLevel = player.terraform_level;
 
   for (const planet of planets) {
+    // Governors own their planet allocation; allocation waste warnings are for
+    // player-controlled sliders only.
+    if (governedPlanetIds?.has(planet.id)) continue;
     const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
 
     // Check industry at max

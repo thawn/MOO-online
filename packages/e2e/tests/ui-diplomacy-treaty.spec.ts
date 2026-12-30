@@ -36,7 +36,7 @@ test('a declined treaty upgrade leaves the existing pact visible', async ({ requ
   const modal = page.getByRole('dialog', { name: 'Diplomacy' });
   await expect(modal.locator('.state-badge')).toHaveText('Non-Aggression Pact');
   await expect(modal.getByText('Active: Non-Aggression Pact')).toBeVisible();
-  await modal.locator('.treaty-row select').selectOption('mutual_defense');
+  await modal.locator('.offer-card select').selectOption('mutual_defense');
   await modal.getByRole('button', { name: 'Propose Treaty' }).click();
   await expect(modal.getByText('Mutual Defense Pact offer declined.')).toBeVisible();
   await expect(modal.getByText('Active: Non-Aggression Pact')).toBeVisible();
@@ -177,6 +177,104 @@ test('trade and a non-aggression pact can be displayed and broken independently'
   await expect(modal.getByText('Treaty broken. Standing -5.')).toBeVisible();
   await expect(modal.getByText('Active: Trade Agreement')).toHaveCount(0);
   await expect(modal.getByText('Active: Non-Aggression Pact')).toBeVisible();
+});
+
+test('main treaty break sends explicit treaty type', async ({ request, page }) => {
+  await seedTestGalaxy(request);
+  await page.route('**/api/get_player_game_data', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.diplomaticStates[0].treaty = 'non_aggression';
+    body.diplomaticStates[0].tradeActive = false;
+    await route.fulfill({ response, json: body });
+  });
+  let breakPayload: any;
+  await page.route('**/api/break_treaty', async (route) => {
+    breakPayload = route.request().postDataJSON();
+    await route.fulfill({ json: { message: 'Treaty broken.', penalty: -15 } });
+  });
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  await page.locator('header').getByRole('button', { name: 'Players' }).click();
+  await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
+  const modal = page.getByRole('dialog', { name: 'Diplomacy' });
+  await modal.getByRole('button', { name: 'Break Treaty (-15 standing)' }).click();
+  expect(breakPayload).toEqual({
+    currentPlayer: 1,
+    opponentId: 2,
+    treatyType: 'non_aggression',
+  });
+});
+
+test('offer card defaults to gift and offers tribute', async ({ request, page }) => {
+  await seedTestGalaxy(request);
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  await page.locator('header').getByRole('button', { name: 'Players' }).click();
+  await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
+  const modal = page.getByRole('dialog', { name: 'Diplomacy' });
+  const actionSelect = modal.locator('.offer-card.player .offer-treaty-row select');
+  await expect(actionSelect).toHaveValue('gift');
+  await expect(actionSelect.locator('option').filter({ hasText: 'Gift (no treaty)' })).toHaveCount(
+    1
+  );
+  await expect(actionSelect.locator('option').filter({ hasText: 'Tribute' })).toHaveCount(1);
+  await actionSelect.selectOption('tribute');
+  await expect(modal.getByRole('button', { name: 'Offer Tribute' })).toBeVisible();
+});
+
+test('cooldown banner disables blocked treaty options but keeps sweetener editing', async ({
+  request,
+  page,
+}) => {
+  await seedTestGalaxy(request);
+  let breakCounter = 0;
+  await page.route('**/api/offer_treaty', async (route) => {
+    const payload = route.request().postDataJSON();
+    if (payload.treatyType === 'non_aggression' && breakCounter === 0) {
+      breakCounter++;
+      await route.fulfill({
+        json: {
+          message: 'Non-aggression Pact treaty offer declined.',
+          accepted: false,
+          treatyType: 'non_aggression',
+          standingDelta: 0,
+        },
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.route('**/api/send_gift', async (route) => {
+    await route.fulfill({ json: { message: 'Gift sent.', standingDelta: 5 } });
+  });
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  await page.locator('header').getByRole('button', { name: 'Players' }).click();
+  await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
+  const modal = page.getByRole('dialog', { name: 'Diplomacy' });
+  const card = modal.locator('.offer-card.player');
+  const actionSelect = card.locator('.offer-treaty-row select');
+  await actionSelect.selectOption('non_aggression');
+  await expect(modal.locator('.cooldown-banner')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Propose Treaty' }).click();
+
+  await expect(modal.locator('.cooldown-banner')).toBeVisible();
+  await expect(modal.locator('.cooldown-banner')).toContainText('Treaty cooldown active');
+  await expect(modal.locator('.cooldown-banner')).not.toContainText('lift the cooldown');
+  await expect(card.getByLabel(/Your credits/)).toBeEnabled();
+  await expect(actionSelect.locator('option[value="non_aggression"]')).toBeDisabled();
+  await expect(actionSelect.locator('option[value="war"]')).toBeEnabled();
+
+  await actionSelect.selectOption('gift');
+  await expect(card.locator('.offer-treaty-row select')).toHaveValue('gift');
+  await expect(actionSelect.locator('option[value="alliance"]')).toBeDisabled();
+
+  await card.getByLabel(/Your credits/).fill('50');
+  await card.getByRole('button', { name: 'Send Gift' }).click();
+  await expect(modal.getByText('Gift sent!', { exact: false })).toBeVisible();
+  await expect(modal.locator('.cooldown-banner')).toBeVisible();
+  await expect(actionSelect.locator('option[value="alliance"]')).toBeDisabled();
 });
 
 test('AI treaty offer opens a blocking dialog and resolves accept', async ({ request, page }) => {
@@ -365,5 +463,95 @@ test('player can counter an AI offer with a different treaty and sweeteners', as
       sweeteners: { credits: 100, techIds: [7], planetIds: [9] },
       playerSweeteners: { credits: 50, techIds: [8], planetIds: [10] },
     },
+  });
+});
+
+test('player-initiated offer shows AI counter-offer and accepts it at 100%', async ({
+  request,
+  page,
+}) => {
+  await seedTestGalaxy(request);
+  await page.route('**/api/treaty_negotiation_context', async (route) => {
+    await route.fulfill({
+      json: {
+        playerAssets: {
+          credits: 500,
+          techs: [{ id: 7, name: 'Fusion', cost: 100, standingValue: 5 }],
+          planets: [{ id: 9, name: 'Mars', population: 2, standingValue: 30 }],
+          recipientIncome: 100,
+        },
+        thresholdFactor: 1,
+      },
+    });
+  });
+  let offerPayload: any;
+  await page.route('**/api/offer_treaty', async (route) => {
+    offerPayload = route.request().postDataJSON();
+    await route.fulfill({
+      json: {
+        message: 'Non-aggression Pact treaty offer declined.',
+        accepted: false,
+        treatyType: 'non_aggression',
+        standingDelta: 0,
+        counterOffer: {
+          treatyType: 'non_aggression',
+          requestedTreatyType: 'non_aggression',
+          sweeteners: { credits: 350, techIds: [], planetIds: [] },
+          additionalSweeteners: { credits: 250, techIds: [], planetIds: [] },
+          value: 7,
+          additionalValue: 5,
+          targetAcceptanceChance: 0.95,
+          guaranteed: true,
+        },
+      },
+    });
+  });
+  let acceptPayload: any;
+  await page.route('**/api/accept_treaty_counter_offer', async (route) => {
+    acceptPayload = route.request().postDataJSON();
+    await route.fulfill({
+      json: {
+        message: 'Non-aggression Pact treaty established! Standing +7.',
+        accepted: true,
+        treatyType: 'non_aggression',
+        standingDelta: 7,
+      },
+    });
+  });
+
+  await page.goto(viteBaseUrl());
+  await waitForReady(page);
+  await page.locator('header').getByRole('button', { name: 'Players' }).click();
+  await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
+
+  const modal = page.getByRole('dialog', { name: 'Diplomacy' });
+  await expect(modal.getByText('Your offer')).toBeVisible();
+  const offerCard = modal.locator('.offer-card.player');
+  await offerCard.locator('select').selectOption('non_aggression');
+  await offerCard.getByLabel(/Your credits/).fill('100');
+  await offerCard.locator('.editor-check').filter({ hasText: 'Fusion' }).locator('input').check();
+  await expect(offerCard).toContainText('Acceptance chance:');
+  await expect(offerCard).toContainText('Offer value:');
+  await offerCard.getByRole('button', { name: 'Propose Treaty' }).click();
+
+  expect(offerPayload).toEqual({
+    currentPlayer: 1,
+    opponentId: 2,
+    treatyType: 'non_aggression',
+    sweeteners: { credits: 100, techIds: [7], planetIds: [] },
+  });
+
+  const counterCard = modal.locator('.offer-card.opponent');
+  await expect(counterCard).toContainText('AI counter-offer');
+  await expect(counterCard).toContainText('What else to add to your offer:');
+  await expect(counterCard).toContainText('guaranteed (100%)');
+  await counterCard.getByRole('button', { name: 'Accept Counter-Offer' }).click();
+  await expect(modal).toContainText('Non-Aggression Pact established!', { exact: false });
+
+  expect(acceptPayload).toEqual({
+    currentPlayer: 1,
+    opponentId: 2,
+    treatyType: 'non_aggression',
+    sweeteners: { credits: 350, techIds: [], planetIds: [] },
   });
 });

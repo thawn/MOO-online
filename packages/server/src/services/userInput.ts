@@ -5,6 +5,7 @@ import {
   isGovernorType,
   validateLockedSliders,
   validateSliderValue,
+  normalizeSliderValue,
   ensureSliderSum,
   type Sliders,
   type UserWritableTable,
@@ -17,7 +18,10 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { pool } from '../db/connection.js';
 import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
 import { fail, ok } from './types.js';
-import { applyGovernorAssignments } from './applyGovernorAssignments.js';
+import {
+  applyGovernorAssignments,
+  captureEffectivePlanetAllocations,
+} from './applyGovernorAssignments.js';
 import type { ServiceResult } from './types.js';
 
 const NUMERIC_SLIDER_COLUMNS = new Set<string>(SLIDER_KEYS);
@@ -25,6 +29,33 @@ const DEFENSE_TARGET_COLUMNS = new Set<string>([
   'governor_defense_target',
   'empire_governor_defense_target',
 ]);
+
+function bodyHasGovernorInput(body: Record<string, unknown>): boolean {
+  const planetRows = body.planets;
+  if (planetRows && typeof planetRows === 'object') {
+    for (const updates of Object.values(planetRows as Record<string, Record<string, unknown>>)) {
+      if (updates && ('governor' in updates || 'governor_defense_target' in updates)) return true;
+    }
+  }
+  const starRows = body.stars;
+  if (starRows && typeof starRows === 'object') {
+    for (const updates of Object.values(starRows as Record<string, Record<string, unknown>>)) {
+      if (updates && ('governor' in updates || 'governor_defense_target' in updates)) return true;
+    }
+  }
+  const playerRows = body.players;
+  if (playerRows && typeof playerRows === 'object') {
+    for (const updates of Object.values(playerRows as Record<string, Record<string, unknown>>)) {
+      if (
+        updates &&
+        ('empire_governor' in updates || 'empire_governor_defense_target' in updates)
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 export async function storeUserInput(
   currentPlayer: number,
@@ -35,6 +66,9 @@ export async function storeUserInput(
   const tables = Object.keys(body) as UserWritableTable[];
   const actingPlayer = await PlayersRepo.getById(currentPlayer);
   let governorAssignmentChanged = false;
+  const frozenAllocations = bodyHasGovernorInput(body)
+    ? await captureEffectivePlanetAllocations(currentPlayer)
+    : undefined;
 
   const result = await withTransaction(pool as unknown as PoolWithTransactions, async () => {
     for (const table of tables) {
@@ -49,6 +83,14 @@ export async function storeUserInput(
         const id = parseInt(idStr, 10);
         if (Number.isNaN(id)) continue;
         const updateRecord = updates as Record<string, unknown>;
+
+        if (table === 'planets') {
+          for (const key of SLIDER_KEYS) {
+            if (key in updateRecord && typeof updateRecord[key] === 'number') {
+              updateRecord[key] = normalizeSliderValue(updateRecord[key] as number);
+            }
+          }
+        }
 
         if (table === 'planets') {
           const hasSliderUpdate = SLIDER_KEYS.some((k) => k in updateRecord);
@@ -193,7 +235,7 @@ export async function storeUserInput(
   });
 
   if (result.ok && governorAssignmentChanged) {
-    await applyGovernorAssignments(currentPlayer);
+    await applyGovernorAssignments(currentPlayer, frozenAllocations);
   }
 
   return result;

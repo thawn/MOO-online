@@ -139,7 +139,7 @@ export const AI_DIFFICULTY_PRESETS: Record<AiDifficulty, DeepPartial<AiConfig>> 
     },
     diplomacy: {
       proposalStandingOffset: 4,
-      proposeProbabilityThreshold: 0.45,
+      proposeProbabilityThreshold: 0.55,
       upgradeProbabilityThreshold: 0.55,
       tradeProbabilityThreshold: 0.55,
       breakStandingOffset: 4,
@@ -205,7 +205,7 @@ export const AI_DIFFICULTY_PRESETS: Record<AiDifficulty, DeepPartial<AiConfig>> 
     },
     diplomacy: {
       proposalStandingOffset: 4,
-      proposeProbabilityThreshold: 0.45,
+      proposeProbabilityThreshold: 0.55,
       upgradeProbabilityThreshold: 0.55,
       tradeProbabilityThreshold: 0.55,
       breakStandingOffset: 4,

@@ -44,7 +44,42 @@ export interface AiGameState {
   battleResults: BattleReport[];
   lastTurnPlanetsLost: number;
   diplomaticStates: AiDiplomaticState[];
+  /** Own GDP-based credit income per turn (same basis as combat standing losses). */
+  creditIncomePerTurn?: number;
+  /** Current trade income received from each partner, keyed by player id. */
+  tradeIncomeByOpponent?: Record<string, number>;
+  /** Static default ship designs (used to value default troop transports). */
+  defaultShipDesigns?: Array<{ name: string; hull_size: string; components: string[] }>;
+  /** All ship design names across the galaxy, used for galaxy-wide unique AI design names. */
+  galaxyShipDesignNames?: string[];
+  /** Researched tech names per player, used to estimate planetary-defense stats. */
+  techNamesByPlayer?: Record<string, string[]>;
+  /** Persisted AI attack campaigns (active, pending, completed, abandoned). */
+  attackCampaigns?: AiAttackCampaignState[];
 }
+
+export type AttackCampaignStatus = 'pending' | 'active' | 'completed' | 'abandoned';
+
+export interface AttackCampaignTarget {
+  planetId: number;
+  starId: number;
+  origin: 'initial' | 'expansion';
+  addedTurn: number;
+}
+
+export interface AiAttackCampaignState {
+  opponentId: number;
+  targetPlanets: AttackCampaignTarget[];
+  status: AttackCampaignStatus;
+  capturedInitialTargets: number;
+  unwinnableTurns: number;
+  createdTurn: number;
+  updatedTurn: number;
+  abandonedTurn: number;
+  abandonReason: string;
+}
+
+export type AiDiplomaticPosture = 'neutral' | 'friendly' | 'hostile' | 'war' | 'seeking_peace';
 
 export interface AiDiplomaticState {
   opponentId: number;
@@ -53,13 +88,19 @@ export interface AiDiplomaticState {
   treaty?: TreatyType;
   tradeActive?: boolean;
   lastProposalTurn?: number;
-  lastStandingImprovedTurn?: number;
   /** True while an accepted AI-offered treaty's goodwill lock is active. */
   treatyLocked?: boolean;
   /** Total standing value of assets the AI can offer this opponent. */
   sweetenerCapacity?: number;
   /** True when this opponent has attack orders targeting the AI. */
   underAttack?: boolean;
+  /** Persistent AI posture toward this opponent. Omitted in legacy test states. */
+  posture?: AiDiplomaticPosture;
+  pendingPosture?: AiDiplomaticPosture;
+  pendingPostureTurns?: number;
+  postureChangedTurn?: number;
+  /** Turn when the current treaty was created (for war commitment/grace). */
+  treatyCreatedTurn?: number;
 }
 
 // ---- Action types ----
@@ -75,7 +116,8 @@ export type AiAction =
   | ColonizeAction
   | LandColonistsAction
   | OfferTreatyAction
-  | BreakTreatyAction;
+  | BreakTreatyAction
+  | TransferTroopsAction;
 
 export interface SetPlanetSlidersAction {
   type: 'setPlanetSliders';
@@ -145,9 +187,18 @@ export interface OfferTreatyAction {
   type: 'offerTreaty';
   opponentId: number;
   treatyType: TreatyType;
+  /** Initial campaign targets attached to an offensive war declaration. */
+  attackTargets?: AttackCampaignTarget[];
 }
 
 export interface BreakTreatyAction {
   type: 'breakTreaty';
   opponentId: number;
+  treatyType: TreatyType;
+}
+
+export interface TransferTroopsAction {
+  type: 'transferTroops';
+  targetShipId: number;
+  donorShipIds: number[];
 }

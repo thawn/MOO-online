@@ -1,6 +1,7 @@
 import { treatyAllowsCombat } from '@mooo/shared';
 import type { TreatyType } from '@mooo/shared';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
+import { evaluateAttackCampaign } from './attackCampaign.js';
 import type { AiAction, AiGameState } from './types.js';
 import { getKnownOpponentIds, hasMilitaryAdvantageOver, isArmedShip } from './scoring.js';
 import { isInitialExpansionComplete } from './expansion.js';
@@ -65,10 +66,10 @@ export function getTreatyThresholdMultiplier(
 }
 
 /**
- * True when the AI's visible military advantage is large enough to attack an
- * opponent, accounting for any treaty that raises the required threshold.
+ * True when visible military strength clears the offensive threshold, ignoring
+ * diplomatic posture. Treaties raise the required ratio.
  */
-export function canAttackOpponent(
+export function hasOffensiveAdvantage(
   state: AiGameState,
   opponentId: number,
   config: AiConfig = DEFAULT_AI_CONFIG
@@ -90,8 +91,43 @@ export function canAttackOpponent(
 }
 
 /**
+ * True when the AI's diplomatic posture permits hostile action against an
+ * opponent (engaging detected ships, declaring war). Does not check strength.
+ * Legacy states without a persisted posture keep the old always-hostile behavior.
+ */
+export function isHostileOpponent(state: AiGameState, opponentId: number): boolean {
+  const dipState = state.diplomaticStates?.find((d) => d.opponentId === opponentId);
+  if (dipState?.treatyLocked) return false;
+  const posture = dipState?.posture;
+  if (posture === undefined) return true;
+  const atWar = getOpponentTreaty(state, opponentId) === 'war';
+  return (
+    posture === 'hostile' ||
+    posture === 'war' ||
+    (atWar && posture !== 'seeking_peace') ||
+    dipState?.underAttack === true
+  );
+}
+
+/**
+ * True when the AI is diplomatically willing and militarily able to attack an
+ * opponent. The AI only attacks hostile/war opponents; neutral and friendly
+ * opponents are ignored until posture hysteresis promotes them to hostile.
+ * Legacy states without a persisted posture keep the old strength-only check.
+ */
+export function canAttackOpponent(
+  state: AiGameState,
+  opponentId: number,
+  config: AiConfig = DEFAULT_AI_CONFIG
+): boolean {
+  if (!isHostileOpponent(state, opponentId)) return false;
+  return hasOffensiveAdvantage(state, opponentId, config);
+}
+
+/**
  * True when a treaty currently prevents attacking an opponent because the
- * required military advantage has not been reached.
+ * required military advantage has not been reached. Neutral opponents are not
+ * treaty-blocked; targeting code also checks canAttackOpponent for posture.
  */
 export function isTreatyBlockingAttack(
   state: AiGameState,
@@ -102,7 +138,7 @@ export function isTreatyBlockingAttack(
   if (dipState?.treatyLocked) return true;
   const treaty = getOpponentTreaty(state, opponentId);
   if (!treaty || treatyAllowsCombat(treaty)) return false;
-  return !canAttackOpponent(state, opponentId, config);
+  return !hasOffensiveAdvantage(state, opponentId, config);
 }
 
 /** Known opponents that pass the (treaty-adjusted) attack threshold. */
@@ -165,6 +201,9 @@ export function getTreatyBreakTargets(
     if (!treaty || treatyAllowsCombat(treaty)) continue;
     if (!canAttackOpponent(state, opponentId, config)) continue;
     if (!hasVisibleAttackTarget(state, opponentId)) continue;
+    if (!dipState.underAttack && !evaluateAttackCampaign(state, opponentId, config).approved) {
+      continue;
+    }
     targets.push(opponentId);
   }
   return targets;
@@ -175,10 +214,14 @@ export function getOffensiveTreatyBreakActions(
   state: AiGameState,
   config: AiConfig = DEFAULT_AI_CONFIG
 ): AiAction[] {
-  return getTreatyBreakTargets(state, config).map((opponentId) => ({
-    type: 'breakTreaty',
-    opponentId,
-  }));
+  return getTreatyBreakTargets(state, config).map((opponentId) => {
+    const treaty = state.diplomaticStates?.find((d) => d.opponentId === opponentId)?.treaty;
+    return {
+      type: 'breakTreaty',
+      opponentId,
+      treatyType: treaty as import('@mooo/shared').TreatyType,
+    };
+  });
 }
 
 /**
@@ -196,11 +239,31 @@ export function getOffensiveWarDeclarationActions(
   );
   if (!hasArmedShip) return [];
 
-  return [...getOffensiveOpponentIds(state, config)]
-    .filter((opponentId) => getOpponentTreaty(state, opponentId) !== 'war')
-    .map((opponentId) => ({
-      type: 'offerTreaty' as const,
+  const actions: AiAction[] = [];
+  for (const opponentId of getOffensiveOpponentIds(state, config)) {
+    if (getOpponentTreaty(state, opponentId) === 'war') continue;
+    const dip = state.diplomaticStates?.find((d) => d.opponentId === opponentId);
+    if (dip?.underAttack) {
+      actions.push({
+        type: 'offerTreaty',
+        opponentId,
+        treatyType: 'war',
+      });
+      continue;
+    }
+    const campaign = evaluateAttackCampaign(state, opponentId, config);
+    if (!campaign.approved) continue;
+    actions.push({
+      type: 'offerTreaty',
       opponentId,
-      treatyType: 'war' as const,
-    }));
+      treatyType: 'war',
+      attackTargets: campaign.planets.map((planet) => ({
+        planetId: planet.planetId,
+        starId: planet.starId,
+        origin: 'initial' as const,
+        addedTurn: state.turn,
+      })),
+    });
+  }
+  return actions;
 }

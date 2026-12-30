@@ -1,4 +1,4 @@
-import { isEnvironmentColonizable } from '@mooo/shared';
+import { isEnvironmentColonizable, shipLoadedTroops } from '@mooo/shared';
 import type { AiGameState, MoveShipAction } from '../types.js';
 import {
   getStarsById,
@@ -8,7 +8,7 @@ import {
   getReachableStarIds,
   getEnemyArmedStarIds,
 } from '../scoring.js';
-import { getOffensiveOpponentIds, isTreatyBlockingAttack } from '../treaties.js';
+import { getOffensiveOpponentIds, isHostileOpponent, isTreatyBlockingAttack } from '../treaties.js';
 import {
   getExploredStarIds,
   findPlanetById,
@@ -20,6 +20,7 @@ import {
 import { isInitialExpansionComplete } from '../expansion.js';
 import { getColonizableTargets, getInvasionTargets } from './targets.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
+import { getActiveCampaignNeeds } from '../attackCampaignExecution.js';
 
 export interface MovementReservations {
   shipIds?: Set<number>;
@@ -172,8 +173,9 @@ export function getMovementActions(
     }
   }
 
-  // 3. Troop transports: send to enemy-owned planets for invasion
-  // Prefer non-FTL troop transports so they're used up first at the current star
+  // 3. Troop transports: execute active campaign targets first, then fall
+  // back to the legacy invasion target selection when no campaign is active.
+  // Prefer non-FTL troop transports so they're used up first at the current star.
   const troopTransports = state.ships
     .filter((s) => {
       if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
@@ -186,6 +188,34 @@ export function getMovementActions(
   const invasionTargets = getInvasionTargets(state, config);
   const assignedInvasionPlanets = new Set<number>();
   const offensiveOpponentIds = getOffensiveOpponentIds(state, config);
+  const activeCampaigns = getActiveCampaignNeeds(state);
+  const campaignRemaining = activeCampaigns.flatMap((active) =>
+    active.needs.map((need) => ({ ...need, remaining: need.requiredTroops }))
+  );
+
+  // Subtract troops already heading to a campaign target, and skip ships
+  // already orbiting the target planet (they will invade this turn).
+  if (campaignRemaining.length > 0) {
+    for (const ship of state.ships) {
+      if (ship.owner_id !== state.player.id) continue;
+      const loaded = shipLoadedTroops(ship, state.shipComponents);
+      if (loaded <= 0) continue;
+      const design = ship.design as { components: string[] } | undefined;
+      if (!design?.components.includes('troop_pod')) continue;
+
+      if (ship.location_type === 'planet') {
+        const need = campaignRemaining.find((n) => n.planet.id === ship.location_id);
+        if (need) {
+          need.remaining = Math.max(0, need.remaining - loaded);
+          assignedInvasionPlanets.add(need.planet.id);
+          usedShipIds.add(ship.id);
+        }
+      } else if (ship.location_type === 'transit' && ship.dest_star_id != null) {
+        const need = campaignRemaining.find((n) => n.starId === ship.dest_star_id);
+        if (need) need.remaining = Math.max(0, need.remaining - loaded);
+      }
+    }
+  }
 
   for (const ship of troopTransports) {
     const shipStarId = getShipStarId(state, ship);
@@ -193,7 +223,38 @@ export function getMovementActions(
     const shipStar = starsById.get(shipStarId);
     if (!shipStar) continue;
 
-    // Find best reachable, unassigned invasion target
+    if (campaignRemaining.length > 0) {
+      const loaded = shipLoadedTroops(ship, state.shipComponents);
+      if (loaded <= 0) continue;
+      const design = ship.design as { components: string[] } | undefined;
+      const hasFtl = design?.components.includes('ftl_drive') ?? false;
+      const needIndex = campaignRemaining.findIndex((need) => {
+        if (need.remaining <= 0) return false;
+        const targetAlreadyAssigned = assignedInvasionPlanets.has(need.planet.id);
+        if (
+          config.military.maxInvasionTargets > 0 &&
+          !targetAlreadyAssigned &&
+          assignedInvasionPlanets.size >= config.military.maxInvasionTargets
+        ) {
+          return false;
+        }
+        if (need.starId === shipStarId) return true;
+        return hasFtl && reachableStarIds.has(need.starId);
+      });
+      if (needIndex < 0) continue;
+      const need = campaignRemaining[needIndex];
+      if (need.starId === shipStarId) {
+        actions.push({ type: 'moveShip', shipId: ship.id, destPlanetId: need.planet.id });
+      } else {
+        actions.push({ type: 'moveShip', shipId: ship.id, destStarId: need.starId });
+      }
+      need.remaining = Math.max(0, need.remaining - loaded);
+      assignedInvasionPlanets.add(need.planet.id);
+      usedShipIds.add(ship.id);
+      continue;
+    }
+
+    // Legacy path for wars started without a persisted campaign.
     if (
       config.military.maxInvasionTargets > 0 &&
       assignedInvasionPlanets.size >= config.military.maxInvasionTargets
@@ -240,6 +301,9 @@ export function getMovementActions(
 
   // Build set of star IDs where troop transports are headed (escort priority)
   const escortStarIds = new Set<number>();
+  for (const active of activeCampaigns) {
+    for (const starId of active.targetStarIds) escortStarIds.add(starId);
+  }
   for (const ship of state.ships) {
     if (ship.troops != null && ship.troops <= 0) continue;
     const design = ship.design as { components: string[] } | undefined;
@@ -251,7 +315,11 @@ export function getMovementActions(
   // Build set of star IDs where enemy ships are detected or spotted
   const enemyStarIds = new Set<number>();
   for (const eship of state.detectedEnemyShips) {
-    if (isTreatyBlockingAttack(state, eship.owner_id, config)) continue;
+    if (
+      !isHostileOpponent(state, eship.owner_id) ||
+      isTreatyBlockingAttack(state, eship.owner_id, config)
+    )
+      continue;
     if (eship.location_type === 'star') {
       enemyStarIds.add(eship.location_id);
     } else if (eship.location_type === 'planet') {
@@ -260,7 +328,11 @@ export function getMovementActions(
     }
   }
   for (const eship of state.spottedEnemyShips) {
-    if (isTreatyBlockingAttack(state, eship.owner_id, config)) continue;
+    if (
+      !isHostileOpponent(state, eship.owner_id) ||
+      isTreatyBlockingAttack(state, eship.owner_id, config)
+    )
+      continue;
     let starId: number | null = null;
     if (eship.location_type === 'star') {
       starId = eship.location_id;
@@ -280,7 +352,7 @@ export function getMovementActions(
     if (
       planet?.owner_id != null &&
       offensiveOpponentIds.has(planet.owner_id) &&
-      !isTreatyBlockingAttack(state, planet.owner_id, config)
+      isHostileOpponent(state, planet.owner_id)
     ) {
       enemyStarIds.add(target.starId);
     }

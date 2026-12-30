@@ -1,5 +1,10 @@
 import type { FastifyInstance } from 'fastify';
-import type { OfferTreatyRequest, OfferTreatyResponse, TreatyType } from '@mooo/shared';
+import type {
+  OfferTreatyRequest,
+  OfferTreatyResponse,
+  TreatySweeteners,
+  TreatyType,
+} from '@mooo/shared';
 import { TREATY_TYPES } from '@mooo/shared';
 import { offerTreaty } from '../services/offerTreaty.js';
 
@@ -9,7 +14,7 @@ export async function offerTreatyRoute(app: FastifyInstance) {
       return reply.status(400).send({ message: 'Request body is required' });
     }
 
-    const { currentPlayer, opponentId, treatyType } = request.body;
+    const { currentPlayer, opponentId, treatyType, sweeteners } = request.body;
 
     if (!Number.isInteger(currentPlayer) || currentPlayer <= 0) {
       return reply.status(400).send({ message: 'Valid currentPlayer is required' });
@@ -22,14 +27,28 @@ export async function offerTreatyRoute(app: FastifyInstance) {
         message: `Invalid treatyType. Must be one of: ${TREATY_TYPES.join(', ')}`,
       });
     }
+    if (sweeteners !== undefined && sweeteners !== null && typeof sweeteners !== 'object') {
+      return reply.status(400).send({ message: 'sweeteners must be an object' });
+    }
 
-    const result = await offerTreaty(currentPlayer, opponentId, treatyType as TreatyType);
+    const result = await offerTreaty(
+      currentPlayer,
+      opponentId,
+      treatyType as TreatyType,
+      sweeteners as Partial<TreatySweeteners> | undefined
+    );
 
     if (!result.ok) {
       return reply.status(result.status).send({ message: result.message });
     }
 
-    const { accepted, treatyType: tt, standingDelta } = result.data;
+    const {
+      accepted,
+      treatyType: tt,
+      standingDelta,
+      counterOffer,
+      maxAcceptanceChance,
+    } = result.data;
     const treatyLabels: Record<TreatyType, string> = {
       war: 'War',
       ceasefire: 'Ceasefire',
@@ -47,6 +66,8 @@ export async function offerTreatyRoute(app: FastifyInstance) {
       accepted,
       treatyType: tt,
       standingDelta,
+      counterOffer,
+      maxAcceptanceChance,
     };
     return reply.send(response);
   });

@@ -133,6 +133,23 @@ describe('applySliderChange — non-focus slider moved', () => {
     }
   });
 
+  it('normalizes floating-point noise at slider bounds', () => {
+    const s = {
+      industryResources: 0,
+      ecoResources: 99.23809523809524,
+      shipResources: 1 / 3,
+      defenseResources: 3 / 7,
+      researchResources: 0,
+    };
+    const result = applySliderChange(s, 'ecoResources', 99.23809523809524, 'industryResources');
+    expect(result.industryResources).toBe(0);
+    for (const value of Object.values(result)) {
+      expect(value).toBeGreaterThanOrEqual(0);
+      expect(value).toBeLessThanOrEqual(100);
+    }
+    expect(sum(result)).toBeCloseTo(100, 10);
+  });
+
   it('does not mutate the original sliders object', () => {
     const original = sliders(50, 50);
     applySliderChange(original, 'ecoResources', 10, 'industryResources');

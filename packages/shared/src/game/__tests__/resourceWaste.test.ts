@@ -564,3 +564,26 @@ describe('detectResourceWaste — research waste', () => {
     expect(researchWarnings).toHaveLength(0);
   });
 });
+
+describe('detectResourceWaste — governed planets', () => {
+  it('does not emit planet allocation warnings for governed planets', () => {
+    const p = planet({
+      max_pop: 10,
+      population: 9.6,
+      industry: 100,
+      industryResources: 50,
+      ecoResources: 50,
+      pollution: 0,
+    });
+    const player = { ...BASE_PLAYER, terraform_level: 0 };
+    const ungoverned = detectResourceWaste(makeParams({ planets: [p], player }));
+    expect(ungoverned.some((w) => w.type === 'industry-max')).toBe(true);
+    expect(ungoverned.some((w) => w.type === 'eco-drain')).toBe(true);
+
+    const governed = detectResourceWaste({
+      ...makeParams({ planets: [p], player }),
+      governedPlanetIds: new Set([p.id]),
+    });
+    expect(governed.filter((w) => w.planetId === p.id)).toEqual([]);
+  });
+});

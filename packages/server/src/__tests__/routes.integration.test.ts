@@ -233,6 +233,29 @@ describe('POST /api/store_user_input', () => {
     expect(res.statusCode).toBe(403);
   });
 
+  it('normalizes tiny floating-point slider noise before validation', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: {
+        currentPlayer: 1,
+        planets: {
+          [planetId]: {
+            shipResources: 0,
+            defenseResources: 0,
+            industryResources: -6.217248937900877e-15,
+            ecoResources: 100,
+            researchResources: 0,
+          },
+        },
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    const updated = await PlanetsRepo.getById(planetId);
+    expect(updated?.industryResources).toBe(0);
+    expect(updated?.ecoResources).toBe(100);
+  });
+
   it('rejects partial slider updates that would make slider sum invalid', async () => {
     const res = await app.inject({
       method: 'POST',

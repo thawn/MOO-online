@@ -8,6 +8,7 @@ import type {
   WasteWarning,
   TechCategory,
   SliderKey,
+  EffectivePlanetAllocation,
 } from '@mooo/shared';
 import {
   detectWasteWarnings as detectWasteWarningsFn,
@@ -21,6 +22,7 @@ export interface WasteCx {
   wasteModalOpen: boolean;
   wasteHighlightCat: TechCategory | null;
   livePlanetSliders: Record<number, Record<SliderKey, number>>;
+  planetAllocations: Record<number, EffectivePlanetAllocation>;
   activeTab: 'map' | 'sidebar';
   researchOpen: boolean;
   settingsAutoFixEcology: boolean;
@@ -62,7 +64,7 @@ export async function handleEndTurn(ctx: WasteCx) {
     researchState: ctx.researchState,
     hullSizes: ctx.gameConfig.hullSizes,
     shipComponents: ctx.gameConfig.shipComponents,
-    livePlanetSliders: ctx.livePlanetSliders,
+    planetAllocations: ctx.planetAllocations,
   });
   if (warnings.length > 0) {
     // Auto-fix eco warnings if enabled
@@ -143,7 +145,7 @@ export function applyEcoFix(ctx: WasteCx, warning: WasteWarning): boolean {
     return false;
   const planet = ctx.ownedPlanets.find((p) => p.id === warning.planetId);
   if (!planet) return false;
-  const result = computeEcoFix(warning, planet, ctx.livePlanetSliders[planet.id]);
+  const result = computeEcoFix(warning, planet, ctx.planetAllocations[planet.id]?.sliders);
   if (!result.success || !result.newSliders) return false;
   ctx.livePlanetSliders = { ...ctx.livePlanetSliders, [planet.id]: result.newSliders };
   for (const k of Object.keys(result.newSliders) as SliderKey[]) {
@@ -208,7 +210,7 @@ export function refreshWasteWarnings(ctx: WasteCx) {
     researchState: ctx.researchState,
     hullSizes: ctx.gameConfig.hullSizes,
     shipComponents: ctx.gameConfig.shipComponents,
-    livePlanetSliders: ctx.livePlanetSliders,
+    planetAllocations: ctx.planetAllocations,
   });
   ctx.wasteWarnings = newWarnings;
   if (newWarnings.length === 0) {

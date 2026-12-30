@@ -294,6 +294,41 @@ export function designTroopShipTroopDeduction(
   return designTroopCapacity(design, componentConfigs);
 }
 
+export interface DefaultTroopTransportValue {
+  design: { name: string; hull_size: string; components: string[] };
+  shipCostPp: number;
+  troopCapacity: number;
+  perTroopPp: number;
+}
+
+/**
+ * Find the default non-FTL troop transport (has troop_pod, no ftl_drive) and
+ * return its full hull+component production cost per carried troop.
+ */
+export function computeDefaultTroopTransportValue(
+  defaultDesigns: ReadonlyArray<{ name: string; hull_size: string; components: string[] }>,
+  hullConfigs: ShipHullSize[],
+  componentConfigs: ShipComponent[]
+): DefaultTroopTransportValue | null {
+  const design = defaultDesigns.find(
+    (d) => d.components.includes('troop_pod') && !d.components.includes('ftl_drive')
+  );
+  if (!design) return null;
+  const shipCostPp = computeShipCost(
+    design.hull_size,
+    design.components,
+    hullConfigs,
+    componentConfigs
+  );
+  const troopCapacity = computeComponentsTroopCapacity(design.components, componentConfigs);
+  return {
+    design,
+    shipCostPp,
+    troopCapacity,
+    perTroopPp: troopCapacity > 0 ? shipCostPp / troopCapacity : shipCostPp,
+  };
+}
+
 /**
  * Compute repair cost for a damaged ship.
  * Cost = 0.5 * (damageHP / maxHP) * designProductionCost

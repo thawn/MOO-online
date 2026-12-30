@@ -113,4 +113,11 @@ describe('isPlayerBlockadedAtStar', () => {
     const ships = [makeShip(1, 2, 1, ['weapon_laser'], true, 'transit')];
     expect(isPlayerBlockadedAtStar(ships, 1, 1, COMPONENT_CONFIGS)).toBe(false);
   });
+
+  it('ignores blockaders that are not opponents', () => {
+    const ships = [makeShip(1, 2, 1, ['weapon_laser'], true)];
+    expect(
+      isPlayerBlockadedAtStar(ships, 1, 1, COMPONENT_CONFIGS, (ownerId) => ownerId !== 2)
+    ).toBe(false);
+  });
 });

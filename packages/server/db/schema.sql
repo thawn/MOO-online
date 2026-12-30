@@ -158,6 +158,7 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('treaty_cooldown_turns', 1),
   ('treaty_goodwill_turns', 5),
   ('treaty_sigmoid_steepness', 1.386),
+  ('treaty_counter_target_probability', 0.95),
   ('trade_revenue_decay', 0.5),
   ('trade_revenue_minimum', 0.025),
   ('colony_production_min_pop', 0.1),
@@ -450,6 +451,39 @@ CREATE TABLE IF NOT EXISTS player_treaties (
     last_proposal_turn INT NOT NULL DEFAULT 0,
     last_standing_improved_turn INT NOT NULL DEFAULT 0,
     PRIMARY KEY (player1_id, player2_id)
+  );
+
+  -- ── AI diplomatic intent (runtime) ─────────────────────────────────────
+  -- Directional AI posture toward an opponent. Posture transitions require
+  -- several consecutive turns (hysteresis) and war/peace commitments persist
+  -- across turns instead of being recomputed from momentary state.
+  -- posture/pending_posture: 'neutral', 'friendly', 'hostile', 'war', 'seeking_peace'.
+  CREATE TABLE IF NOT EXISTS ai_diplomatic_intents (
+    player_id INT NOT NULL,
+    opponent_id INT NOT NULL,
+    posture TEXT NOT NULL DEFAULT 'neutral',
+    pending_posture TEXT,
+    pending_posture_turns INT NOT NULL DEFAULT 0,
+    posture_changed_turn INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (player_id, opponent_id)
+  );
+
+  -- ── AI attack campaigns (runtime) ──────────────────────────────────────
+  -- Persists the target planets selected when an offensive war is approved.
+  -- target_planets: JSON array of { planetId, starId, origin, addedTurn }.
+  -- status: 'pending', 'active', 'completed', or 'abandoned'.
+  CREATE TABLE IF NOT EXISTS ai_attack_campaigns (
+    player_id INT NOT NULL,
+    opponent_id INT NOT NULL,
+    target_planets TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'pending',
+    captured_initial_targets INT NOT NULL DEFAULT 0,
+    unwinnable_turns INT NOT NULL DEFAULT 0,
+    created_turn INT NOT NULL DEFAULT 0,
+    updated_turn INT NOT NULL DEFAULT 0,
+    abandoned_turn INT NOT NULL DEFAULT 0,
+    abandon_reason TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (player_id, opponent_id)
   );
 
   -- ── Pending AI treaty offers (runtime) ──────────────────────────────────

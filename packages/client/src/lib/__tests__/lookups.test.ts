@@ -9,7 +9,14 @@ import {
   computeEnemyCombatPlanetIds,
   computeLoadTroopsDonorIds,
 } from '../lookups.js';
-import type { Ship, PlanetWithStats, Player, PlayerPublic, ShipComponent } from '@mooo/shared';
+import type {
+  Ship,
+  PlanetWithStats,
+  Player,
+  PlayerPublic,
+  ShipComponent,
+  DiplomaticState,
+} from '@mooo/shared';
 
 // ── Shared type fixtures ─────────────────────────────────────────────────────
 
@@ -430,6 +437,17 @@ describe('computeLoadTroopsDonorIds', () => {
 
 // ── computeEnemyCombatPlanetIds ──────────────────────────────────────────────
 
+function makeDiplomaticState(overrides: Partial<DiplomaticState> = {}): DiplomaticState {
+  return {
+    opponentId: 2,
+    state: 'peace',
+    standing: 0,
+    treaty: undefined,
+    tradeActive: false,
+    ...overrides,
+  } as DiplomaticState;
+}
+
 describe('computeEnemyCombatPlanetIds', () => {
   it('returns empty set when no detected ships', () => {
     const planets = [makePlanet(1, 10)];
@@ -525,6 +543,44 @@ describe('computeEnemyCombatPlanetIds', () => {
     });
     expect(
       computeEnemyCombatPlanetIds(planets, [], [enemyShip], [component], [ownShip], 1)
+    ).toEqual(new Set([1]));
+  });
+
+  it('ignores armed ships owned by an ally or other combat-suppressed treaty partner', () => {
+    const planets = [makePlanet(1, 10, 3)];
+    const component = makeComponent('weapon_laser', { attack: 10 });
+    const design = { components: ['weapon_laser'] };
+    const allyShip: Ship = makeShip(1, 'star', 10, { owner_id: 2, design: design as any });
+    const allied = [makeDiplomaticState({ opponentId: 2, treaty: 'alliance' })];
+
+    expect(
+      computeEnemyCombatPlanetIds(planets, [], [allyShip], [component], [], 1, allied)
+    ).toEqual(new Set());
+
+    expect(
+      computeEnemyCombatPlanetIds(planets, [], [allyShip], [component], [], 1, [
+        makeDiplomaticState({ opponentId: 2, treaty: 'non_aggression' }),
+      ])
+    ).toEqual(new Set());
+  });
+
+  it('still blocks for opponent armed ships and ignores own ships', () => {
+    const planets = [makePlanet(1, 10, 3)];
+    const component = makeComponent('weapon_laser', { attack: 10 });
+    const design = { components: ['weapon_laser'] };
+    const ownShip: Ship = makeShip(1, 'star', 10, { owner_id: 1, design: design as any });
+    const enemyShip: Ship = makeShip(2, 'star', 10, { owner_id: 2, design: design as any });
+
+    expect(
+      computeEnemyCombatPlanetIds(planets, [], [ownShip], [component], [], 1, [
+        makeDiplomaticState({ opponentId: 1, treaty: undefined }),
+      ])
+    ).toEqual(new Set());
+
+    expect(
+      computeEnemyCombatPlanetIds(planets, [], [enemyShip], [component], [], 1, [
+        makeDiplomaticState({ opponentId: 2, treaty: 'war' }),
+      ])
     ).toEqual(new Set([1]));
   });
 });

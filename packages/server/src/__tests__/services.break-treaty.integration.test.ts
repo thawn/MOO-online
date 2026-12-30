@@ -39,79 +39,125 @@ describe('POST /api/break_treaty', () => {
     currentPool.close();
   });
 
-  it('successfully breaks a non-aggression treaty and applies penalty', async () => {
+  it('breaks a non-aggression treaty when its type is passed', async () => {
     await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 1, 1);
     const beforeStanding = await DiplomaticStatesRepo.getStanding(1, 2);
 
     const res = await app.inject({
       method: 'POST',
       url: '/api/break_treaty',
-      payload: { currentPlayer: 1, opponentId: 2 },
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'non_aggression' },
     });
 
     expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.body);
-    expect(body.penalty).toBeLessThan(0);
-
-    const treaty = await TreatiesRepo.getPlayerTreaty(1, 2);
-    expect(treaty).toBeNull();
-
-    const afterStanding = await DiplomaticStatesRepo.getStanding(1, 2);
-    expect(afterStanding).toBeLessThan(beforeStanding);
+    expect(res.json().penalty).toBeLessThan(0);
+    expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toBeNull();
+    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBeLessThan(beforeStanding);
   });
 
-  it('successfully breaks an alliance treaty with higher penalty', async () => {
+  it('breaks an alliance treaty with its higher penalty', async () => {
     await TreatiesRepo.createOrReplace(1, 2, 'alliance', 1, 1);
     const beforeStanding = await DiplomaticStatesRepo.getStanding(1, 2);
 
     const res = await app.inject({
       method: 'POST',
       url: '/api/break_treaty',
-      payload: { currentPlayer: 1, opponentId: 2 },
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'alliance' },
     });
 
     expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.body);
-    expect(body.penalty).toBeLessThan(0);
-
-    const afterStanding = await DiplomaticStatesRepo.getStanding(1, 2);
-    expect(afterStanding).toBeLessThan(beforeStanding);
+    expect(res.json().penalty).toBe(-25);
+    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(beforeStanding - 25);
   });
 
-  it.each([
-    { primary: false, explicit: false },
-    { primary: false, explicit: true },
-    { primary: true, explicit: true },
-  ])(
-    'charges five standing when breaking trade ($primary, $explicit)',
-    async ({ primary, explicit }) => {
-      if (primary) await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 1, 1);
-      await TreatiesRepo.createOrReplace(1, 2, 'trade', 1, 1);
-      const before = await DiplomaticStatesRepo.getStanding(1, 2);
-      const reverse = await DiplomaticStatesRepo.getStanding(2, 1);
-      const payload = {
-        currentPlayer: 1,
-        opponentId: 2,
-        ...(explicit ? { treatyType: 'trade' } : {}),
-      };
-      const res = await app.inject({ method: 'POST', url: '/api/break_treaty', payload });
-      expect(res.statusCode).toBe(200);
-      expect(res.json().penalty).toBe(-5);
-      expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(before - 5);
-      expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(reverse);
-      if (primary) {
-        expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toMatchObject({
-          treatyType: 'non_aggression',
-          tradeActive: false,
-        });
-      } else {
-        expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toBeNull();
-      }
-      const retry = await app.inject({ method: 'POST', url: '/api/break_treaty', payload });
-      expect(retry.statusCode).toBe(400);
-      expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(before - 5);
-    }
-  );
+  it('breaks a trade-only agreement for five standing when passed trade', async () => {
+    await TreatiesRepo.createOrReplace(1, 2, 'trade', 1, 1);
+    const before = await DiplomaticStatesRepo.getStanding(1, 2);
+    const reverse = await DiplomaticStatesRepo.getStanding(2, 1);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/break_treaty',
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'trade' },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().penalty).toBe(-5);
+    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(before - 5);
+    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(reverse);
+    expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toBeNull();
+  });
+
+  it('breaks trade while preserving the main treaty', async () => {
+    await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 1, 1);
+    await TreatiesRepo.createOrReplace(1, 2, 'trade', 1, 1);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/break_treaty',
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'trade' },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().penalty).toBe(-5);
+    expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toMatchObject({
+      treatyType: 'non_aggression',
+      tradeActive: false,
+    });
+  });
+
+  it('breaks the main treaty while preserving trade', async () => {
+    await TreatiesRepo.createOrReplace(1, 2, 'alliance', 1, 1);
+    await TreatiesRepo.createOrReplace(1, 2, 'trade', 1, 1);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/break_treaty',
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'alliance' },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().penalty).toBe(-25);
+    expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toMatchObject({
+      treatyType: 'trade',
+      tradeActive: true,
+    });
+  });
+
+  it('requires treatyType', async () => {
+    await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 1, 1);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/break_treaty',
+      payload: { currentPlayer: 1, opponentId: 2 },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toContain('treatyType');
+  });
+
+  it('rejects invalid treatyType', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/break_treaty',
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'banana' },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toContain('treatyType');
+  });
+
+  it('rejects when the requested treaty type is not active', async () => {
+    await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 1, 1);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/break_treaty',
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'alliance' },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toContain('No active alliance treaty');
+    expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toMatchObject({
+      treatyType: 'non_aggression',
+    });
+  });
 
   it('charges the trade penalty in addition to the war declaration penalty', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
@@ -133,73 +179,63 @@ describe('POST /api/break_treaty', () => {
 
   it('rejects breaking a war treaty', async () => {
     await TreatiesRepo.createOrReplace(1, 2, 'war', 1, 1);
-
     const res = await app.inject({
       method: 'POST',
       url: '/api/break_treaty',
-      payload: { currentPlayer: 1, opponentId: 2 },
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'war' },
     });
-
     expect(res.statusCode).toBe(400);
-    expect(JSON.parse(res.body).message).toContain('War treaty cannot be broken');
+    expect(res.json().message).toContain('War treaty cannot be broken');
   });
 
   it('rejects when no treaty exists', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/break_treaty',
-      payload: { currentPlayer: 1, opponentId: 2 },
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'peace' },
     });
-
     expect(res.statusCode).toBe(400);
-    expect(JSON.parse(res.body).message).toContain('No active treaty');
+    expect(res.json().message).toContain('No active treaty');
   });
 
-  it('rejects when player tries to break treaty with themselves', async () => {
+  it('rejects when player tries to break a treaty with themselves', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/break_treaty',
-      payload: { currentPlayer: 1, opponentId: 1 },
+      payload: { currentPlayer: 1, opponentId: 1, treatyType: 'peace' },
     });
-
     expect(res.statusCode).toBe(400);
-    expect(JSON.parse(res.body).message).toContain('yourself');
+    expect(res.json().message).toContain('yourself');
   });
 
   it('rejects when player does not exist', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/break_treaty',
-      payload: { currentPlayer: 999, opponentId: 2 },
+      payload: { currentPlayer: 999, opponentId: 2, treatyType: 'peace' },
     });
-
     expect(res.statusCode).toBe(404);
-    expect(JSON.parse(res.body).message).toContain('Player not found');
+    expect(res.json().message).toContain('Player not found');
   });
 
   it('rejects when opponent does not exist', async () => {
     await TreatiesRepo.createOrReplace(1, 2, 'peace', 1, 1);
-
     const res = await app.inject({
       method: 'POST',
       url: '/api/break_treaty',
-      payload: { currentPlayer: 1, opponentId: 999 },
+      payload: { currentPlayer: 1, opponentId: 999, treatyType: 'peace' },
     });
-
     expect(res.statusCode).toBe(404);
   });
 
   it('returns the penalty value in the response', async () => {
     await TreatiesRepo.createOrReplace(1, 2, 'ceasefire', 1, 1);
-
     const res = await app.inject({
       method: 'POST',
       url: '/api/break_treaty',
-      payload: { currentPlayer: 1, opponentId: 2 },
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'ceasefire' },
     });
-
     expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.body);
-    expect(typeof body.penalty).toBe('number');
+    expect(typeof res.json().penalty).toBe('number');
   });
 });

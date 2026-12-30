@@ -23,8 +23,15 @@ export async function createShipDesign(
   if (!validation.valid) return fail(400, `Invalid ship design: ${validation.errors.join(', ')}`);
 
   const trimmedName = name.trim();
-  const existing = await ShipDesignsRepo.getForPlayer(playerId);
-  if (existing.some((d) => d.name.toLowerCase() === trimmedName.toLowerCase())) {
+  const [existing, defaults] = await Promise.all([
+    ShipDesignsRepo.getAll(),
+    ShipDesignsRepo.getDefaultDesigns(),
+  ]);
+  const lowerName = trimmedName.toLowerCase();
+  if (
+    existing.some((d) => d.name.toLowerCase() === lowerName) ||
+    defaults.some((d) => d.name.toLowerCase() === lowerName)
+  ) {
     return fail(409, 'A design with this name already exists');
   }
   const design = await ShipDesignsRepo.create(trimmedName, hullSize, components, playerId);

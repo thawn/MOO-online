@@ -27,6 +27,8 @@ import {
   treatySharesShips,
   treatySharesAllVisibility,
   computeTradeIncome,
+  planetTerraformingParams,
+  resolveEffectivePlanetAllocation,
 } from '@mooo/shared';
 import type {
   GameStateResponse,
@@ -92,7 +94,7 @@ async function loadGameStateBase(currentPlayerId: number): Promise<GameStateBase
   const [
     stars,
     playerData,
-    ownedPlanets,
+    storedOwnedPlanets,
     allNonOwnedPlanets,
     allShips,
     allShipDesigns,
@@ -118,6 +120,27 @@ async function loadGameStateBase(currentPlayerId: number): Promise<GameStateBase
   const resolved = resolveTechEffects(allTechsResolved, config.galaxyScale, speciesBase);
   const researchedTechsForBonuses = resolved.filter((t) => researchedTechIds.includes(t.id));
   const techBonuses = computeTechBonuses(researchedTechsForBonuses);
+  const starsById = new Map(stars.map((s) => [s.id, s]));
+  const populationFactors = Object.fromEntries(
+    config.planetEnvironments.map((env) => [env.environment, env.population_factor])
+  );
+  const ownedPlanets = storedOwnedPlanets.map((planet) => {
+    const terraforming = planetTerraformingParams(
+      planet,
+      currentPlayer,
+      populationFactors,
+      config.planetSizes
+    );
+    const allocation = resolveEffectivePlanetAllocation(
+      planet,
+      currentPlayer,
+      config.planetSpecials,
+      techBonuses,
+      starsById.get(planet.star_id),
+      terraforming
+    );
+    return { ...planet, ...allocation.sliders, focus: allocation.focus };
+  });
 
   const allPlanets = [...ownedPlanets, ...allNonOwnedPlanets];
   const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
@@ -163,7 +186,6 @@ async function loadGameStateBase(currentPlayerId: number): Promise<GameStateBase
     };
   }
 
-  const starsById = new Map(stars.map((s) => [s.id, s]));
   const designsById = new Map(allShipDesigns.map((d) => [d.id, d]));
   const shipsWithDesign = enrichShips(allShips, designsById, planetsById, {
     starsById,
@@ -294,16 +316,36 @@ export async function buildResearchStateForPlayer(
 
   let researchPerTurn = base?.researchPerTurn;
   if (researchPerTurn === undefined) {
-    const [ownedPlanets, config] = await Promise.all([
+    const [storedOwnedPlanets, config, stars] = await Promise.all([
       PlanetsRepo.getByOwner(currentPlayerId),
       loadConfigSnapshot(),
+      StarsRepo.getAll(),
     ]);
     const readTechIds = researchedTechIds;
     const techBonuses = computeTechBonuses(
       allTechsResolved.filter((t) => readTechIds.includes(t.id))
     );
+    const starsById = new Map(stars.map((star) => [star.id, star]));
+    const populationFactors = Object.fromEntries(
+      config.planetEnvironments.map((env) => [env.environment, env.population_factor])
+    );
     researchPerTurn = 0;
-    for (const planet of ownedPlanets) {
+    for (const storedPlanet of storedOwnedPlanets) {
+      const terraforming = planetTerraformingParams(
+        storedPlanet,
+        currentPlayer,
+        populationFactors,
+        config.planetSizes
+      );
+      const allocation = resolveEffectivePlanetAllocation(
+        storedPlanet,
+        currentPlayer,
+        config.planetSpecials,
+        techBonuses,
+        starsById.get(storedPlanet.star_id),
+        terraforming
+      );
+      const planet = { ...storedPlanet, ...allocation.sliders, focus: allocation.focus };
       researchPerTurn += calculateResearchOutput(
         planet,
         currentPlayer,
@@ -395,6 +437,7 @@ async function buildDiplomaticStates(
   ) as BattleResult[];
   const persistedEntries = await DiplomaticStatesRepo.getAllEntries(currentPlayerId);
   const tributeMap = await TributesRepo.getForPlayer(currentPlayerId);
+  const trackingMap = await TreatiesRepo.getTrackingForPlayer(currentPlayerId);
   const activeTributesByOpponent = new Map<
     number,
     {
@@ -447,6 +490,8 @@ async function buildDiplomaticStates(
     const entry = persistedEntries.get(oppId);
     const standing = opponentStandingMap.get(oppId) ?? 0;
     const treatyType = treatiesByOpponent.get(oppId)?.treatyType;
+    const treatyRecord = playerTreaties.get(oppId);
+    const tracking = trackingMap.get(oppId);
     const derivedState: ApiDiplomaticState['state'] =
       treatyType === 'war' ? 'war' : stateFromStanding(standing);
     return {
@@ -457,9 +502,9 @@ async function buildDiplomaticStates(
       opponentTechIds: opponentTechMap.get(oppId) ?? [],
       activeTribute: activeTributesByOpponent.get(oppId),
       treaty: treatyType,
-      tradeActive: playerTreaties.get(oppId)?.tradeActive ?? false,
+      tradeActive: treatyRecord?.tradeActive ?? false,
       partnerTradeIncome: tradeIncome.byPartner.get(oppId)?.get(currentPlayerId) ?? 0,
-      lastProposalTurn: treatiesByOpponent.get(oppId)?.lastProposalTurn,
+      lastProposalTurn: tracking ?? treatyRecord?.lastProposalTurn,
     };
   });
 }

@@ -19,6 +19,7 @@ import {
 } from '../db/repositories/PendingTreatyOffersRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
+import { AiAttackCampaignsRepo } from '../db/repositories/AiAttackCampaignsRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { cancelAttacksAgainst, findAttackOrdersAgainst } from './treatyAttackCancellation.js';
 import {
@@ -163,6 +164,16 @@ export async function acknowledgeWarOffer(
     planetIds: [],
   });
   if (!agreement.ok) return agreement;
+
+  const campaign = await AiAttackCampaignsRepo.get(offer.proposerId, currentPlayerId);
+  if (campaign?.status === 'pending') {
+    const recipient = await PlayersRepo.getById(currentPlayerId);
+    await AiAttackCampaignsRepo.upsert({
+      ...campaign,
+      status: 'active',
+      updatedTurn: recipient?.turn ?? campaign.updatedTurn,
+    });
+  }
 
   await PendingTreatyOffersRepo.setStatus(offerId, 'accepted');
   return ok({

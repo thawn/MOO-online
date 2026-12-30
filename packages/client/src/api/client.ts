@@ -65,10 +65,8 @@ import type {
   TransferTroopsResponse,
   TransferAllTroopsRequest,
   TransferAllTroopsResponse,
-  SendCreditsRequest,
-  SendCreditsResponse,
-  ShareTechRequest,
-  ShareTechResponse,
+  SendGiftRequest,
+  SendGiftResponse,
   TradeTechRequest,
   TradeTechResponse,
   OfferTributeRequest,
@@ -77,6 +75,9 @@ import type {
   BreakTributeResponse,
   OfferTreatyRequest,
   OfferTreatyResponse,
+  AcceptTreatyCounterOfferRequest,
+  TreatyNegotiationContextRequest,
+  TreatyNegotiationContext,
   BreakTreatyRequest,
   BreakTreatyResponse,
   ResolveTreatyOfferRequest,
@@ -291,12 +292,8 @@ export const api = {
     return post('/change_all_deployment_targets', data);
   },
 
-  sendCredits(data: SendCreditsRequest): Promise<SendCreditsResponse> {
-    return post('/send_credits', data);
-  },
-
-  shareTech(data: ShareTechRequest): Promise<ShareTechResponse> {
-    return post('/share_tech', data);
+  sendGift(data: SendGiftRequest): Promise<SendGiftResponse> {
+    return post('/send_gift', data);
   },
 
   tradeTech(data: TradeTechRequest): Promise<TradeTechResponse> {
@@ -313,6 +310,16 @@ export const api = {
 
   offerTreaty(data: OfferTreatyRequest): Promise<OfferTreatyResponse> {
     return post('/offer_treaty', data);
+  },
+
+  getTreatyNegotiationContext(
+    data: TreatyNegotiationContextRequest
+  ): Promise<TreatyNegotiationContext> {
+    return post('/treaty_negotiation_context', data);
+  },
+
+  acceptTreatyCounterOffer(data: AcceptTreatyCounterOfferRequest): Promise<OfferTreatyResponse> {
+    return post('/accept_treaty_counter_offer', data);
   },
 
   breakTreaty(data: BreakTreatyRequest): Promise<BreakTreatyResponse> {
