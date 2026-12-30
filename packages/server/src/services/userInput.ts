@@ -5,6 +5,7 @@ import {
   isGovernorType,
   validateLockedSliders,
   validateSliderValue,
+  normalizeSliderValue,
   ensureSliderSum,
   type Sliders,
   type UserWritableTable,
@@ -82,6 +83,14 @@ export async function storeUserInput(
         const id = parseInt(idStr, 10);
         if (Number.isNaN(id)) continue;
         const updateRecord = updates as Record<string, unknown>;
+
+        if (table === 'planets') {
+          for (const key of SLIDER_KEYS) {
+            if (key in updateRecord && typeof updateRecord[key] === 'number') {
+              updateRecord[key] = normalizeSliderValue(updateRecord[key] as number);
+            }
+          }
+        }
 
         if (table === 'planets') {
           const hasSliderUpdate = SLIDER_KEYS.some((k) => k in updateRecord);
