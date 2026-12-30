@@ -169,7 +169,8 @@
       detectedShips,
       shipComponents,
       ownShips,
-      currentPlayerId
+      currentPlayerId,
+      diplomaticStates
     )
   );
 

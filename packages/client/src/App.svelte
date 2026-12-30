@@ -417,7 +417,7 @@
     computeFleetTroops(troopPodShipsAtStar, $gameConfig.shipComponents)
   );
 
-  /** Set of planet IDs whose star systems contain enemy combat ships (blocks invasion). */
+  /** Set of planet IDs whose star systems contain opponent combat ships (blocks invasion). */
   const enemyCombatPlanetIds = $derived(
     computeEnemyCombatPlanetIds(
       $ownedPlanets,
@@ -425,7 +425,8 @@
       $detectedShips,
       $gameConfig.shipComponents,
       $ownShips,
-      $currentPlayerId
+      $currentPlayerId,
+      $diplomaticStatesStore
     )
   );
 

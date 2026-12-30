@@ -23,7 +23,7 @@ import {
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { treatyAllowsCombat } from '@mooo/shared';
-import { hasArmedDefenderAtStar } from './combatGuards.js';
+import { hasArmedOpponentAtStar } from './combatGuards.js';
 import { treatyKey } from './treaties.js';
 import type { BattleResult, GroundBattleResult, TreatyType } from '@mooo/shared';
 
@@ -83,28 +83,32 @@ export async function resolveInvasion(
       if (!attackerPlayer || !defenderPlayer) continue;
 
       // Check treaty: skip invasion if treaty prevents combat
-      const treatyKey =
-        attackerOwnerId < planet.owner_id!
-          ? `${attackerOwnerId}:${planet.owner_id}`
-          : `${planet.owner_id}:${attackerOwnerId}`;
-      const currentTreaty = treatyMap.get(treatyKey);
+      const currentTreaty = treatyMap.get(treatyKey(attackerOwnerId, planet.owner_id));
       if (!treatyAllowsCombat(currentTreaty)) {
         continue; // NAG+ treaty prevents invasion
       }
 
       if (
-        isPlayerBlockadedAtStar(enrichedAllShips, planet.star_id, attackerOwnerId, componentConfigs)
+        isPlayerBlockadedAtStar(
+          enrichedAllShips,
+          planet.star_id,
+          attackerOwnerId,
+          componentConfigs,
+          (blockaderId) =>
+            treatyAllowsCombat(treatyMap.get(treatyKey(attackerOwnerId, blockaderId)))
+        )
       ) {
         continue;
       }
 
       if (
-        hasArmedDefenderAtStar(
+        hasArmedOpponentAtStar(
           invasionShips,
           allDesignsById,
           componentConfigs,
           planet,
-          planet.owner_id
+          attackerOwnerId,
+          treatyMap
         )
       ) {
         continue;

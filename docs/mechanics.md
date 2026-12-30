@@ -663,12 +663,14 @@ Conquering enemy planets requires a multi-step process:
 3. **Ground combat**: Automatically resolved each turn when attacking ships
    with troop pods share a planet orbit with an enemy-owned planet.
 
-While the defender still has armed ships at the star or target planet,
+While an opponent still has armed ships at the star or target planet,
 `land_troops` is rejected unless the attacker has an explicit attack order
-targeting the planet's owner from ships in that star system (for example via
-the Ship Panel **Attack** button). The UI hides the **Invade** button for the
-same condition. When landing is allowed, space combat resolves first during the
-turn advance; if defender ships survive, ground combat is skipped.
+targeting that ship owner from ships in that star system (for example via
+the Ship Panel **Attack** button). Ships belonging to the attacker, allies, or
+other treaty partners that suppress combat (NAP+, peace, ceasefire) do not
+block invasion. The UI hides the **Invade** button for the same condition. When
+landing is allowed, space combat resolves first during the turn advance; if
+opponent ships survive, ground combat is skipped.
 
 ### Troop pods
 
@@ -731,8 +733,10 @@ planet-orbiting ships return to star level in the same system.
 
 ### Invasion and blockades
 
-If the attacker's player is blockaded at the target star, invasion cannot proceed.
-The blockading ships remain in orbit without resolving ground combat.
+If the attacker's player is blockaded at the target star by an opponent,
+invasion cannot proceed. The blockading ships remain in orbit without resolving
+ground combat. A blockade maintained only by allied or other non-opponent ships
+does not block invasion.
 
 ### Ground weapons research
 

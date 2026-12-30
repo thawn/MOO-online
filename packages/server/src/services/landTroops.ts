@@ -9,9 +9,10 @@ import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { pool } from '../db/connection.js';
 import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
-import { enforceCombatTreaty, getArmedDefenderShipsAtStar } from './combatGuards.js';
+import { enforceCombatTreaty, getArmedOpponentShipsAtStar } from './combatGuards.js';
 import { loadConfigSnapshot } from './configSnapshot.js';
 import { loadShipViewContext } from './shipView.js';
+import { loadTreatyMap } from './treaties.js';
 import { fail, ok } from './types.js';
 import type { ServiceResult } from './types.js';
 
@@ -44,16 +45,21 @@ export async function landTroops(
   const treatyCheck = await enforceCombatTreaty(currentPlayer, defenderId, ignoreTreaty, 'invade');
   if (!treatyCheck.ok) return treatyCheck;
 
-  const [config, view] = await Promise.all([loadConfigSnapshot(), loadShipViewContext()]);
+  const [config, view, treatyMap] = await Promise.all([
+    loadConfigSnapshot(),
+    loadShipViewContext(),
+    loadTreatyMap(),
+  ]);
   const componentConfigs: ShipComponent[] = config.componentConfigs;
-  const defenderShips = getArmedDefenderShipsAtStar(
+  const blockingShips = getArmedOpponentShipsAtStar(
     view.ships,
     view.designsById,
     componentConfigs,
     planet,
-    defenderId
+    currentPlayer,
+    treatyMap
   );
-  if (defenderShips.length > 0) {
+  if (blockingShips.length > 0) {
     const attackerShips = getOwnShipsInStarSystem(
       view.ships,
       view.planetsById,
@@ -66,28 +72,33 @@ export async function landTroops(
         const design = view.designsById.get(s.design_id);
         return design != null && computeShipAttack(design.components, componentConfigs) > 0;
       });
-    const hasOrderAt = (locationType: 'star' | 'planet', locationId: number): boolean =>
+    const hasOrderAt = (
+      locationType: 'star' | 'planet',
+      locationId: number,
+      ownerId: number
+    ): boolean =>
       hasExplicitAttackOrderAgainst(
         attackerShips.filter(
           (s) => s.location_type === locationType && s.location_id === locationId
         ),
-        defenderId
+        ownerId
       );
     const hasOwnPDAtStar = [...view.planetsById.values()].some(
       (p) => p.star_id === planet.star_id && p.owner_id === currentPlayer && (p.defense ?? 0) > 0
     );
-    const defendersWillBeEngaged = defenderShips.every((defender) => {
-      if (defender.location_type === 'star') {
+    const opponentsWillBeEngaged = blockingShips.every((blocker) => {
+      if (blocker.location_type === 'star') {
         return (
-          hasOrderAt('star', defender.location_id) &&
-          (hasArmedAt('star', defender.location_id) || hasOwnPDAtStar)
+          hasOrderAt('star', blocker.location_id, blocker.owner_id) &&
+          (hasArmedAt('star', blocker.location_id) || hasOwnPDAtStar)
         );
       }
       return (
-        hasOrderAt('planet', defender.location_id) && hasArmedAt('planet', defender.location_id)
+        hasOrderAt('planet', blocker.location_id, blocker.owner_id) &&
+        hasArmedAt('planet', blocker.location_id)
       );
     });
-    if (!defendersWillBeEngaged) {
+    if (!opponentsWillBeEngaged) {
       return fail(400, 'Cannot invade - enemy combat ships are present at this star system');
     }
   }
