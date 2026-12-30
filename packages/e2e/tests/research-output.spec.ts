@@ -18,8 +18,8 @@ async function openResearchModal(page: import('@playwright/test').Page) {
 /** Read the displayed research output value from the modal. */
 async function getResearchOutput(page: import('@playwright/test').Page): Promise<number> {
   const text = await page.locator('.research-points .value').textContent();
-  // Format: "X.X/turn"
-  const match = text?.match(/([\d.]+)\s*\/turn/);
+  // Format: "X.X RP/turn"
+  const match = text?.match(/([\d.]+)\s*(?:RP\s*)?\/turn/);
   return match ? parseFloat(match[1]) : NaN;
 }
 
@@ -138,6 +138,6 @@ test.describe('Live research output in ResearchModal', () => {
     await expect(outputDisplay).toBeVisible();
 
     const text = await outputDisplay.textContent();
-    expect(text ?? '').toMatch(/\d+\.?\d*\/turn/);
+    expect(text ?? '').toMatch(/\d+\.?\d*\s*(?:RP\s*)?\/turn/);
   });
 });

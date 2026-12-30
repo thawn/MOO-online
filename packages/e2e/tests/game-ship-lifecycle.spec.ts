@@ -5,7 +5,7 @@
 
 import { test } from './fixtures/api.js';
 import { expect } from '@playwright/test';
-import { apiBaseUrl, seedTestGalaxy } from './fixtures/api.js';
+import { apiBaseUrl, nextTurn, seedTestGalaxy } from './fixtures/api.js';
 import { STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
 type ShipRow = {
@@ -70,10 +70,7 @@ test.describe('Ship production completion', () => {
 
     // Advance turns until ship completes (Scout costs 200 PP, ~21 PP/turn → ~10 turns)
     for (let i = 0; i < 100; i++) {
-      const nextRes = await request.post(`${apiBaseUrl()}/api/next_turn`, {
-        data: { currentPlayer: 1 },
-      });
-      expect(nextRes.ok()).toBe(true);
+      await nextTurn(request, 1);
 
       const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },
@@ -170,7 +167,7 @@ test.describe('Ship production completion', () => {
 
     let turned = 0;
     while (turned < 30) {
-      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+      await nextTurn(request, 1);
 
       const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },
@@ -230,7 +227,7 @@ test.describe('Ship transit completion', () => {
 
     // Advance turns until arrival
     for (let i = 0; i < 300; i++) {
-      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+      await nextTurn(request, 1);
 
       const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },
@@ -293,7 +290,7 @@ test.describe('Ship transit completion', () => {
     const progressBefore = shipBefore!.transit_progress;
 
     // Advance one turn
-    await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+    await nextTurn(request, 1);
 
     const gsAfter = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
       data: { currentPlayer: 1 },
