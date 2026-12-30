@@ -18,6 +18,7 @@ export interface Player extends Omit<
   | 'empire_governor_defense_target'
   | 'governors_enabled'
   | 'trade_revenue_factor'
+  | 'joint_research_factor'
   | 'treaty_threshold_factor'
 > {
   species: string;
@@ -32,6 +33,7 @@ export interface Player extends Omit<
   empire_governor_defense_target?: number;
   governors_enabled?: number;
   trade_revenue_factor?: number;
+  joint_research_factor?: number;
   treaty_threshold_factor?: number;
 }
 

@@ -3,10 +3,12 @@ import { PlanetsRepo } from '../../db/repositories/PlanetsRepo.js';
 import { TechRepo } from '../../db/repositories/TechRepo.js';
 import { PlayerResearchAllocationRepo } from '../../db/repositories/PlayerResearchAllocationRepo.js';
 import { PlayerTechsRepo } from '../../db/repositories/PlayerTechsRepo.js';
+import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
 import {
   applyTurnForPlayer,
   calculateResearchOutput,
   computeTechBonuses,
+  computeJointResearchBonuses,
   TECH_CATEGORIES,
   processCategoryLevelCompletion,
 } from '@mooo/shared';
@@ -51,14 +53,67 @@ export async function applyPlanetTurns(
  * Process research output and tech completion for all players.
  * Returns completed tech info for the current human player.
  */
+export interface JointResearchTurnBonuses {
+  byPlayer: Map<number, number>;
+  byPartner: Map<number, Map<number, number>>;
+  byPlanet: Map<number, Map<number, number>>;
+}
+
+export interface ResearchTurnResult {
+  completedTechs: CompletedTechInfo[];
+  jointResearch: JointResearchTurnBonuses;
+}
+
+function scaleBonusMap(
+  source: Map<number, Map<number, number>>,
+  multipliers: Map<number, number>
+): Map<number, Map<number, number>> {
+  const result = new Map<number, Map<number, number>>();
+  for (const [playerId, values] of source) {
+    const multiplier = multipliers.get(playerId) ?? 1;
+    const scaled = new Map<number, number>();
+    for (const [key, value] of values) scaled.set(key, value * multiplier);
+    result.set(playerId, scaled);
+  }
+  return result;
+}
+
 export async function processResearch(
   players: Player[],
   currentPlayer: number,
   playerTechData: Map<number, PlayerTechData>,
   sharedConfig: SharedConfig,
   planetSpecials: import('@mooo/shared').PlanetSpecialBonus[]
-): Promise<CompletedTechInfo[]> {
+): Promise<ResearchTurnResult> {
   let playerCompletedTechs: CompletedTechInfo[] = [];
+  const allPlanets = await PlanetsRepo.getAll();
+  const jointPairs = (await TreatiesRepo.getAll())
+    .filter((treaty) => treaty.jointResearchActive)
+    .map(({ player1Id, player2Id }) => ({ player1Id, player2Id }));
+  const techBonusesByPlayer = new Map(
+    players.map((player) => [player.id, playerTechData.get(player.id)?.techBonuses ?? {}])
+  );
+  const rawJointBonuses = computeJointResearchBonuses(
+    allPlanets,
+    players,
+    sharedConfig.stars,
+    jointPairs,
+    planetSpecials,
+    techBonusesByPlayer
+  );
+  const researchMultipliers = new Map(
+    players.map((player) => [player.id, techBonusesByPlayer.get(player.id)?.['research'] ?? 1])
+  );
+  const jointResearch: JointResearchTurnBonuses = {
+    byPlayer: new Map(
+      [...rawJointBonuses.byPlayer.entries()].map(([playerId, value]) => [
+        playerId,
+        value * (researchMultipliers.get(playerId) ?? 1),
+      ])
+    ),
+    byPartner: scaleBonusMap(rawJointBonuses.byPartner, researchMultipliers),
+    byPlanet: scaleBonusMap(rawJointBonuses.byPlanet, researchMultipliers),
+  };
 
   for (const player of players) {
     const techBonuses = playerTechData.get(player.id)?.techBonuses ?? {};
@@ -69,10 +124,11 @@ export async function processResearch(
       productionResearch += calculateResearchOutput(p, player, planetSpecials, techBonuses);
     }
 
-    if (productionResearch <= 0) continue;
+    const jointBonus = jointResearch.byPlayer.get(player.id) ?? 0;
+    if (productionResearch <= 0 && jointBonus <= 0) continue;
 
     const researchBonus = techBonuses['research'] ?? 1;
-    const effectiveResearch = productionResearch * researchBonus;
+    const effectiveResearch = productionResearch * researchBonus + jointBonus;
 
     await PlayersRepo.addResearchPoints(player.id, effectiveResearch);
 
@@ -141,5 +197,5 @@ export async function processResearch(
     }
   }
 
-  return playerCompletedTechs;
+  return { completedTechs: playerCompletedTechs, jointResearch };
 }

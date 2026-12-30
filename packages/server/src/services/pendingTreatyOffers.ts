@@ -233,6 +233,9 @@ export async function counterPendingTreatyOffer(
   if (counterInput.treatyType === 'trade' && existingTreaty?.tradeActive) {
     return fail(400, 'Trade agreement already active');
   }
+  if (counterInput.treatyType === 'joint_research' && existingTreaty?.jointResearchActive) {
+    return fail(400, 'Joint research agreement already active');
+  }
 
   const assets = await listProposerAssets(offer.proposerId, currentPlayerId);
   const playerAssets = await listProposerAssets(currentPlayerId, offer.proposerId);

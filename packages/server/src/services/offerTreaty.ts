@@ -71,6 +71,7 @@ interface CounterBuildInput {
   originalValue: number;
   existingTreaty: TreatyType | undefined;
   tradeActive?: boolean;
+  jointResearchActive?: boolean;
 }
 
 interface CounterBuildResult {
@@ -127,6 +128,7 @@ function buildAiCounterOffer(input: CounterBuildInput): CounterBuildResult {
       treatyType !== requestedTreatyType &&
       isValidCounterTreaty(input.existingTreaty, treatyType) &&
       !(treatyType === 'trade' && input.tradeActive) &&
+      !(treatyType === 'joint_research' && input.jointResearchActive) &&
       getTreatyGoodwillTarget(treatyType, thresholdFactor) <= requestedTierValue + 0.005
   ).sort(
     (a, b) =>
@@ -230,6 +232,11 @@ async function applyAcceptedOffer(
         await DiplomaticStatesRepo.modifyStanding(currentPlayerId, opponentId, tradePenalty);
         await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayerId, tradePenalty);
       }
+      if (existingTreaty?.jointResearchActive) {
+        const researchPenalty = getTreatyBreakingPenalty('joint_research');
+        await DiplomaticStatesRepo.modifyStanding(currentPlayerId, opponentId, researchPenalty);
+        await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayerId, researchPenalty);
+      }
     }
 
     let sweetenerValue = 0;
@@ -284,6 +291,9 @@ export async function offerTreaty(
   if (treatyType === 'trade' && existingTreaty?.tradeActive) {
     return fail(400, 'Trade agreement already active');
   }
+  if (treatyType === 'joint_research' && existingTreaty?.jointResearchActive) {
+    return fail(400, 'Joint research agreement already active');
+  }
   if (!canOfferTreaty(existingTreaty?.treatyType, treatyType)) {
     return fail(400, 'Cannot offer this treaty type given the current diplomatic state');
   }
@@ -324,6 +334,7 @@ export async function offerTreaty(
     originalValue: sweetenerValue,
     existingTreaty: existingTreaty?.treatyType,
     tradeActive: existingTreaty?.tradeActive ?? false,
+    jointResearchActive: existingTreaty?.jointResearchActive ?? false,
   });
 
   return ok({
@@ -364,6 +375,9 @@ export async function acceptTreatyCounterOffer(
   const existingTreaty = await TreatiesRepo.getPlayerTreaty(currentPlayerId, opponentId);
   if (treatyType === 'trade' && existingTreaty?.tradeActive) {
     return fail(400, 'Trade agreement already active');
+  }
+  if (treatyType === 'joint_research' && existingTreaty?.jointResearchActive) {
+    return fail(400, 'Joint research agreement already active');
   }
   if (!canOfferTreaty(existingTreaty?.treatyType, treatyType)) {
     return fail(400, 'Cannot offer this treaty type given the current diplomatic state');

@@ -349,6 +349,7 @@ async function buildDiplomaticStates(
       previousStanding,
       treaty: treaty?.treatyType,
       tradeActive: treaty?.tradeActive,
+      jointResearchActive: treaty?.jointResearchActive,
       lastProposalTurn:
         treaty?.lastProposalTurn ?? (await TreatiesRepo.getLastProposalTurn(playerId, opponentId)),
       treatyLocked: (treaty?.goodwillTurnsRemaining ?? 0) > 0,

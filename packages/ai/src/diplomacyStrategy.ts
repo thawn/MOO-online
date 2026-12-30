@@ -5,6 +5,7 @@ import {
   treatyStandingDeficit,
   TREATY_COOLDOWN_TURNS,
   TREATY_HIERARCHY,
+  isIndependentAgreement,
 } from '@mooo/shared';
 import type { TreatyType } from '@mooo/shared';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
@@ -38,6 +39,7 @@ export function getDiplomacyActions(
       previousStanding,
       treaty,
       tradeActive,
+      jointResearchActive,
       lastProposalTurn,
       treatyLocked,
       sweetenerCapacity = 0,
@@ -109,7 +111,7 @@ export function getDiplomacyActions(
 
       let chosenProposal: TreatyType | null = null;
 
-      if (treaty && treaty !== 'trade' && proposeIdealTreaty) {
+      if (treaty && !isIndependentAgreement(treaty) && proposeIdealTreaty) {
         const currentIdx = TREATY_HIERARCHY.indexOf(treaty);
         const proposeIdx = TREATY_HIERARCHY.indexOf(proposeIdealTreaty);
         const requiredGap = currentIdx < TREATY_HIERARCHY.indexOf('peace') ? 1 : 2;
@@ -132,7 +134,7 @@ export function getDiplomacyActions(
         }
       }
 
-      if ((!treaty || treaty === 'trade') && proposeIdealTreaty) {
+      if ((!treaty || isIndependentAgreement(treaty)) && proposeIdealTreaty) {
         if (feasibleProposal(proposeIdealTreaty, config.diplomacy.proposeProbabilityThreshold)) {
           chosenProposal = proposeIdealTreaty;
         }
@@ -150,6 +152,14 @@ export function getDiplomacyActions(
       ) {
         actions.push({ type: 'offerTreaty', opponentId, treatyType: 'trade' });
       }
+      if (
+        !jointResearchActive &&
+        canOfferTreaty(treaty, 'joint_research') &&
+        actions.length === actionCount &&
+        feasibleProposal('joint_research', config.diplomacy.tradeProbabilityThreshold)
+      ) {
+        actions.push({ type: 'offerTreaty', opponentId, treatyType: 'joint_research' });
+      }
       continue;
     }
 
@@ -164,7 +174,14 @@ export function getDiplomacyActions(
       rawProposal && canOfferTreaty(treaty, rawProposal) ? rawProposal : null;
     const breakIdealTreaty = getIdealTreaty(breakStanding, thresholdFactor);
 
-    if (!proposeIdealTreaty && !breakIdealTreaty && !treaty && tradeActive) continue;
+    if (
+      !proposeIdealTreaty &&
+      !breakIdealTreaty &&
+      (!treaty || isIndependentAgreement(treaty)) &&
+      tradeActive &&
+      jointResearchActive
+    )
+      continue;
 
     if (
       lastProposalTurn &&
@@ -175,7 +192,12 @@ export function getDiplomacyActions(
 
     let chosenProposal: TreatyType | null = null;
 
-    if (treaty && treaty !== 'trade' && proposeIdealTreaty && proposeIdealTreaty !== 'war') {
+    if (
+      treaty &&
+      !isIndependentAgreement(treaty) &&
+      proposeIdealTreaty &&
+      proposeIdealTreaty !== 'war'
+    ) {
       const currentIdx = TREATY_HIERARCHY.indexOf(treaty);
       const proposeIdx = TREATY_HIERARCHY.indexOf(proposeIdealTreaty);
       const currentIsWarTier = currentIdx < TREATY_HIERARCHY.indexOf('peace');
@@ -198,7 +220,7 @@ export function getDiplomacyActions(
       }
     }
 
-    if ((!treaty || treaty === 'trade') && proposeIdealTreaty) {
+    if ((!treaty || isIndependentAgreement(treaty)) && proposeIdealTreaty) {
       if (proposeIdealTreaty === 'war') {
         if (
           treatyAcceptanceProbability(standing, proposeIdealTreaty, thresholdFactor) >
@@ -217,7 +239,7 @@ export function getDiplomacyActions(
       const fallback: TreatyType | null =
         treaty === 'war'
           ? 'ceasefire'
-          : !treaty || treaty === 'trade' || treaty === 'peace'
+          : !treaty || isIndependentAgreement(treaty) || treaty === 'peace'
             ? 'non_aggression'
             : null;
       if (
@@ -233,7 +255,7 @@ export function getDiplomacyActions(
       actions.push({ type: 'offerTreaty', opponentId, treatyType: chosenProposal });
     }
 
-    if (treaty && treaty !== 'war' && treaty !== 'trade') {
+    if (treaty && treaty !== 'war' && !isIndependentAgreement(treaty)) {
       const currentIdx = TREATY_HIERARCHY.indexOf(treaty);
       const standingDelta = previousStanding != null ? standing - previousStanding : 0;
       if (standingDelta < -config.diplomacy.breakStandingDelta) {
@@ -258,6 +280,15 @@ export function getDiplomacyActions(
       feasibleProposal('trade', config.diplomacy.tradeProbabilityThreshold)
     ) {
       actions.push({ type: 'offerTreaty', opponentId, treatyType: 'trade' });
+    }
+    if (
+      diplomacyEnabled &&
+      !jointResearchActive &&
+      canOfferTreaty(treaty, 'joint_research') &&
+      actions.length === actionCount &&
+      feasibleProposal('joint_research', config.diplomacy.tradeProbabilityThreshold)
+    ) {
+      actions.push({ type: 'offerTreaty', opponentId, treatyType: 'joint_research' });
     }
   }
 

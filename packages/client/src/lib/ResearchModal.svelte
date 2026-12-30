@@ -25,6 +25,8 @@
     research,
     currentPlayer,
     liveResearchPerTurn,
+    liveBaseResearchPerTurn,
+    liveJointResearchBonusPerTurn,
     researchChance,
     onClose = (() => {}) as () => void,
     onOpenTechTree = (() => {}) as (category: TechCategory) => void,
@@ -33,12 +35,24 @@
     research: ApiResearchState;
     currentPlayer: number;
     liveResearchPerTurn?: number;
+    liveBaseResearchPerTurn?: number;
+    liveJointResearchBonusPerTurn?: number;
     researchChance?: number;
     onClose: () => void;
     onOpenTechTree: (category: TechCategory) => void;
     /** Category to highlight due to wasted research allocation. */
     highlightCategory?: TechCategory | null;
   } = $props();
+
+  const liveTotalResearch = $derived(liveResearchPerTurn ?? research.researchPerTurn);
+  const liveJointResearch = $derived(
+    liveJointResearchBonusPerTurn ?? research.jointResearchBonusPerTurn ?? 0
+  );
+  const liveBaseResearch = $derived(
+    liveBaseResearchPerTurn ??
+      research.baseResearchPerTurn ??
+      Math.max(0, liveTotalResearch - liveJointResearch)
+  );
 
   const CATEGORY_LABELS: Record<TechCategory, string> = {
     industry: 'Industry',
@@ -190,9 +204,12 @@
   showClose={false}
 >
   <div class="research-points">
-    Research Output: <span class="value"
-      >{(liveResearchPerTurn ?? research.researchPerTurn).toFixed(1)}/turn</span
-    >
+    Research Output: <span class="value">{liveTotalResearch.toFixed(1)} RP/turn</span>
+    {#if liveJointResearch > 0.005}
+      <span class="research-breakdown">
+        (Base {liveBaseResearch.toFixed(1)} + Joint Research {liveJointResearch.toFixed(1)})
+      </span>
+    {/if}
   </div>
 
   {#if error}
@@ -329,6 +346,12 @@
     color: #58a6ff;
     font-weight: bold;
     font-size: 1.1rem;
+  }
+
+  .research-breakdown {
+    color: #8b949e;
+    font-size: 0.78rem;
+    margin-left: 0.35rem;
   }
 
   .error {

@@ -53,11 +53,12 @@ export function detectWasteWarnings(params: WasteDetectionParams): WasteWarning[
       .filter(([, allocation]) => allocation.governed)
       .map(([id]) => Number(id))
   );
-  const researchPerTurn = effectivePlanets.reduce(
-    (total, planet) =>
-      total + calculateResearchOutput(planet, currentPlayerData, planetSpecials, techBonusesR),
-    0
-  );
+  const researchMultiplier = techBonusesR['research'] ?? 1;
+  const researchFactors = researchState.jointResearchFactorsByPlanet ?? {};
+  const researchPerTurn = effectivePlanets.reduce((total, planet) => {
+    const output = calculateResearchOutput(planet, currentPlayerData, planetSpecials, techBonusesR);
+    return total + output * (1 + (researchFactors[String(planet.id)] ?? 0)) * researchMultiplier;
+  }, 0);
   return detectResourceWaste({
     planets: effectivePlanets,
     player: currentPlayerData,

@@ -8,6 +8,7 @@ import {
   planetCompensationValue,
   ppToCredits,
   standingDeltaFromCredits,
+  standingDeltaFromResearch,
 } from '@mooo/shared';
 import type {
   BattleResult,
@@ -26,6 +27,24 @@ export async function applyTradeStanding(
   for (const [recipientId, partnerIncomes] of tradeIncome.byPartner) {
     for (const [partnerId, amount] of partnerIncomes) {
       const delta = standingDeltaFromCredits(amount, creditIncomeByPlayer.get(recipientId) ?? 0);
+      if (delta <= 0) continue;
+      await DiplomaticStatesRepo.modifyStanding(recipientId, partnerId, delta);
+      await TreatiesRepo.setStandingImprovedTurn(partnerId, recipientId, turnNumber);
+    }
+  }
+}
+
+export async function applyJointResearchStanding(
+  jointResearch: {
+    byPartner: Map<number, Map<number, number>>;
+  },
+  meanNextLevelCostByPlayer: Map<number, number>,
+  turnNumber: number
+): Promise<void> {
+  for (const [recipientId, partnerBonuses] of jointResearch.byPartner) {
+    const meanCost = meanNextLevelCostByPlayer.get(recipientId) ?? 0;
+    for (const [partnerId, researchPoints] of partnerBonuses) {
+      const delta = standingDeltaFromResearch(researchPoints, meanCost);
       if (delta <= 0) continue;
       await DiplomaticStatesRepo.modifyStanding(recipientId, partnerId, delta);
       await TreatiesRepo.setStandingImprovedTurn(partnerId, recipientId, turnNumber);
