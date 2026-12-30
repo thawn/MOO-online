@@ -50,6 +50,8 @@ export interface AiGameState {
   tradeIncomeByOpponent?: Record<string, number>;
   /** Static default ship designs (used to value default troop transports). */
   defaultShipDesigns?: Array<{ name: string; hull_size: string; components: string[] }>;
+  /** All ship design names across the galaxy, used for galaxy-wide unique AI design names. */
+  galaxyShipDesignNames?: string[];
   /** Researched tech names per player, used to estimate planetary-defense stats. */
   techNamesByPlayer?: Record<string, string[]>;
   /** Persisted AI attack campaigns (active, pending, completed, abandoned). */

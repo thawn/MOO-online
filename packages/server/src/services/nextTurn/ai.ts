@@ -209,6 +209,7 @@ export async function buildAiGameState(
       : 0;
   }
   const defaultShipDesigns = await ShipDesignsRepo.getDefaultDesigns();
+  const galaxyDesigns = await ShipDesignsRepo.getAll();
   const techNamesByPlayer = Object.fromEntries(
     allPlayers.map((player) => [String(player.id), playerTechData.get(player.id)?.techNames ?? []])
   );
@@ -295,6 +296,9 @@ export async function buildAiGameState(
     creditIncomePerTurn: aiCreditIncomePerTurn,
     tradeIncomeByOpponent,
     defaultShipDesigns,
+    galaxyShipDesignNames: [
+      ...new Set([...galaxyDesigns.map((d) => d.name), ...defaultShipDesigns.map((d) => d.name)]),
+    ],
     techNamesByPlayer,
     attackCampaigns: [...(await AiAttackCampaignsRepo.getForPlayer(aiPlayer.id)).values()].map(
       ({ playerId: _playerId, ...campaign }) => campaign
@@ -448,6 +452,7 @@ export async function planAiTurns(
 
   const allPlanets = await PlanetsRepo.getAll();
   const plans: PlannedAiTurn[] = [];
+  const plannedDesignNames: string[] = [];
 
   for (const aiPlayer of aiPlayers) {
     try {
@@ -459,11 +464,19 @@ export async function planAiTurns(
         allPlanets,
         players
       );
+      if (plannedDesignNames.length > 0) {
+        aiGameState.galaxyShipDesignNames = [
+          ...new Set([...(aiGameState.galaxyShipDesignNames ?? []), ...plannedDesignNames]),
+        ];
+      }
       const aiConfig = options.configForPlayer?.(aiPlayer) ?? resolveAiConfigForPlayer(aiPlayer);
       await updateDiplomaticIntents(aiGameState, aiConfig);
       await updateAttackCampaigns(aiGameState, aiConfig);
       const strategy = resolveStrategy(aiPlayer, aiConfig);
       const aiActions = await strategy.chooseActions(aiGameState);
+      for (const action of aiActions) {
+        if (action.type === 'createShipDesign') plannedDesignNames.push(action.name);
+      }
       if (aiActions.length > 0) {
         plans.push({ aiPlayer, actions: aiActions, prevBattlesByOwnerId });
       }

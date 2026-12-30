@@ -481,3 +481,58 @@ describe('GET /api/get_player_game_data includes ships', () => {
     expect(exploredPlanets.some((p) => p.id === remotePlanet.id)).toBe(true);
   });
 });
+
+describe('galaxy-wide ship design name uniqueness', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeEach(async () => {
+    currentPool = createTestDb();
+    app = await buildApp();
+    await seedMinimalGame();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    currentPool.close();
+  });
+
+  it('rejects a name already used by another player', async () => {
+    const first = await app.inject({
+      method: 'POST',
+      url: '/api/create_ship_design',
+      payload: {
+        currentPlayer: 1,
+        name: 'Galaxy Unique',
+        hull_size: 'small',
+        components: ['ftl_drive', 'weapon_laser'],
+      },
+    });
+    expect(first.statusCode).toBe(200);
+
+    const second = await app.inject({
+      method: 'POST',
+      url: '/api/create_ship_design',
+      payload: {
+        currentPlayer: 2,
+        name: 'galaxy unique',
+        hull_size: 'small',
+        components: ['ftl_drive', 'weapon_laser'],
+      },
+    });
+    expect(second.statusCode).toBe(409);
+  });
+
+  it('rejects names matching a default design', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/create_ship_design',
+      payload: {
+        currentPlayer: 1,
+        name: 'Scout',
+        hull_size: 'small',
+        components: ['ftl_drive'],
+      },
+    });
+    expect(res.statusCode).toBe(409);
+  });
+});

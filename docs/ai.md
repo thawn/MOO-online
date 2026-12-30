@@ -304,6 +304,14 @@ queued item whose design carries a weapon. Static planetary defenses are
 excluded from offensive fleet matching but still counted in attack and treaty
 threshold estimates (`offensiveMilitaryRatio`).
 
+AI warship designs always use the highest-attack researched weapon component.
+When a newly researched weapon outclasses the AI's existing warships, the AI
+creates a new design using the smallest hull that fits the weapon and fills the
+remaining slots with it; production waits for the new design instead of
+building the obsolete loadout. AI-created design names are unique across the
+galaxy (case-insensitive), falling back to numeric suffixes such as
+`AI Fighter 2` when a name is already taken.
+
 Set `offensiveMilitaryRatio` higher to require a larger military edge before
 attacking. Opponents with no visible military are always considered weaker.
 

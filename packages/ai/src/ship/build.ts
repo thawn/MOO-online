@@ -33,6 +33,11 @@ import {
   getColonizablePlanetsAtStar,
 } from './targets.js';
 import { getActiveCampaignNeeds, getCampaignTransportStatus } from '../attackCampaignExecution.js';
+import {
+  designUsesOnlyWeapon,
+  getBestAvailableWeapon,
+  getDesignWeaponStrength,
+} from './designs.js';
 
 /**
  * Check whether every owned planet has industry at or above max_industry.
@@ -86,7 +91,20 @@ export function getBuildActions(
     d.components.some((c) => c === 'ftl_drive')
   );
   const scoutDesigns = availableDesigns.filter((d) => isScoutDesign(d));
-  const warDesigns = availableDesigns.filter((d) => isWarshipDesign(d));
+  const bestWeapon = getBestAvailableWeapon(state);
+  const warDesigns = availableDesigns
+    .filter((d) => isWarshipDesign(d) && designUsesOnlyWeapon(state, d, bestWeapon.name))
+    .sort((a, b) => {
+      const aStrength = getDesignWeaponStrength(state, a);
+      const bStrength = getDesignWeaponStrength(state, b);
+      return (
+        bStrength.bestAttack - aStrength.bestAttack ||
+        bStrength.totalAttack - aStrength.totalAttack ||
+        bStrength.weaponCount - aStrength.weaponCount ||
+        a.id - b.id
+      );
+    });
+  const warDesign = warDesigns[0];
   const transportDesigns = availableDesigns.filter((d) =>
     d.components.some((c) => c === 'colony_pod')
   );
@@ -278,7 +296,6 @@ export function getBuildActions(
   };
 
   const queueWarships = () => {
-    const warDesign = warDesigns[0];
     if (!warDesign) return;
 
     const activeWarships = estimateOwnOffensiveFleetPower(state);

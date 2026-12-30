@@ -111,6 +111,7 @@ describe('buildAiGameState', () => {
         (d) => d.components.includes('troop_pod') && !d.components.includes('ftl_drive')
       )
     ).toBe(true);
+    expect(state.galaxyShipDesignNames).toContain('Scout');
     expect(state.techNamesByPlayer?.[String(players[0].id)]).toEqual([]);
     expect(state.tradeIncomeByOpponent).toBeDefined();
     expect(state.attackCampaigns).toHaveLength(1);
