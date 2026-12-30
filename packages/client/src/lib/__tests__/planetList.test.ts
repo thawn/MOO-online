@@ -35,6 +35,7 @@ function basePlayer(overrides: Partial<Player> = {}): Player {
     can_redirect_ships: 0,
     can_intercept: 0,
     warp_field_disruptor: 0,
+    deep_warp_bubble: 0,
     colonizable_env: ['terran', 'desert', 'ocean'],
     terraform_level: 0,
     research_points: 0,

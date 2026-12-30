@@ -3,6 +3,12 @@
   import { ArrowRight, X } from '@lucide/svelte';
   import Icon from './Icon.svelte';
   import { modalClose } from './modalClose.js';
+  import WarpStatusBadges from './WarpStatusBadges.svelte';
+  import {
+    DEEP_WARP_BUBBLE_BADGE,
+    REDIRECT_BLOCKED_TITLE,
+    WARP_DISRUPTED_BADGE,
+  } from './warpStatus.js';
 
   let {
     ship,
@@ -110,6 +116,24 @@
       </div>
     {/if}
 
+    {#if ship.warp_disrupted || ship.deep_warp_bubble_active}
+      <div class="detail-row warp-status-row">
+        <span class="label">Warp status</span>
+        <div class="warp-status-details">
+          <WarpStatusBadges
+            disrupted={!!ship.warp_disrupted}
+            bubbleActive={!!ship.deep_warp_bubble_active}
+          />
+          {#if ship.warp_disrupted}
+            <span class="warp-detail">{WARP_DISRUPTED_BADGE.description}.</span>
+          {/if}
+          {#if ship.deep_warp_bubble_active}
+            <span class="warp-detail bubble">{DEEP_WARP_BUBBLE_BADGE.description}.</span>
+          {/if}
+        </div>
+      </div>
+    {/if}
+
     {#if design && design.components.length > 0}
       <div class="detail-row">
         <span class="label">Components</span>
@@ -123,7 +147,13 @@
     {#if onredirect || onintercept}
       <div class="modal-actions">
         {#if onredirect}
-          <button onclick={onredirect} disabled={redirectDisabled}>Redirect</button>
+          <button
+            onclick={onredirect}
+            disabled={redirectDisabled || ship.warp_redirect_blocked === true}
+            title={ship.warp_redirect_blocked
+              ? REDIRECT_BLOCKED_TITLE
+              : 'Redirect ship to a new destination'}>Redirect</button
+          >
         {/if}
         {#if onintercept}
           <button onclick={onintercept} disabled={interceptDisabled}>Intercept</button>
@@ -293,5 +323,21 @@
   .modal-actions button:disabled {
     cursor: not-allowed;
     opacity: 0.5;
+  }
+
+  .warp-status-details {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+  .warp-detail {
+    font-size: 0.72rem;
+    color: #d29922;
+    line-height: 1.3;
+  }
+  .warp-detail.bubble {
+    color: #58a6ff;
   }
 </style>

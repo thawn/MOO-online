@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS players (
   can_redirect_ships INTEGER NOT NULL DEFAULT 0,
   can_intercept INTEGER NOT NULL DEFAULT 0,
   warp_field_disruptor INTEGER NOT NULL DEFAULT 0,
+  deep_warp_bubble INTEGER NOT NULL DEFAULT 0,
   colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]',
   terraform_level INT NOT NULL DEFAULT 0,
   research_points DOUBLE NOT NULL DEFAULT 0,
@@ -854,6 +855,10 @@ INSERT IGNORE INTO tech (name, description, category, level, cost, operation, ta
   ('Void Drive',              'Tap the void for faster jumps.',               'propulsion', 8, 250, 'set', 'players', 'ftl_speed', '0.4',   '32x FTL speed ({{speed}}/turn)'),
   ('Singularity Accelerator', 'Micro-singularity boosts FTL velocity.',       'propulsion', 9, 300, 'set', 'players', 'ftl_speed', '0.8',   '64x FTL speed ({{speed}}/turn)'),
   ('Infinite Improbability Drive', 'Near-instantaneous hyperspace travel.',   'propulsion', 10, 500, 'set', 'players', 'ftl_speed', '1.5',  'Instant FTL travel ({{speed}}/turn)');
+
+-- Deep warp bubble (in propulsion category) — negates disruptors while passing by
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Deep Warp Bubble', 'Shield ships from warp field disruptors while passing through hostile space.', 'propulsion', 8, 250, 'set', 'players', 'deep_warp_bubble', '1', 'Negates warp field disruptors while passing through hostile space');
 
 
 -- ── Sociology: diplomacy, trade, treaties, and AI governors ───────────────────

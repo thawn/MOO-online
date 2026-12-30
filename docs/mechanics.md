@@ -430,6 +430,20 @@ integrated so high-speed ships cannot tunnel through a zone in one turn. Since
 the final 0.025 map units inside the radius are crossed at 0.0125 per turn, a
 straight approach to the defended star is delayed by two turns.
 
+The **Deep Warp Bubble** technology unlocks at propulsion level 8. It negates warp
+field disruptors for ships in FTL transit that are only passing through or
+departing a hostile field. A Deep Warp Bubble ship is still slowed when its
+destination is the hostile system projecting the field. While a Deep Warp Bubble
+ship is under the effect of an active field (that is, heading into the defended
+system), it cannot be redirected; redirecting outside the field radius or while
+protected by a NAP+ treaty remains allowed.
+
+Ships affected by a warp field disruptor and ships protected by an active Deep
+Warp Bubble while passing through a field are marked on the galaxy map with
+status rings, in the transit list with status badges, and in the ship detail
+modal. A blocked redirect is also indicated by a disabled Redirect button with
+an explanatory tooltip.
+
 ### Redirecting
 
 A ship in transit can be redirected to a new destination. The ship's current

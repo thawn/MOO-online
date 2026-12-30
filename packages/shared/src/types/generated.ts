@@ -154,6 +154,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "color",
       "credits",
       "credits_per_gdp",
+      "deep_warp_bubble",
       "defense_cost",
       "detection_range",
       "diplomacy_enabled",
@@ -464,6 +465,7 @@ export interface PlayersRow {
   'color': string;
   'credits': number;
   'credits_per_gdp': number;
+  'deep_warp_bubble': number;
   'defense_cost': number;
   'detection_range': number;
   'diplomacy_enabled': number;
