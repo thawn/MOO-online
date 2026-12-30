@@ -630,6 +630,12 @@ export function treatyAllowsCombat(treatyType: TreatyType | undefined): boolean 
  * Check if the treaty type provides shared ship visibility.
  * Mutual defense and alliance share ship positions.
  */
+export function treatyIsNonAggressionOrBetter(treatyType: TreatyType | undefined): boolean {
+  return (
+    treatyType === 'non_aggression' || treatyType === 'mutual_defense' || treatyType === 'alliance'
+  );
+}
+
 export function treatySharesShips(treatyType: TreatyType | undefined): boolean {
   return treatyType === 'mutual_defense' || treatyType === 'alliance';
 }

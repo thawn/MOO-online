@@ -188,6 +188,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "troop_regeneration",
       "turn",
       "war_threshold_pp",
+      "warp_field_disruptor",
       "waste",
       "waste_cost",
       "xeno_friendliness"
@@ -497,6 +498,7 @@ export interface PlayersRow {
   'troop_regeneration': number;
   'turn': number;
   'war_threshold_pp': number;
+  'warp_field_disruptor': number;
   'waste': number;
   'waste_cost': number;
   'xeno_friendliness': number;

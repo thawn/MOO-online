@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS players (
   empire_focus TEXT NOT NULL DEFAULT 'shipResources',
   can_redirect_ships INTEGER NOT NULL DEFAULT 0,
   can_intercept INTEGER NOT NULL DEFAULT 0,
+  warp_field_disruptor INTEGER NOT NULL DEFAULT 0,
   colonizable_env TEXT NOT NULL DEFAULT '["desert","steppe","arid","ocean","terran","gaia"]',
   terraform_level INT NOT NULL DEFAULT 0,
   research_points DOUBLE NOT NULL DEFAULT 0,
@@ -162,7 +163,10 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('trade_revenue_decay', 0.5),
   ('trade_revenue_minimum', 0.025),
   ('colony_production_min_pop', 0.1),
-  ('governor_research_pop_threshold', 0.6);
+  ('governor_research_pop_threshold', 0.6),
+  ('warp_field_disruptor_slow_speed', 0.0125),
+  ('warp_field_disruptor_radius', 0.025),
+  ('warp_field_disruptor_min_defense', 1);
 
 -- ── Treaty configuration ───────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS treaty_config (
@@ -758,24 +762,36 @@ INSERT IGNORE INTO tech (name, description, category, level, cost, operation, ta
   ('Powered Armor',         'Infantry exoskeleton armor systems.',     'defense', 4, 200, 'multiply', 'players', 'troop_attack', '1.5',  '+50% ground attack'),
   ('Orbital Strike Support', 'Precision orbital bombardment support.', 'defense', 5, 400, 'multiply', 'players', 'troop_attack', '2.0',  '+100% ground attack');
 
--- Sensor upgrades (in defense category) — Levels 1 through 10, alternating
--- detection_range (planet sensors) and ship_detection_range (ship comms)
+-- Sensor upgrades (in defense category) — every level tracking FTL speed growth.
+-- Planet detection reaches galaxy-wide coverage at level 8 (1.6); ship detection
+-- at level 9 (1.6). No further sensor techs are needed beyond those levels.
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
-  ('Long Range Sensors',   'Enhanced deep space detection.',        'defense',  1,   35, 'set', 'players', 'detection_range',      '0.06',  'Detection range ({{detection}})'),
-  ('Subpropulsion Comms',  'Intercept and decode signals.',         'defense',  2,   60, 'set', 'players', 'ship_detection_range', '0.015', 'Ship detection range ({{ship_detection}})'),
-  ('Deep Space Sensors',   'Expanded deep space sensor arrays.',    'defense',  3,  150, 'set', 'players', 'detection_range',      '0.08',  'Detection range ({{detection}})'),
-  ('Deep Space Comms',     'Long-range ship communication arrays.', 'defense',  4,  230, 'set', 'players', 'ship_detection_range', '0.02',  'Ship detection range ({{ship_detection}})'),
-  ('Gravimetric Sensors',  'Gravimetric anomaly detection.',        'defense',  5,  330, 'set', 'players', 'detection_range',      '0.11',  'Detection range ({{detection}})'),
-  ('Quantum Comms',        'Quantum-entangled communication links.', 'defense', 6,  460, 'set', 'players', 'ship_detection_range', '0.03',  'Ship detection range ({{ship_detection}})'),
-  ('Tachyon Sensors',      'Faster-than-light sensor sweeps.',      'defense',  7,  650, 'set', 'players', 'detection_range',      '0.15',  'Detection range ({{detection}})'),
-  ('Dark Matter Comms',    'Dark matter signal relay networks.',    'defense',  8,  850, 'set', 'players', 'ship_detection_range', '0.04',  'Ship detection range ({{ship_detection}})'),
-  ('Omniscient Sensors',   'Galaxy-spanning sensor coverage.',      'defense',  9, 1200, 'set', 'players', 'detection_range',      '0.2',   'Detection range ({{detection}})'),
-  ('Omniscient Comms',     'Galaxy-spanning communication coverage.','defense', 10, 1600, 'set', 'players', 'ship_detection_range', '0.06',  'Ship detection range ({{ship_detection}})');
+  ('Long Range Sensors',    'Enhanced deep space detection.',             'defense',  1,   35, 'set', 'players', 'detection_range',      '0.10', 'Detection range ({{detection}})'),
+  ('Planetary Scanners',    'Improved planetary sensor grids.',            'defense',  2,   60, 'set', 'players', 'detection_range',      '0.20', 'Detection range ({{detection}})'),
+  ('Deep Space Sensors',    'Expanded deep space sensor arrays.',          'defense',  3,  150, 'set', 'players', 'detection_range',      '0.30', 'Detection range ({{detection}})'),
+  ('Deep Space Arrays',     'Long-range planetary sensor arrays.',         'defense',  4,  230, 'set', 'players', 'detection_range',      '0.40', 'Detection range ({{detection}})'),
+  ('Gravimetric Sensors',   'Gravimetric anomaly detection.',              'defense',  5,  330, 'set', 'players', 'detection_range',      '0.50', 'Detection range ({{detection}})'),
+  ('Quantum Sensors',       'Quantum-enhanced sensor networks.',            'defense',  6,  460, 'set', 'players', 'detection_range',      '0.60', 'Detection range ({{detection}})'),
+  ('Tachyon Sensors',       'Faster-than-light sensor sweeps.',            'defense',  7,  650, 'set', 'players', 'detection_range',      '0.80', 'Detection range ({{detection}})'),
+  ('Galactic Sensors',      'Galaxy-spanning sensor coverage.',            'defense',  8,  850, 'set', 'players', 'detection_range',      '1.60', 'Detection range ({{detection}})'),
+  ('Short Range Comms',     'Basic inter-ship communication links.',       'defense',  1,   35, 'set', 'players', 'ship_detection_range', '0.02', 'Ship detection range ({{ship_detection}})'),
+  ('Subpropulsion Comms',   'Intercept and decode signals.',               'defense',  2,   60, 'set', 'players', 'ship_detection_range', '0.04', 'Ship detection range ({{ship_detection}})'),
+  ('Subspace Comms',        'Subspace communication relays.',              'defense',  3,  150, 'set', 'players', 'ship_detection_range', '0.06', 'Ship detection range ({{ship_detection}})'),
+  ('Deep Space Comms',      'Long-range ship communication arrays.',       'defense',  4,  230, 'set', 'players', 'ship_detection_range', '0.10', 'Ship detection range ({{ship_detection}})'),
+  ('Gravimetric Comms',     'Gravimetric signal relay networks.',          'defense',  5,  330, 'set', 'players', 'ship_detection_range', '0.17', 'Ship detection range ({{ship_detection}})'),
+  ('Quantum Comms',         'Quantum-entangled communication links.',      'defense',  6,  460, 'set', 'players', 'ship_detection_range', '0.25', 'Ship detection range ({{ship_detection}})'),
+  ('Tachyon Comms',         'Faster-than-light fleet communication.',      'defense',  7,  650, 'set', 'players', 'ship_detection_range', '0.40', 'Ship detection range ({{ship_detection}})'),
+  ('Dark Matter Comms',     'Dark matter signal relay networks.',          'defense',  8,  850, 'set', 'players', 'ship_detection_range', '0.80', 'Ship detection range ({{ship_detection}})'),
+  ('Omniscient Comms',      'Galaxy-spanning communication coverage.',     'defense',  9, 1200, 'set', 'players', 'ship_detection_range', '1.60', 'Ship detection range ({{ship_detection}})');
 
 -- Fleet control upgrades (in defense category)
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
   ('Remote Redirect',      'Redirect ships across sectors.',        'defense', 3, 120, 'set', 'players', 'can_redirect_ships', '1', 'Enable remote ship redirection'),
   ('FTL Interception',     'Intercept enemy ships during FTL transit.', 'defense', 4, 200, 'set', 'players', 'can_intercept', '1', 'Enable FTL ship interception');
+
+-- Warp field disruptor (in defense category)
+INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
+  ('Warp Field Disruptor', 'Slow hostile ships near defended planets.', 'defense', 7, 650, 'set', 'players', 'warp_field_disruptor', '1', 'Slows hostile ships near defended planets');
 
 -- ── Planetology: improves population growth, reduces waste, or unlocks terraforming
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
