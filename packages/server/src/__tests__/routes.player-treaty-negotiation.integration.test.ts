@@ -9,6 +9,9 @@ import { computeOpponentIncome } from '../services/playerStats.js';
 import { computeSweetenerValue, listProposerAssets } from '../services/treatyNegotiation.js';
 import {
   TREATY_COUNTER_TARGET_PROBABILITY,
+  creditsForStandingDelta,
+  round2,
+  standingDeltaFromCredits,
   treatyAcceptanceWithSweeteners,
   type TreatyCounterOffer,
   type TreatySweeteners,
@@ -149,7 +152,14 @@ describe('player-initiated treaty negotiation', () => {
   });
 
   it('accepts the returned same-treaty counter-offer directly at the 95% boundary', async () => {
-    await DiplomaticStatesRepo.modifyStanding(2, 1, 5);
+    const recipient = (await PlayersRepo.getById(2))!;
+    const income = await computeOpponentIncome(2, recipient);
+    const credits = creditsForStandingDelta(7, income)!;
+    const creditDelta = standingDeltaFromCredits(credits, income);
+    const boundaryStanding = round2(12.12 - creditDelta);
+    const current = await DiplomaticStatesRepo.getStanding(2, 1);
+    await DiplomaticStatesRepo.modifyStanding(2, 1, boundaryStanding - current);
+    expect(boundaryStanding + creditDelta).toBeCloseTo(12.12, 2);
     vi.spyOn(Math, 'random').mockReturnValue(0.999);
     const offerRes = await app.inject({
       method: 'POST',
