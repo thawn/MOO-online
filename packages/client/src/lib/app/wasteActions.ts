@@ -8,6 +8,7 @@ import type {
   WasteWarning,
   TechCategory,
   SliderKey,
+  EffectivePlanetAllocation,
 } from '@mooo/shared';
 import {
   detectWasteWarnings as detectWasteWarningsFn,
@@ -21,6 +22,7 @@ export interface WasteCx {
   wasteModalOpen: boolean;
   wasteHighlightCat: TechCategory | null;
   livePlanetSliders: Record<number, Record<SliderKey, number>>;
+  planetAllocations: Record<number, EffectivePlanetAllocation>;
   activeTab: 'map' | 'sidebar';
   researchOpen: boolean;
   settingsAutoFixEcology: boolean;
@@ -62,7 +64,7 @@ export async function handleEndTurn(ctx: WasteCx) {
     researchState: ctx.researchState,
     hullSizes: ctx.gameConfig.hullSizes,
     shipComponents: ctx.gameConfig.shipComponents,
-    livePlanetSliders: ctx.livePlanetSliders,
+    planetAllocations: ctx.planetAllocations,
   });
   if (warnings.length > 0) {
     // Auto-fix eco warnings if enabled
@@ -139,11 +141,16 @@ export function navigateToWarning(ctx: WasteCx, warning: WasteWarning) {
  * and queueing the update. Mirrors the Fix button in PlanetPanel.
  */
 export function applyEcoFix(ctx: WasteCx, warning: WasteWarning): boolean {
-  if (!warning.planetId || !warning.suggestedFixValue || warning.sliderKey !== 'ecoResources')
+  if (
+    warning.governed ||
+    !warning.planetId ||
+    !warning.suggestedFixValue ||
+    warning.sliderKey !== 'ecoResources'
+  )
     return false;
   const planet = ctx.ownedPlanets.find((p) => p.id === warning.planetId);
   if (!planet) return false;
-  const result = computeEcoFix(warning, planet, ctx.livePlanetSliders[planet.id]);
+  const result = computeEcoFix(warning, planet, ctx.planetAllocations[planet.id]?.sliders);
   if (!result.success || !result.newSliders) return false;
   ctx.livePlanetSliders = { ...ctx.livePlanetSliders, [planet.id]: result.newSliders };
   for (const k of Object.keys(result.newSliders) as SliderKey[]) {
@@ -208,7 +215,7 @@ export function refreshWasteWarnings(ctx: WasteCx) {
     researchState: ctx.researchState,
     hullSizes: ctx.gameConfig.hullSizes,
     shipComponents: ctx.gameConfig.shipComponents,
-    livePlanetSliders: ctx.livePlanetSliders,
+    planetAllocations: ctx.planetAllocations,
   });
   ctx.wasteWarnings = newWarnings;
   if (newWarnings.length === 0) {

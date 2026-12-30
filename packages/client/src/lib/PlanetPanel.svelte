@@ -30,10 +30,8 @@
     canTerraform,
     estimateTerraformingTurns,
     TERRAFORM_POP_THRESHOLD,
-    computeGovernorAllocation,
-    resolveEffectiveGovernorAssignment,
   } from '@mooo/shared';
-  import type { SliderKey } from '@mooo/shared';
+  import type { EffectivePlanetAllocation, SliderKey } from '@mooo/shared';
   import { queuePlanetUpdate, pendingPlanetUpdates } from '../stores/gameStore.js';
   import { applyEcoSliderFix } from './wasteWarnings.js';
 
@@ -47,8 +45,7 @@
     onsliderchange,
     highlightSlider,
     isStandDown = false,
-    starGovernor = 'inherit',
-    starGovernorDefenseTarget = 1,
+    allocation,
   }: {
     planet: PlanetWithStats;
     player: Player;
@@ -62,8 +59,8 @@
     highlightSlider?: SliderKey | null;
     /** True when the player has issued a defend-only order at this star system. */
     isStandDown?: boolean;
-    starGovernor?: string;
-    starGovernorDefenseTarget?: number;
+    /** Canonical effective allocation resolved from governor and manual overrides. */
+    allocation?: EffectivePlanetAllocation;
   } = $props();
 
   /**
@@ -113,31 +110,11 @@
     terraformCount: planet.terraform_count,
   });
 
-  const activeGovernor = $derived(
-    resolveEffectiveGovernorAssignment(
-      planet,
-      { governor: starGovernor, governor_defense_target: starGovernorDefenseTarget },
-      player
-    )
-  );
-  const governedAllocation = $derived(
-    activeGovernor
-      ? computeGovernorAllocation(
-          planet,
-          player,
-          planetSpecials,
-          techBonuses,
-          { governor: starGovernor, governor_defense_target: starGovernorDefenseTarget },
-          tfParams
-        )
-      : null
-  );
+  const activeGovernor = $derived(allocation?.governed ? allocation.governor : null);
   const effectiveSliders = $derived(
-    governedAllocation ? governedAllocation.sliders : sliderStateFromPlanet(planet)
+    allocation ? allocation.sliders : sliderStateFromPlanet(planet)
   );
-  const effectiveFocus = $derived(
-    governedAllocation ? governedAllocation.focus : focusFromPlanet(planet)
-  );
+  const effectiveFocus = $derived(allocation ? allocation.focus : focusFromPlanet(planet));
   const effectiveLocked = $derived(
     parseLockedSliders(
       ($pendingPlanetUpdates[planet.id]?.lockedSliders as string | undefined) ??
@@ -414,12 +391,14 @@
   {#if effectiveSliders.ecoResources < minEcoPct}
     <p class="pollution-warning">
       Ecology below {minEcoPct.toFixed(1)}% — planet will accumulate pollution this turn.
-      <button
-        class="fix-eco-btn"
-        onclick={() => handleSliderChange('ecoResources', minEcoPct, null, true)}
-      >
-        Fix
-      </button>
+      {#if activeGovernor === null}
+        <button
+          class="fix-eco-btn"
+          onclick={() => handleSliderChange('ecoResources', minEcoPct, null, true)}
+        >
+          Fix
+        </button>
+      {/if}
     </p>
   {/if}
 </div>

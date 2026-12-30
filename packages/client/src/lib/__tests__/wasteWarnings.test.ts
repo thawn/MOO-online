@@ -9,6 +9,7 @@ import {
 import type { WasteWarning, SliderKey } from '@mooo/shared';
 import type { PlanetWithStats, Player, ApiResearchState } from '@mooo/shared';
 import { detectResourceWaste } from '@mooo/shared';
+import { buildEffectivePlanetAllocations } from '../effectiveAllocations.js';
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -138,6 +139,15 @@ function fullSliders(): Record<SliderKey, number> {
   };
 }
 
+function allocation(sliders: Record<SliderKey, number>, governed = false) {
+  return {
+    sliders,
+    focus: 'industryResources' as SliderKey,
+    governor: governed ? ('ship' as const) : null,
+    governed,
+  };
+}
+
 vi.mock('@mooo/shared', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
@@ -165,7 +175,9 @@ describe('detectWasteWarnings', () => {
         researchState,
         hullSizes: [],
         shipComponents: [],
-        livePlanetSliders: { 1: { ...fullSliders(), researchResources: live } },
+        planetAllocations: {
+          1: allocation({ ...fullSliders(), researchResources: live }),
+        },
       });
 
       expect(vi.mocked(detectResourceWaste).mock.lastCall?.[0].research.researchPerTurn).toBe(
@@ -174,6 +186,50 @@ describe('detectWasteWarnings', () => {
       expect(researchState.researchPerTurn).toBe(serverOutput);
     }
   );
+
+  it('passes the effective governor allocation to waste detection', () => {
+    detectWasteWarnings({
+      ownedPlanets: [
+        makePlanet(1, 10, 1, { industry: 100, industryResources: 100, shipResources: 0 }),
+      ],
+      currentPlayerData: makePlayer(),
+      planetSpecials: [],
+      buildQueues: {},
+      researchState: makeResearchState([]),
+      hullSizes: [],
+      shipComponents: [],
+      planetAllocations: {
+        1: allocation({ ...fullSliders(), shipResources: 100, industryResources: 0 }, true),
+      },
+    });
+    const call = vi.mocked(detectResourceWaste).mock.lastCall?.[0];
+    expect(call?.planets[0].shipResources).toBe(100);
+    expect(call?.planets[0].industryResources).toBe(0);
+    expect(call?.governedPlanetIds?.has(1)).toBe(true);
+  });
+
+  it('resolves ship governor to ships after industry caps even when persisted sliders are ramp-up', () => {
+    const planet = makePlanet(1, 10, 1, {
+      governor: 'ship',
+      industry: 100,
+      industryResources: 100,
+      shipResources: 0,
+    } as Partial<PlanetWithStats>);
+    const allocations = buildEffectivePlanetAllocations({
+      planets: [planet],
+      stars: [{ id: 10, governor: 'inherit', governor_defense_target: 1 } as any],
+      player: makePlayer({ governors_enabled: 1, empire_governor: 'none' }),
+      planetSpecials: [],
+      planetEnvironments: [],
+      planetSizes: [],
+      techBonuses: {},
+      livePlanetSliders: {},
+      pendingPlanetUpdates: {},
+    });
+    expect(allocations[1].governed).toBe(true);
+    expect(allocations[1].sliders.shipResources).toBeGreaterThan(0);
+    expect(allocations[1].sliders.industryResources).toBe(0);
+  });
 
   it('returns empty array by default', () => {
     const params = {
@@ -184,7 +240,7 @@ describe('detectWasteWarnings', () => {
       researchState: makeResearchState([]),
       hullSizes: [],
       shipComponents: [],
-      livePlanetSliders: {},
+      planetAllocations: {},
     };
     const result = detectWasteWarnings(params);
     expect(result).toEqual([]);
@@ -200,7 +256,9 @@ describe('detectWasteWarnings', () => {
       researchState: makeResearchState([]),
       hullSizes: [],
       shipComponents: [],
-      livePlanetSliders: { 1: { ...fullSliders(), ecoResources: 20, industryResources: 80 } },
+      planetAllocations: {
+        1: allocation({ ...fullSliders(), ecoResources: 20, industryResources: 80 }),
+      },
     };
     const result = detectWasteWarnings(params);
     expect(result).toBeInstanceOf(Array);
@@ -216,7 +274,7 @@ describe('detectWasteWarnings', () => {
       researchState: makeResearchState([]),
       hullSizes: [],
       shipComponents: [],
-      livePlanetSliders: {},
+      planetAllocations: {},
     };
     const result = detectWasteWarnings(params);
     expect(result).toBeInstanceOf(Array);

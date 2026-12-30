@@ -8,6 +8,7 @@
     Fleet,
     Star,
     GameStateResponse,
+    EffectivePlanetAllocation,
   } from '@mooo/shared';
   import type { WasteWarning } from '@mooo/shared';
   import { GOVERNOR_TYPES } from '@mooo/shared';
@@ -54,6 +55,7 @@
     stars: Star[];
     gameConfig: GameStateResponse['config'];
     livePlanetSliders: Record<number, Record<SliderKey, number>>;
+    planetAllocations: Record<number, EffectivePlanetAllocation>;
     selectedShipId: number | null;
     reachableStarIds: Set<number>;
     emergencyFundingPpByStar: Map<number, number>;
@@ -118,6 +120,7 @@
     stars,
     gameConfig,
     livePlanetSliders,
+    planetAllocations,
     selectedShipId,
     reachableStarIds,
     emergencyFundingPpByStar,
@@ -335,6 +338,7 @@
         {onSliderChange}
         starGovernor={sidebarStarData?.governor ?? 'inherit'}
         starGovernorDefenseTarget={sidebarStarData?.governor_defense_target ?? 1}
+        planetAllocation={planetAllocations[p.id]}
       />
     {/each}
   </div>

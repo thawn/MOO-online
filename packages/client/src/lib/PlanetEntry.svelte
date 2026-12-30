@@ -8,6 +8,7 @@
     PlanetSizeConfig,
     SliderKey,
     Ship,
+    EffectivePlanetAllocation,
   } from '@mooo/shared';
   import {
     calculatePlanetStats,
@@ -58,6 +59,7 @@
     onSliderChange: (planetId: number, sliders: Record<SliderKey, number>) => void;
     starGovernor?: string;
     starGovernorDefenseTarget?: number;
+    planetAllocation?: EffectivePlanetAllocation;
   }
 
   let {
@@ -93,6 +95,7 @@
     onSliderChange,
     starGovernor = 'inherit',
     starGovernorDefenseTarget = 1,
+    planetAllocation,
   }: Props = $props();
 
   const ownerColor = $derived(playerColors[p.owner_id ?? -1] ?? '#8b949e');
@@ -335,8 +338,7 @@
           onsliderchange={(planetId, sliders) => onSliderChange(planetId, sliders)}
           {highlightSlider}
           {isStandDown}
-          {starGovernor}
-          {starGovernorDefenseTarget}
+          allocation={planetAllocation}
         />
       </div>
     {:else}

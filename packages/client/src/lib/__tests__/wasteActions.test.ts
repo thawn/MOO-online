@@ -50,6 +50,7 @@ function makeCtx(overrides: Partial<WasteCx> = {}): WasteCx {
     wasteModalOpen: false,
     wasteHighlightCat: null,
     livePlanetSliders: {},
+    planetAllocations: {},
     activeTab: 'map',
     researchOpen: false,
     settingsAutoFixEcology: false,
@@ -394,6 +395,15 @@ describe('applyEcoFix', () => {
     expect(MockWasteWarnings.computeEcoFix).toHaveBeenCalled();
     expect(ctx.queuePlanetUpdate).toHaveBeenCalledWith(1, 'ecoResources', 30);
     expect(ctx.queuePlanetUpdate).toHaveBeenCalledWith(1, 'industryResources', 5);
+  });
+
+  it('does not queue manual fixes for governor-controlled planets', () => {
+    const warning = makeEcoWarning({ planetId: 1, governed: true });
+    const ctx = makeCtx({
+      ownedPlanets: [{ id: 1, star_id: 1, name: 'Earth' } as any],
+    });
+    expect(applyEcoFix(ctx, warning)).toBe(false);
+    expect(ctx.queuePlanetUpdate).not.toHaveBeenCalled();
   });
 
   it('returns false when planet not found', () => {

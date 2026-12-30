@@ -64,7 +64,7 @@
         >
           <span class="waste-type-tag">{warning.type.replace('-', ' ')}</span>
           <span class="waste-msg">{warning.message}</span>
-          {#if warning.suggestedFixValue !== undefined && warning.sliderKey === 'ecoResources'}
+          {#if warning.suggestedFixValue !== undefined && warning.sliderKey === 'ecoResources' && !warning.governed}
             <button
               class="eco-fix-btn"
               onclick={(ev) => {

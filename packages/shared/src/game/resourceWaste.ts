@@ -37,6 +37,8 @@ export interface WasteWarning {
   wastedAmount: number;
   /** Suggested slider value to fix the waste (for eco-related warnings). */
   suggestedFixValue?: number;
+  /** True when the allocation is controlled by a governor and cannot be fixed manually. */
+  governed?: boolean;
 }
 
 /**
@@ -59,6 +61,8 @@ export interface WasteDetectionParams {
   hullSizes: ShipHullSize[];
   /** Component configs for ship cost calculation. */
   shipComponents: ShipComponent[];
+  /** Planet ids whose allocation is currently controlled by a governor. */
+  governedPlanetIds?: ReadonlySet<number>;
 }
 
 /**
@@ -84,10 +88,13 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
     techBonuses,
     hullSizes,
     shipComponents,
+    governedPlanetIds,
   } = params;
 
   const warnings: WasteWarning[] = [];
   const tfLevel = player.terraform_level;
+
+  const isGoverned = (planetId: number) => governedPlanetIds?.has(planetId) || undefined;
 
   for (const planet of planets) {
     const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
@@ -103,6 +110,7 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
         sliderKey: 'industryResources',
         message: `${planet.name ?? 'Planet'} industry is at max — ${wasted.toFixed(0)} GDP wasted on industry this turn.`,
         wastedAmount: wasted,
+        governed: isGoverned(planet.id),
       });
     }
 
@@ -123,6 +131,7 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
         message: `${planet.name ?? 'Planet'} ecology below ${minEcoPct.toFixed(1)}% — will accumulate ${pollutionGenerated.toFixed(1)} pollution this turn.`,
         wastedAmount: pollutionGenerated,
         suggestedFixValue: minEcoPct,
+        governed: isGoverned(planet.id),
       });
     }
 
@@ -150,6 +159,7 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
             message: `${planet.name ?? 'Planet'} near max pop — ${excessPct.toFixed(0)}% excess ecology (${wasted.toFixed(0)} GDP) drained this turn.`,
             wastedAmount: wasted,
             suggestedFixValue: minEco,
+            governed: isGoverned(planet.id),
           });
         }
       }

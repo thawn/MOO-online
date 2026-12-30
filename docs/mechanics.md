@@ -56,8 +56,12 @@ locked caps the focus at 100 minus the locked sum.
 After researching Sociology level 6, players can assign an AI governor to a
 planet, an entire star system, or their empire. Effective assignments resolve
 planet → system → empire; explicit `none` disables inheritance. Governor
-allocations are calculated and persisted immediately when an assignment
-changes, and recomputed again before each turn:
+allocations are calculated live from the current planet state for the UI,
+warnings, and read-only game state, and are recomputed before each turn so
+they always match what would happen if a player had moved the sliders
+manually. Assignments also persist the resulting sliders immediately, and
+removing a governor freezes the allocation that was in effect as the new
+manual sliders:
 
 - **Ship**: during industry ramp-up, balances the ecology and industry sliders
   to maximize the next-turn GDP projection (using the same next-turn simulation

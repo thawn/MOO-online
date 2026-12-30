@@ -2,7 +2,7 @@ import { GOVERNOR_RESEARCH_POP_THRESHOLD } from '../config/generatedConstants.js
 import type { Planet } from '../types/planet.js';
 import type { Player } from '../types/player.js';
 import { calculatePlanetStats, computeMinEcoPct, type PlanetSpecialBonus } from './planetStats.js';
-import type { SliderKey, Sliders } from './sliders.js';
+import { SLIDER_KEYS, type SliderKey, type Sliders } from './sliders.js';
 import { canTerraform } from './terraforming.js';
 import { applyPlanetTurnCore, type TurnTerraformingParams } from './planetTurnCore.js';
 
@@ -104,6 +104,87 @@ export interface GovernorAllocation {
   governor: GovernorType;
   sliders: Sliders;
   focus: SliderKey;
+}
+
+export interface EffectivePlanetAllocation {
+  sliders: Sliders;
+  focus: SliderKey;
+  governor: GovernorType | null;
+  governed: boolean;
+}
+
+export interface ManualPlanetAllocation {
+  sliders: Sliders;
+  focus?: string | null;
+}
+
+/** Copy the sliders from a planet row into a standalone slider object. */
+export function getPlanetSliders(planet: Planet): Sliders {
+  return {
+    shipResources: planet.shipResources,
+    defenseResources: planet.defenseResources,
+    industryResources: planet.industryResources,
+    ecoResources: planet.ecoResources,
+    researchResources: planet.researchResources,
+  };
+}
+
+function normalizeFocus(value: string | null | undefined): SliderKey {
+  return SLIDER_KEYS.includes(value as SliderKey) ? (value as SliderKey) : 'industryResources';
+}
+
+/** Build terraforming parameters from planet, player, and config lookup tables. */
+export function planetTerraformingParams(
+  planet: Planet,
+  player: Player,
+  populationFactors: Record<string, number>,
+  planetSizes: ReadonlyArray<{ size: string; population: number }>
+): TurnTerraformingParams {
+  return {
+    terraformLevel: player.terraform_level ?? 0,
+    populationFactors,
+    sizePopulation: planetSizes.find((size) => size.size === planet.size)?.population ?? 8,
+    terraformProgress: planet.terraform_progress ?? 0,
+    terraformCount: planet.terraform_count ?? 0,
+  };
+}
+
+/**
+ * Resolve the allocation that drives the planet this turn: the active governor's
+ * allocation when one applies, otherwise the provided manual sliders/focus or
+ * the values stored on the planet.
+ */
+export function resolveEffectivePlanetAllocation(
+  planet: Planet,
+  player: Player,
+  planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+  techBonuses: Record<string, number> | undefined,
+  star: StarGovernorSource | null | undefined,
+  terraforming: TurnTerraformingParams | undefined,
+  manual?: ManualPlanetAllocation
+): EffectivePlanetAllocation {
+  const allocation = computeGovernorAllocation(
+    planet,
+    player,
+    planetSpecials,
+    techBonuses,
+    star,
+    terraforming
+  );
+  if (allocation) {
+    return {
+      sliders: allocation.sliders,
+      focus: allocation.focus,
+      governor: allocation.governor,
+      governed: true,
+    };
+  }
+  return {
+    sliders: manual?.sliders ? { ...manual.sliders } : getPlanetSliders(planet),
+    focus: normalizeFocus(manual?.focus ?? planet.focus),
+    governor: null,
+    governed: false,
+  };
 }
 
 function allocate(

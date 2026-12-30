@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Star } from '../../types/star.js';
 import {
   computeGovernorAllocation,
+  resolveEffectivePlanetAllocation,
   resolveEffectiveGovernor,
   resolveEffectiveGovernorAssignment,
   type GovernorType,
@@ -315,5 +316,57 @@ describe('defense governor', () => {
       DEFAULT_PLANET_SPECIALS
     );
     expect(zeroTarget?.focus).toBe('shipResources');
+  });
+});
+
+describe('resolveEffectivePlanetAllocation', () => {
+  it('prefers an active governor over manual slider overrides', () => {
+    const allocation = resolveEffectivePlanetAllocation(
+      planet({ governor: 'ship', industry: 200 }),
+      enabledPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      null,
+      RAMP_TF,
+      {
+        sliders: {
+          shipResources: 0,
+          defenseResources: 0,
+          industryResources: 100,
+          ecoResources: 0,
+          researchResources: 0,
+        },
+        focus: 'industryResources',
+      }
+    );
+    expect(allocation.governed).toBe(true);
+    expect(allocation.governor).toBe('ship');
+    expect(allocation.sliders.shipResources).toBeGreaterThan(0);
+    expect(allocation.sliders.industryResources).toBe(0);
+  });
+
+  it('uses manual sliders when no governor is active', () => {
+    const allocation = resolveEffectivePlanetAllocation(
+      planet({ governor: 'none' }),
+      enabledPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      null,
+      RAMP_TF,
+      {
+        sliders: {
+          shipResources: 0,
+          defenseResources: 0,
+          industryResources: 20,
+          ecoResources: 0,
+          researchResources: 80,
+        },
+        focus: 'researchResources',
+      }
+    );
+    expect(allocation.governed).toBe(false);
+    expect(allocation.focus).toBe('researchResources');
+    expect(allocation.sliders.researchResources).toBe(80);
+    expect(allocation.sliders.industryResources).toBe(20);
   });
 });

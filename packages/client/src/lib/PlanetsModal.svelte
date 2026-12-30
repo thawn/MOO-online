@@ -12,6 +12,7 @@
     ShipDesign,
     ShipComponent,
     PlayerPublic,
+    EffectivePlanetAllocation,
   } from '@mooo/shared';
   import { ENVIRONMENTS, SLIDER_KEYS, computeFleetTroops } from '@mooo/shared';
   import { ArrowDown, ArrowUp, X } from '@lucide/svelte';
@@ -44,6 +45,7 @@
     ownShips,
     detectedShips,
     stars = [] as Star[],
+    planetAllocations = {},
     opponents,
     diplomaticStates = [],
     onClose = (() => {}) as () => void,
@@ -63,6 +65,7 @@
     ownShips: Ship[];
     detectedShips: Ship[];
     stars: Star[];
+    planetAllocations?: Record<number, EffectivePlanetAllocation>;
     opponents: PlayerPublic[];
     diplomaticStates: DiplomaticState[];
     onClose: () => void;
@@ -340,6 +343,7 @@
         {onSliderChange}
         starGovernor={starsById.get(p.star_id)?.governor ?? 'inherit'}
         starGovernorDefenseTarget={starsById.get(p.star_id)?.governor_defense_target ?? 1}
+        planetAllocation={planetAllocations[p.id]}
       />
     {/each}
   </div>
