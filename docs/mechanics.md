@@ -63,22 +63,27 @@ manually. Assignments also persist the resulting sliders immediately, and
 removing a governor freezes the allocation that was in effect as the new
 manual sliders:
 
-- **Ship**: during industry ramp-up, balances the ecology and industry sliders
-  to maximize the next-turn GDP projection (using the same next-turn simulation
-  shown in the planet panel), never allocating below the pollution-safe ecology
-  minimum; once max industry is reached, switches to minimum ecology plus ship
-  production.
-- **Defense**: uses the same GDP-optimal ramp-up as Ship, then allocates
-  minimum ecology plus defense production until it reaches its configured
-  planetary-defense target, after which it behaves like the Ship governor.
-  Defense targets are inherited from the scope that supplies the governor
-  (planet, system, or empire).
+- **Ship**: during industry ramp-up below 80% population, balances the ecology
+  and industry sliders to maximize the next-turn GDP projection (using the same
+  next-turn simulation shown in the planet panel), never allocating below the
+  pollution-safe ecology minimum. At or above 80% population it allocates only
+  the pollution-safe ecology minimum, leaving the rest for base population
+  growth. Industry is capped at the amount needed to finish max industry that
+  turn, with any remainder immediately allocated to ships. Once max industry is
+  reached, it switches to minimum ecology plus ship production.
+- **Defense**: uses the same ramp-up ecology rules as Ship. Industry is capped
+  at the amount needed to finish max industry and defense is capped at the
+  remaining amount needed to reach its configured planetary-defense target;
+  any remainder goes to ships. Defense targets are inherited from the scope
+  that supplies the governor (planet, system, or empire).
 - **Research**: 100% ecology while population is at or below 60% of max
   population, then minimum ecology plus research.
-- **Terraforming**: during industry ramp-up, uses the same GDP-optimal
-  ecology/industry split as the ship governor; once max industry is reached,
-  switches to 100% ecology until the next environment is reached, repeats for
-  each available environment level, and finally behaves as the ship governor.
+- **Terraforming**: the only governor that may spend excess ecology on
+  terraforming. During industry ramp-up it uses the GDP-optimal ecology/industry
+  split, capping industry to the amount needed to finish max industry and
+  routing the remainder to ecology. Once max industry is reached, it switches
+  to 100% ecology until the next environment is reached, repeats for each
+  available environment level, and finally behaves as the Ship governor.
 
 With no governor, sliders remain manually controlled. Owned planets in the
 side panel and planets modal always show the active effective governor or a
@@ -185,8 +190,10 @@ increases for repeated terraforming of the same planet.
 ### Activation
 
 When the planet runs an ECO surplus (after cleaning pollution), the surplus is
-directed to terraforming if population is above the 80% threshold and
-terraforming is possible. Progress accumulates across turns. When progress
+directed to terraforming if population is above the 80% threshold, terraforming
+is possible, and the planet is manually controlled or has the Terraforming
+governor. Other governor types cannot spend ecology on terraforming. Progress
+accumulates across turns. When progress
 reaches the cost, the environment advances one step. Overflow progress carries
 forward. Advancing to gaia from terran requires terraform level 8.
 
@@ -806,6 +813,8 @@ The game detects wasted resources to warn the player:
 - **Wasted research**: Research output generating but no current tech selected
 
 Warnings are surfaced in the client UI to help the player optimize allocations.
+Planet allocation warnings are omitted for governor-controlled planets because
+governors manage those sliders; ship queue and research warnings still apply.
 
 ## Diplomacy
 

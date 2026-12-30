@@ -141,12 +141,7 @@ export function navigateToWarning(ctx: WasteCx, warning: WasteWarning) {
  * and queueing the update. Mirrors the Fix button in PlanetPanel.
  */
 export function applyEcoFix(ctx: WasteCx, warning: WasteWarning): boolean {
-  if (
-    warning.governed ||
-    !warning.planetId ||
-    !warning.suggestedFixValue ||
-    warning.sliderKey !== 'ecoResources'
-  )
+  if (!warning.planetId || !warning.suggestedFixValue || warning.sliderKey !== 'ecoResources')
     return false;
   const planet = ctx.ownedPlanets.find((p) => p.id === warning.planetId);
   if (!planet) return false;

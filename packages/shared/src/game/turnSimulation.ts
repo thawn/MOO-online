@@ -37,7 +37,8 @@ export function applyTurnToPlanet(
   options?: { skipTroopCap?: boolean }
 ): { planet: Planet; research: number; terraformingGdp: number } {
   const tf = terraforming ?? DEFAULT_TERRAFORMING;
-  const governed = resolveEffectiveGovernor(planet, star, player) !== null;
+  const effectiveGovernor = resolveEffectiveGovernor(planet, star, player);
+  const governed = effectiveGovernor !== null;
   const managedPlanet = governed
     ? applyGovernorToPlanet(planet, player, planetSpecials, techBonuses, star, tf)
     : planet;
@@ -46,6 +47,7 @@ export function applyTurnToPlanet(
     governed,
     effectiveFocus: star?.system_focus ?? player.empire_focus,
     skipTroopCap: options?.skipTroopCap,
+    allowTerraforming: !governed || effectiveGovernor === 'terraform',
   });
 }
 

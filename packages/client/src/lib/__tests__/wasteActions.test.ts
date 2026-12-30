@@ -397,15 +397,6 @@ describe('applyEcoFix', () => {
     expect(ctx.queuePlanetUpdate).toHaveBeenCalledWith(1, 'industryResources', 5);
   });
 
-  it('does not queue manual fixes for governor-controlled planets', () => {
-    const warning = makeEcoWarning({ planetId: 1, governed: true });
-    const ctx = makeCtx({
-      ownedPlanets: [{ id: 1, star_id: 1, name: 'Earth' } as any],
-    });
-    expect(applyEcoFix(ctx, warning)).toBe(false);
-    expect(ctx.queuePlanetUpdate).not.toHaveBeenCalled();
-  });
-
   it('returns false when planet not found', () => {
     const warning = makeEcoWarning({ planetId: 999 });
     const ctx = makeCtx({ ownedPlanets: [] });

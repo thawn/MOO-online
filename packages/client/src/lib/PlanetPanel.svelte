@@ -132,8 +132,15 @@
 
   const effectiveMaxPop = $derived(Math.max(0.1, planet.max_pop - planet.pollution / 10));
 
+  const allowTerraforming = $derived(!allocation?.governed || allocation.governor === 'terraform');
+  const projectionPlanet = $derived({
+    ...planet,
+    ...effectiveSliders,
+    governor: allocation?.governed ? (allocation.governor ?? planet.governor) : planet.governor,
+  });
   const isTerraforming = $derived(
-    tfParams.terraformLevel > 0 &&
+    allowTerraforming &&
+      tfParams.terraformLevel > 0 &&
       canTerraform(planet.environment, tfParams.terraformLevel) &&
       (planet.terraform_progress > 0 || planet.population >= 0.8 * planet.max_pop)
   );
@@ -142,7 +149,7 @@
   const tfRemainingTurns = $derived(
     isTerraforming
       ? estimateTerraformingTurns(
-          { ...planet, ...effectiveSliders },
+          projectionPlanet,
           player,
           planetSpecials,
           popFactors,
@@ -155,13 +162,7 @@
 
   // Estimated planet state after one turn given current slider positions
   const nextTurnResult = $derived(
-    applyTurnToPlanet(
-      { ...planet, ...effectiveSliders },
-      player,
-      planetSpecials,
-      techBonuses,
-      tfParams
-    )
+    applyTurnToPlanet(projectionPlanet, player, planetSpecials, techBonuses, tfParams)
   );
   const nextTurnPlanet = $derived(nextTurnResult.planet);
   const nextTurnTerraformingGdp = $derived(nextTurnResult.terraformingGdp);
