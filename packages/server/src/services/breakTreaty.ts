@@ -24,6 +24,10 @@ export async function breakTreaty(
     if (!existingTreaty.tradeActive && existingTreaty.treatyType !== 'trade') {
       return fail(400, 'No active trade agreement');
     }
+  } else if (treatyType === 'joint_research') {
+    if (!existingTreaty.jointResearchActive && existingTreaty.treatyType !== 'joint_research') {
+      return fail(400, 'No active joint research agreement');
+    }
   } else if (existingTreaty.treatyType !== treatyType) {
     return fail(400, `No active ${treatyType} treaty`);
   }
@@ -42,6 +46,8 @@ export async function breakTreaty(
   // Delete only the requested agreement
   if (treatyType === 'trade') {
     await TreatiesRepo.deleteTrade(currentPlayerId, opponentId);
+  } else if (treatyType === 'joint_research') {
+    await TreatiesRepo.deleteJointResearch(currentPlayerId, opponentId);
   } else {
     await TreatiesRepo.deleteTreaty(currentPlayerId, opponentId);
   }

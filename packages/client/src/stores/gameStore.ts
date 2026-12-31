@@ -421,21 +421,47 @@ function createGameStore() {
     },
 
     /** Apply a break treaty result to the local game state. */
-    applyBreakTreaty(opponentId: number, treatyType?: 'trade') {
+    applyBreakTreaty(opponentId: number, treatyType?: import('@mooo/shared').TreatyType) {
       update((s) =>
         s
-          ? updateDiplomaticState(s, opponentId, (d) => ({
-              ...d,
-              treaty:
-                treatyType === 'trade'
-                  ? d.treaty === 'trade'
-                    ? undefined
-                    : d.treaty
-                  : d.tradeActive && d.treaty !== 'trade'
-                    ? 'trade'
-                    : undefined,
-              tradeActive: treatyType === 'trade' || d.treaty === 'trade' ? false : d.tradeActive,
-            }))
+          ? updateDiplomaticState(s, opponentId, (d) => {
+              if (treatyType === 'trade') {
+                const treaty =
+                  d.treaty === 'trade'
+                    ? d.jointResearchActive
+                      ? 'joint_research'
+                      : undefined
+                    : d.treaty;
+                return {
+                  ...d,
+                  treaty,
+                  tradeActive: false,
+                  ownTradeIncome: 0,
+                  partnerTradeIncome: 0,
+                };
+              }
+              if (treatyType === 'joint_research') {
+                const treaty =
+                  d.treaty === 'joint_research' ? (d.tradeActive ? 'trade' : undefined) : d.treaty;
+                return {
+                  ...d,
+                  treaty,
+                  jointResearchActive: false,
+                  ownJointResearchBonus: 0,
+                  partnerJointResearchBonus: 0,
+                };
+              }
+              const treaty = d.tradeActive
+                ? 'trade'
+                : d.jointResearchActive
+                  ? 'joint_research'
+                  : undefined;
+              return {
+                ...d,
+                treaty,
+                ...(treaty === undefined ? { tradeActive: false, jointResearchActive: false } : {}),
+              };
+            })
           : null
       );
     },

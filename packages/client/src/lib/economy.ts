@@ -232,7 +232,48 @@ export function computeTradeGoodsBreakdown(
   return result;
 }
 
+export interface LiveResearchBreakdown {
+  base: number;
+  joint: number;
+  total: number;
+}
+
 /** Compute live research output incorporating local slider overrides. */
+export function computeLiveResearchBreakdown(
+  currentPlayerData: Player | null,
+  ownedPlanets: PlanetWithStats[],
+  livePlanetSliders: Record<number, Record<SliderKey, number>>,
+  planetSpecials: PlanetSpecialBonus[],
+  researchState: ApiResearchState
+): LiveResearchBreakdown {
+  if (!currentPlayerData) return { base: 0, joint: 0, total: 0 };
+  const studiedTechs = researchState.visibleTechs.filter((t) =>
+    researchState.researchedTechIds.includes(t.id)
+  );
+  const techBonuses = computeTechBonuses(studiedTechs);
+  const researchMultiplier = techBonuses['research'] ?? 1;
+  const factors = researchState.jointResearchFactorsByPlanet ?? {};
+  let rawBase = 0;
+  let rawJoint = 0;
+  for (const planet of ownedPlanets) {
+    const overrides = livePlanetSliders[planet.id];
+    const effective = overrides
+      ? { ...planet, researchResources: overrides.researchResources }
+      : planet;
+    const output = calculateResearchOutput(
+      effective,
+      currentPlayerData,
+      planetSpecials,
+      techBonuses
+    );
+    rawBase += output;
+    rawJoint += output * (factors[String(planet.id)] ?? 0);
+  }
+  const base = rawBase * researchMultiplier;
+  const joint = rawJoint * researchMultiplier;
+  return { base, joint, total: base + joint };
+}
+
 export function computeLiveResearchPerTurn(
   currentPlayerData: Player | null,
   ownedPlanets: PlanetWithStats[],
@@ -240,20 +281,13 @@ export function computeLiveResearchPerTurn(
   planetSpecials: PlanetSpecialBonus[],
   researchState: ApiResearchState
 ): number {
-  if (!currentPlayerData) return 0;
-  const studiedTechs = researchState.visibleTechs.filter((t) =>
-    researchState.researchedTechIds.includes(t.id)
-  );
-  const techBonuses = computeTechBonuses(studiedTechs);
-  let total = 0;
-  for (const planet of ownedPlanets) {
-    const overrides = livePlanetSliders[planet.id];
-    const effective = overrides
-      ? { ...planet, researchResources: overrides.researchResources }
-      : planet;
-    total += calculateResearchOutput(effective, currentPlayerData, planetSpecials, techBonuses);
-  }
-  return total;
+  return computeLiveResearchBreakdown(
+    currentPlayerData,
+    ownedPlanets,
+    livePlanetSliders,
+    planetSpecials,
+    researchState
+  ).total;
 }
 
 export interface ShipUpkeepLocationContext {

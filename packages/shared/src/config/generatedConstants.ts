@@ -132,6 +132,9 @@ export const TREATY_SIGMOID_STEEPNESS = 1.386;
 export const TREATY_COUNTER_TARGET_PROBABILITY = 0.95;
 export const TRADE_REVENUE_DECAY = 0.5;
 export const TRADE_REVENUE_MINIMUM = 0.025;
+export const JOINT_RESEARCH_BASE_BONUS = 0.75;
+export const JOINT_RESEARCH_DECAY = 0.5;
+export const JOINT_RESEARCH_MINIMUM_BONUS = 0.05;
 export const COLONY_PRODUCTION_MIN_POP = 0.1;
 export const GOVERNOR_RESEARCH_POP_THRESHOLD = 0.6;
 
@@ -143,7 +146,8 @@ export const TREATY_THRESHOLDS: Record<string, number> =   {
     "non_aggression": 10,
     "mutual_defense": 30,
     "alliance": 50,
-    "trade": 0
+    "trade": 0,
+    "joint_research": 5
   };
 
 /** Treaty breaking penalty per treaty type, derived from treaty_config */
@@ -154,7 +158,8 @@ export const TREATY_BREAKING_PENALTY: Record<string, number> =   {
     "non_aggression": -15,
     "mutual_defense": -20,
     "alliance": -25,
-    "trade": -5
+    "trade": -5,
+    "joint_research": -5
   };
 
 /** Treaty formation bonus per treaty type, derived from treaty_config */
@@ -165,5 +170,6 @@ export const TREATY_FORMATION_BONUS: Record<string, number> =   {
     "non_aggression": 7,
     "mutual_defense": 10,
     "alliance": 12,
-    "trade": 2.5
+    "trade": 2.5,
+    "joint_research": 3.5
   };

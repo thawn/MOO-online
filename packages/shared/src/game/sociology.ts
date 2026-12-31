@@ -29,3 +29,10 @@ export function getPlayerTradeRevenueFactor(player: Pick<Player, 'trade_revenue_
   const factor = player.trade_revenue_factor;
   return typeof factor === 'number' && Number.isFinite(factor) && factor > 0 ? factor : 1;
 }
+
+export function getPlayerJointResearchFactor(
+  player: Pick<Player, 'joint_research_factor'>
+): number {
+  const factor = player.joint_research_factor;
+  return typeof factor === 'number' && Number.isFinite(factor) && factor > 0 ? factor : 1;
+}

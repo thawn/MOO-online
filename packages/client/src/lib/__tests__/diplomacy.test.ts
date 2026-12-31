@@ -74,6 +74,10 @@ describe('diplomacy helpers', () => {
     );
     expect(getHighestActiveTreaty(ds({ treaty: 'alliance', tradeActive: true }))).toBe('alliance');
     expect(getHighestActiveTreaty(ds({ treaty: 'war', tradeActive: true }))).toBe('war');
+    expect(getHighestActiveTreaty(ds({ jointResearchActive: true }))).toBe('joint_research');
+    expect(
+      getHighestActiveTreaty(ds({ treaty: 'non_aggression', jointResearchActive: true }))
+    ).toBe('non_aggression');
   });
 
   it('shows highest treaty label/tone in diplomatic status', () => {
@@ -107,6 +111,10 @@ describe('diplomacy helpers', () => {
     });
     expect(getDiplomaticStatus(ds({ tradeActive: true }))).toEqual({
       label: 'Trade Agreement',
+      cssClass: 'peace',
+    });
+    expect(getDiplomaticStatus(ds({ jointResearchActive: true }))).toEqual({
+      label: 'Joint Research Agreement',
       cssClass: 'peace',
     });
     expect(getDiplomaticStatus(ds({ treaty: 'war' }))).toEqual({

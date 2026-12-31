@@ -4,6 +4,7 @@ import {
   canInitiateDiplomacy,
   getEffectiveTreatyThreshold,
   getPlayerTradeRevenueFactor,
+  getPlayerJointResearchFactor,
   getPlayerTreatyThresholdFactor,
 } from '../sociology.js';
 import {
@@ -52,5 +53,7 @@ describe('Sociology player helpers', () => {
     expect(getPlayerTreatyThresholdFactor(player({ treaty_threshold_factor: 0 }))).toBe(1);
     expect(getPlayerTradeRevenueFactor(player({ trade_revenue_factor: 2 }))).toBe(2);
     expect(getPlayerTradeRevenueFactor(player({ trade_revenue_factor: -1 }))).toBe(1);
+    expect(getPlayerJointResearchFactor(player({ joint_research_factor: 2 }))).toBe(2);
+    expect(getPlayerJointResearchFactor(player({ joint_research_factor: -1 }))).toBe(1);
   });
 });
