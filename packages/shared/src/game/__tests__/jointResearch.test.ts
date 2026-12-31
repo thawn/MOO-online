@@ -58,7 +58,7 @@ const partnerPlanet = planet({
 const sourceOutput = calculateResearchOutput(sourcePlanet, players[0], DEFAULT_PLANET_SPECIALS, {});
 
 describe('computeJointResearchBonuses', () => {
-  it('grants a 100% base bonus for planets in the same system', () => {
+  it('grants a 75% base bonus for planets in the same system', () => {
     const bonus = computeJointResearchBonuses(
       [sourcePlanet, planet({ ...partnerPlanet, star_id: 1 })],
       players,
@@ -67,9 +67,9 @@ describe('computeJointResearchBonuses', () => {
       DEFAULT_PLANET_SPECIALS,
       techBonuses
     );
-    expect(bonus.byPartner.get(1)?.get(2)).toBeCloseTo(sourceOutput);
-    expect(bonus.byPlayer.get(1)).toBeCloseTo(sourceOutput);
-    expect(bonus.factorByPlanet.get(1)?.get(1)).toBeCloseTo(1);
+    expect(bonus.byPartner.get(1)?.get(2)).toBeCloseTo(sourceOutput * 0.75);
+    expect(bonus.byPlayer.get(1)).toBeCloseTo(sourceOutput * 0.75);
+    expect(bonus.factorByPlanet.get(1)?.get(1)).toBeCloseTo(0.75);
   });
 
   it('halves the bonus per travel turn using the fastest partner drive', () => {
@@ -81,7 +81,7 @@ describe('computeJointResearchBonuses', () => {
       DEFAULT_PLANET_SPECIALS,
       techBonuses
     );
-    expect(bonus.byPartner.get(1)?.get(2)).toBeCloseTo(sourceOutput * 0.5);
+    expect(bonus.byPartner.get(1)?.get(2)).toBeCloseTo(sourceOutput * 0.375);
   });
 
   it('uses the highest joint research factor of either partner', () => {
@@ -97,10 +97,10 @@ describe('computeJointResearchBonuses', () => {
       DEFAULT_PLANET_SPECIALS,
       techBonuses
     );
-    expect(bonus.byPlayer.get(1)).toBeCloseTo(sourceOutput * 2);
+    expect(bonus.byPlayer.get(1)).toBeCloseTo(sourceOutput * 1.5);
   });
 
-  it('enforces the 10% minimum bonus for distant partners', () => {
+  it('enforces the 5% minimum bonus for distant partners', () => {
     const bonus = computeJointResearchBonuses(
       [sourcePlanet, planet({ ...partnerPlanet, star_id: 3 })],
       players,
@@ -109,7 +109,7 @@ describe('computeJointResearchBonuses', () => {
       DEFAULT_PLANET_SPECIALS,
       techBonuses
     );
-    expect(bonus.byPlayer.get(1)).toBeCloseTo(sourceOutput * 0.1);
+    expect(bonus.byPlayer.get(1)).toBeCloseTo(sourceOutput * 0.05);
   });
 
   it('sums factors from multiple joint research partners for live display', () => {
@@ -139,6 +139,6 @@ describe('computeJointResearchBonuses', () => {
         [3, {}],
       ])
     );
-    expect(bonus.factorByPlanet.get(1)?.get(1)).toBeCloseTo(2);
+    expect(bonus.factorByPlanet.get(1)?.get(1)).toBeCloseTo(1.5);
   });
 });

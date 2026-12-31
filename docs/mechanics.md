@@ -930,8 +930,8 @@ has a 50% acceptance probability at 5 standing (`joint_research` in
 trade and other non-war treaties, and ends if either player declares war.
 
 Each owned planet receives bonus research equal to its normal research output
-multiplied by the agreement factor: 100% base, halved for each turn of FTL
-travel to the nearest planet of the partner, with a minimum of 10%. Travel time
+multiplied by the agreement factor: 75% base, halved for each turn of FTL
+travel to the nearest planet of the partner, with a minimum of 5%. Travel time
 uses the faster partner's researched FTL speed, and the higher Sociology joint
 research factor of either partner applies (`Joint Research I–V`, up to 2.0x).
 The bonus is applied before the global research tech multiplier and is added to

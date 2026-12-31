@@ -162,9 +162,9 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('treaty_counter_target_probability', 0.95),
   ('trade_revenue_decay', 0.5),
   ('trade_revenue_minimum', 0.025),
-  ('joint_research_base_bonus', 1.0),
+  ('joint_research_base_bonus', 0.75),
   ('joint_research_decay', 0.5),
-  ('joint_research_minimum_bonus', 0.1),
+  ('joint_research_minimum_bonus', 0.05),
   ('colony_production_min_pop', 0.1),
   ('governor_research_pop_threshold', 0.6);
 

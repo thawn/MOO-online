@@ -58,7 +58,7 @@ describe('next_turn joint research agreement', () => {
     const joint = state.research.jointResearchBonusPerTurn ?? 0;
 
     expect(base).toBeGreaterThan(0);
-    expect(joint).toBeCloseTo(base);
+    expect(joint).toBeCloseTo(base * 0.75);
     expect(state.research.researchPerTurn).toBeCloseTo(base + joint);
     expect(state.jointResearchBonusByPlanet).toBeDefined();
     expect(
