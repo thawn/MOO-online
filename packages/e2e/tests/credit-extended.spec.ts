@@ -17,6 +17,7 @@ import {
   apiBaseUrl,
   viteBaseUrl,
   seedTestGalaxy,
+  seedWithOpts,
   getGameState,
   nextTurn,
   waitForReady,
@@ -296,14 +297,15 @@ test.describe('allocate_credits — API edge cases', () => {
 
 test.describe('emergency funding — partial coverage', () => {
   test.beforeEach(async ({ request }) => {
-    await seedTestGalaxy(request);
+    await seedWithOpts(request, { eliminate_players: [2] });
   });
 
   test('emergency funding partial cover causes partial credit drain', async ({ request }) => {
     const { planetId } = await getHomeworld(request);
 
-    // Keep 25% eco to cover clean_eco_cost and avoid pollution forcing an
-    // eco focus switch; 75% ship production still leaves PP for emergency funding.
+    // Keep enough eco to avoid pollution forcing a focus switch, and move P1's
+    // fleet away from its homeworld so higher transit/neutral upkeep guarantees
+    // the shortfall exceeds available emergency PP.
     await setSliders(request, planetId, {
       shipResources: 75,
       defenseResources: 0,
@@ -311,6 +313,13 @@ test.describe('emergency funding — partial coverage', () => {
       ecoResources: 25,
       researchResources: 0,
     });
+    const initial = (await getGameState(request, 1)) as GameStateResponse;
+    for (const ship of initial.ships.own) {
+      if (ship.location_type !== 'star' || ship.location_id !== 1) continue;
+      await request.post(`${apiBaseUrl()}/api/move_ship`, {
+        data: { currentPlayer: 1, ship_id: ship.id, dest_star_id: 2 },
+      });
+    }
 
     let foundPartialFunding = false;
     for (let i = 0; i < 30; i++) {
