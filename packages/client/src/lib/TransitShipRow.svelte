@@ -3,6 +3,8 @@
   import { ArrowRight, ChevronDown, ChevronUp } from '@lucide/svelte';
   import Icon from './Icon.svelte';
   import InlineRename from './InlineRename.svelte';
+  import WarpStatusBadges from './WarpStatusBadges.svelte';
+  import { REDIRECT_BLOCKED_TITLE } from './warpStatus.js';
   import { queueShipUpdate } from '../stores/gameStore.js';
   import { startShipMove } from '../stores/shipMoveState.js';
 
@@ -80,6 +82,14 @@
       ></span
     >
     <span class="ship-design">{design?.hull_size ?? '?'} · {design?.name ?? '?'}</span>
+    {#if ship.warp_disrupted || ship.deep_warp_bubble_active}
+      <span class="ship-warp-status">
+        <WarpStatusBadges
+          disrupted={!!ship.warp_disrupted}
+          bubbleActive={!!ship.deep_warp_bubble_active}
+        />
+      </span>
+    {/if}
   </div>
   <div class="ship-hp">HP: {ship.hp}/{ship.max_hp}</div>
   {#if ship.owner_id === currentPlayerId}
@@ -89,8 +99,13 @@
         <button
           class="redirect-btn"
           onclick={() => startShipMove(ship.id, fleetMember)}
-          disabled={loading || movingShipId !== null || deploymentSourceStarId !== null}
-          title="Redirect ship to a different star">Redirect</button
+          disabled={loading ||
+            movingShipId !== null ||
+            deploymentSourceStarId !== null ||
+            ship.warp_redirect_blocked === true}
+          title={ship.warp_redirect_blocked
+            ? REDIRECT_BLOCKED_TITLE
+            : 'Redirect ship to a different star'}>Redirect</button
         >
       {/if}
       {#if canIntercept}
@@ -163,6 +178,12 @@
   .ship-design {
     font-size: 0.68rem;
     color: #8b949e;
+  }
+  .ship-warp-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-top: 0.15rem;
   }
   .ship-hp {
     font-size: 0.7rem;

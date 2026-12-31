@@ -46,6 +46,7 @@ import {
   canBreakTreaty,
   treatyAllowsCombat,
   treatySharesShips,
+  treatyIsNonAggressionOrBetter,
   treatySharesAllVisibility,
 } from '../diplomacy';
 import { colonyShipCreditValue, ppToCredits } from '../credits';
@@ -742,6 +743,22 @@ describe('treatyAllowsCombat', () => {
     expect(treatyAllowsCombat('non_aggression')).toBe(false);
     expect(treatyAllowsCombat('mutual_defense')).toBe(false);
     expect(treatyAllowsCombat('alliance')).toBe(false);
+  });
+});
+
+describe('treatyIsNonAggressionOrBetter', () => {
+  it('recognizes non-aggression and higher treaties', () => {
+    expect(treatyIsNonAggressionOrBetter('non_aggression')).toBe(true);
+    expect(treatyIsNonAggressionOrBetter('mutual_defense')).toBe(true);
+    expect(treatyIsNonAggressionOrBetter('alliance')).toBe(true);
+  });
+
+  it('treats lower treaties and missing treaties as dangerous', () => {
+    expect(treatyIsNonAggressionOrBetter(undefined)).toBe(false);
+    expect(treatyIsNonAggressionOrBetter('war')).toBe(false);
+    expect(treatyIsNonAggressionOrBetter('ceasefire')).toBe(false);
+    expect(treatyIsNonAggressionOrBetter('peace')).toBe(false);
+    expect(treatyIsNonAggressionOrBetter('trade')).toBe(false);
   });
 });
 

@@ -82,6 +82,8 @@ function makePlayer(overrides: Partial<Player> = {}): Player {
     empire_focus: 'balanced',
     can_redirect_ships: 0,
     can_intercept: 0,
+    warp_field_disruptor: 0,
+    deep_warp_bubble: 0,
     colony_multiplier: 1,
     terraform_level: 0,
     research_points: 0,

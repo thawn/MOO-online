@@ -155,6 +155,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "color",
       "credits",
       "credits_per_gdp",
+      "deep_warp_bubble",
       "defense_cost",
       "detection_range",
       "diplomacy_enabled",
@@ -190,6 +191,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "troop_regeneration",
       "turn",
       "war_threshold_pp",
+      "warp_field_disruptor",
       "waste",
       "waste_cost",
       "xeno_friendliness"
@@ -466,6 +468,7 @@ export interface PlayersRow {
   'color': string;
   'credits': number;
   'credits_per_gdp': number;
+  'deep_warp_bubble': number;
   'defense_cost': number;
   'detection_range': number;
   'diplomacy_enabled': number;
@@ -501,6 +504,7 @@ export interface PlayersRow {
   'troop_regeneration': number;
   'turn': number;
   'war_threshold_pp': number;
+  'warp_field_disruptor': number;
   'waste': number;
   'waste_cost': number;
   'xeno_friendliness': number;

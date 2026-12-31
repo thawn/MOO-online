@@ -114,33 +114,139 @@ export function estimateEtaTurns(
   return Math.max(1, Math.ceil(turns));
 }
 
-/**
- * Advance a ship in FTL transit by one turn.
- *
- * Distance is measured from the ship's stored origin point (origin_x/origin_y),
- * which is set to the departure star's position when first dispatched and updated
- * to the ship's interpolated map position when redirected mid-flight.
- *
- * @param ship  Ship currently in transit (location_type = 'transit').
- * @param originStar  The star recorded as origin (used as fallback when origin_x/y are null).
- * @param destStar    The destination star.
- * @param ftlSpeed    FTL speed in map units per turn (player/species property).
- * @returns Updated ship. If transit_progress >= 1.0, ship arrives at destStar.
- */
+export interface SlowField {
+  x: number;
+  y: number;
+  radius: number;
+  slowSpeed: number;
+}
+
+interface PathSegment {
+  start: number;
+  end: number;
+  speed: number;
+}
+
+function buildSlowPathSegments(
+  ox: number,
+  oy: number,
+  destX: number,
+  destY: number,
+  dist: number,
+  ftlSpeed: number,
+  slowFields: SlowField[]
+): PathSegment[] {
+  const ux = (destX - ox) / dist;
+  const uy = (destY - oy) / dist;
+  const intervals: Array<{ start: number; end: number; slowSpeed: number }> = [];
+
+  for (const field of slowFields) {
+    if (field.radius <= 0 || field.slowSpeed >= ftlSpeed) continue;
+    const fx = field.x - ox;
+    const fy = field.y - oy;
+    const projection = fx * ux + fy * uy;
+    const perpSq = fx * fx + fy * fy - projection * projection;
+    const radiusSq = field.radius * field.radius;
+    if (perpSq >= radiusSq) continue;
+    const half = Math.sqrt(radiusSq - perpSq);
+    const start = Math.max(0, projection - half);
+    const end = Math.min(dist, projection + half);
+    if (end > start) intervals.push({ start, end, slowSpeed: field.slowSpeed });
+  }
+
+  if (intervals.length === 0) return [];
+
+  const boundaries = new Set<number>([0, dist]);
+  for (const interval of intervals) {
+    boundaries.add(interval.start);
+    boundaries.add(interval.end);
+  }
+  const sorted = [...boundaries].sort((a, b) => a - b);
+  const segments: PathSegment[] = [];
+
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const start = sorted[i];
+    const end = sorted[i + 1];
+    if (end <= start) continue;
+    const midpoint = (start + end) / 2;
+    let speed = ftlSpeed;
+    for (const interval of intervals) {
+      if (midpoint >= interval.start && midpoint <= interval.end) {
+        speed = Math.min(speed, interval.slowSpeed);
+      }
+    }
+    const previous = segments[segments.length - 1];
+    if (previous && previous.speed === speed && Math.abs(previous.end - start) < 1e-12) {
+      previous.end = end;
+    } else {
+      segments.push({ start, end, speed });
+    }
+  }
+
+  return segments;
+}
+
+function advanceWithSlowFields(
+  currentDistance: number,
+  dist: number,
+  segments: PathSegment[]
+): number {
+  let distance = currentDistance;
+  let remainingTime = 1;
+  const epsilon = 1e-12;
+
+  for (const segment of segments) {
+    if (remainingTime <= epsilon || distance >= dist - epsilon) break;
+    if (segment.end <= distance + epsilon) continue;
+
+    const start = Math.max(distance, segment.start);
+    if (segment.end <= start + epsilon) continue;
+
+    const segmentDistance = segment.end - start;
+    const timeNeeded = segmentDistance / segment.speed;
+    if (timeNeeded <= remainingTime + epsilon) {
+      distance = segment.end;
+      remainingTime = Math.max(0, remainingTime - timeNeeded);
+    } else {
+      distance = start + segment.speed * remainingTime;
+      remainingTime = 0;
+    }
+  }
+
+  return Math.min(distance, dist);
+}
+
 export function advanceFTLShip(
   ship: Ship,
   originStar: Star,
   destStar: Star,
-  ftlSpeed: number
+  ftlSpeed: number,
+  slowFields: SlowField[] = []
 ): Ship {
   const ox = ship.origin_x ?? originStar.x;
   const oy = ship.origin_y ?? originStar.y;
   const dist = pointDistance(ox, oy, destStar.x, destStar.y);
-  const progressPerTurn = dist > 0 ? ftlSpeed / dist : 1.0;
-  const newProgress = ship.transit_progress + progressPerTurn;
+  let newProgress: number;
+
+  if (dist <= 0) {
+    newProgress = 1.0;
+  } else if (ftlSpeed <= 0) {
+    newProgress = ship.transit_progress;
+  } else {
+    const segments =
+      slowFields.length > 0
+        ? buildSlowPathSegments(ox, oy, destStar.x, destStar.y, dist, ftlSpeed, slowFields)
+        : [];
+    if (segments.length === 0) {
+      newProgress = ship.transit_progress + ftlSpeed / dist;
+    } else {
+      const currentDistance = Math.max(0, Math.min(dist, ship.transit_progress * dist));
+      const nextDistance = advanceWithSlowFields(currentDistance, dist, segments);
+      newProgress = nextDistance / dist;
+    }
+  }
 
   if (newProgress >= 1.0) {
-    // Arrived at destination star
     return {
       ...ship,
       location_type: 'star',

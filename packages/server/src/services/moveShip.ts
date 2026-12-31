@@ -8,6 +8,7 @@ import {
   treatyAllowsCombat,
   serializeAttackTargets,
   getPresentOwnersAtStar,
+  computeShipWarpStatus,
 } from '@mooo/shared';
 import { computePlayerReachableStars } from './shipRange.js';
 import { recordExplorationForPlayer } from './exploration.js';
@@ -16,6 +17,8 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { breakTreatyWithOpponent } from './treatyEnforcement.js';
+import { loadTreatyMap } from './treaties.js';
+import { buildWarpDisruptorFields, makeFieldProtectionChecker } from './warpFields.js';
 import { loadConfigSnapshot } from './configSnapshot.js';
 import { enrichShips, loadShipViewContext } from './shipView.js';
 import { fail } from './types.js';
@@ -153,6 +156,36 @@ export async function moveShip(
       const currentDestStar =
         ship.dest_star_id != null ? allStars.find((s) => s.id === ship.dest_star_id) : null;
       if (!currentDestStar) return fail(400, 'Ship current destination star not found');
+      if (player.deep_warp_bubble === 1) {
+        const [allPlayers, treatyMap] = await Promise.all([PlayersRepo.getAll(), loadTreatyMap()]);
+        const fields = buildWarpDisruptorFields(
+          allPlayers,
+          [...view.planetsById.values()],
+          view.starsById
+        );
+        const redirectedShips = [
+          ship,
+          ...(detachFromFleet
+            ? []
+            : fleetShips.filter((fs) => fs.id !== shipId && fs.location_type === 'transit')),
+        ];
+        for (const candidate of redirectedShips) {
+          if (candidate.location_type !== 'transit') continue;
+          const candidateOrigin = allStars.find((s) => s.id === candidate.location_id);
+          const candidateDest =
+            candidate.dest_star_id != null
+              ? allStars.find((s) => s.id === candidate.dest_star_id)
+              : null;
+          if (!candidateOrigin || !candidateDest) continue;
+          const status = computeShipWarpStatus(candidate, candidateOrigin, candidateDest, fields, {
+            hasDeepWarpBubble: true,
+            isProtected: makeFieldProtectionChecker(candidate.owner_id, treatyMap),
+          });
+          if (status.redirectBlocked) {
+            return fail(403, 'Cannot redirect a ship under the effect of a warp field disruptor');
+          }
+        }
+      }
       updated = redirectFTLTransit(ship, originStar, currentDestStar, destStarId);
     } else if (ship.location_type === 'star') {
       const componentConfigs = config.componentConfigs;

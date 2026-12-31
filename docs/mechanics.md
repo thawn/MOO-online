@@ -411,7 +411,38 @@ progressPerTurn = ftl_speed / distance(origin, destination)
 ```
 
 When `transit_progress` reaches 1.0, the ship arrives at its destination star.
-FTL speed is measured in map units (0–1 space) per turn.
+FTL speed is measured in map units (0–1 space) per turn. When a ship passes through
+a warp field disruptor zone, its speed is capped inside the zone and travel time
+is integrated along the path instead of using a single constant speed.
+
+### Warp field disruptor
+
+The **Warp Field Disruptor** technology unlocks at defense level 7. Any planet
+with at least 1 defense installation owned by a player with this technology
+slows dangerous ships in FTL transit within 0.025 map units of its star down to
+0.0125 map units per turn.
+
+A ship is dangerous unless its owner has at least a non-aggression pact with the
+field owner (`non_aggression`, `mutual_defense`, or `alliance`). Lower treaties
+and the absence of a treaty do not protect a ship. The slowdown applies to any
+transit path through the field (including flybys and departures) and is
+integrated so high-speed ships cannot tunnel through a zone in one turn. Since
+the final 0.025 map units inside the radius are crossed at 0.0125 per turn, a
+straight approach to the defended star is delayed by two turns.
+
+The **Deep Warp Bubble** technology unlocks at propulsion level 8. It negates warp
+field disruptors for ships in FTL transit that are only passing through or
+departing a hostile field. A Deep Warp Bubble ship is still slowed when its
+destination is the hostile system projecting the field. While a Deep Warp Bubble
+ship is under the effect of an active field (that is, heading into the defended
+system), it cannot be redirected; redirecting outside the field radius or while
+protected by a NAP+ treaty remains allowed.
+
+Ships affected by a warp field disruptor and ships protected by an active Deep
+Warp Bubble while passing through a field are marked on the galaxy map with
+status rings, in the transit list with status badges, and in the ship detail
+modal. A blocked redirect is also indicated by a disabled Redirect button with
+an explanatory tooltip.
 
 ### Redirecting
 
@@ -786,6 +817,14 @@ detection and spotting ranges are completely invisible.
 
 For in-transit ships, the interpolated position on the map determines
 visibility. Ships at planets are positioned at their parent star's coordinates.
+
+Planet detection upgrades are available at defense levels 1–8, scaling to
+4 turns of warning against same-level FTL speed (0.1, 0.2, 0.3, 0.4, 0.5, 0.6,
+0.8, 1.6 map units). At level 8 the range reaches 1.6, covering the entire
+galaxy, so there are no further planet detection upgrades. Ship detection
+upgrades are available at defense levels 1–9 (0.02, 0.04, 0.06, 0.1, 0.17,
+0.25, 0.4, 0.8, 1.6): less than one turn of warning before level 4, one turn at
+level 4, two turns at level 7, and galaxy-wide coverage at level 9.
 
 ## Defense installations
 

@@ -142,6 +142,83 @@ describe('advanceFTLShip', () => {
   });
 });
 
+describe('advanceFTLShip with slow fields', () => {
+  const fieldAtDest = { x: 1, y: 0, radius: 0.025, slowSpeed: 0.0125 };
+
+  it('adds two turns when approaching a defended star inside the field', () => {
+    const origin = makeStar(1, 0, 0);
+    const dest = makeStar(2, 1, 0);
+    const initial = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0,
+    });
+
+    let baseline = initial;
+    let baselineTurns = 0;
+    while (baseline.location_type === 'transit' && baselineTurns < 100) {
+      baseline = advanceFTLShip(baseline, origin, dest, 0.2);
+      baselineTurns++;
+    }
+
+    let slowed = initial;
+    let slowedTurns = 0;
+    while (slowed.location_type === 'transit' && slowedTurns < 100) {
+      slowed = advanceFTLShip(slowed, origin, dest, 0.2, [fieldAtDest]);
+      slowedTurns++;
+    }
+
+    expect(baselineTurns).toBe(5);
+    expect(slowedTurns).toBe(baselineTurns + 2);
+  });
+
+  it('slows flyby paths that cross a field', () => {
+    const origin = makeStar(1, 0, 0);
+    const dest = makeStar(2, 1, 0);
+    let ship = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0,
+    });
+    const field = { x: 0.5, y: 0, radius: 0.025, slowSpeed: 0.0125 };
+    for (let i = 0; i < 3; i++) {
+      ship = advanceFTLShip(ship, origin, dest, 0.2, [field]);
+    }
+    expect(ship.transit_progress).toBeLessThan(0.6);
+    expect(ship.transit_progress).toBeGreaterThan(0.4);
+  });
+
+  it('does not tunnel through a field in one high-speed turn', () => {
+    const origin = makeStar(1, 0, 0);
+    const dest = makeStar(2, 1, 0);
+    const field = { x: 0.5, y: 0, radius: 0.025, slowSpeed: 0.0125 };
+    const ship = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0.47,
+    });
+    const updated = advanceFTLShip(ship, origin, dest, 0.2, [field]);
+    expect(updated.transit_progress).toBeGreaterThan(0.47);
+    expect(updated.transit_progress).toBeLessThan(0.5);
+  });
+
+  it('does not slow ships already slower than the field speed', () => {
+    const origin = makeStar(1, 0, 0);
+    const dest = makeStar(2, 1, 0);
+    const ship = makeShip({
+      location_type: 'transit',
+      location_id: 1,
+      dest_star_id: 2,
+      transit_progress: 0,
+    });
+    const updated = advanceFTLShip(ship, origin, dest, 0.01, [fieldAtDest]);
+    expect(updated.transit_progress).toBeCloseTo(0.01);
+  });
+});
+
 describe('moveShipToPlanet', () => {
   it('moves ship to planet location', () => {
     const ship = makeShip({ location_type: 'star', location_id: 1 });

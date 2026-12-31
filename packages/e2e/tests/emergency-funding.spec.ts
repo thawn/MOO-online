@@ -123,12 +123,13 @@ test.describe('emergency funding — API behavior', () => {
 
     const { planetId } = await getHomeworld(request);
 
-    // Set 0% eco → no credit income, only upkeep drains
+    // Keep 25% eco to cover clean_eco_cost and avoid pollution forcing an
+    // eco focus switch, while 75% ship production still provides emergency PP.
     await setSliders(request, planetId, {
-      shipResources: 100,
+      shipResources: 75,
       defenseResources: 0,
       industryResources: 0,
-      ecoResources: 0,
+      ecoResources: 25,
       researchResources: 0,
     });
 

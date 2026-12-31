@@ -10,6 +10,12 @@
   } from '@mooo/shared';
   import { starDistance, estimateEtaTurns } from '@mooo/shared';
   import { computeEnemyShipEta } from './combat.js';
+  import {
+    aggregateGroupWarpStatus,
+    DEEP_WARP_BUBBLE_BADGE,
+    WARP_DISRUPTED_BADGE,
+    type GroupWarpStatus,
+  } from './warpStatus.js';
   import { onMount } from 'svelte';
   import {
     computeStarLabelPlacements,
@@ -410,11 +416,32 @@
 
   // ── Tooltip helpers (kept inline — tightly coupled to template) ───────────────
 
-  function showShipTooltip(e: MouseEvent, names: string[], etaTurns: number | null = null) {
+  function showShipTooltip(
+    e: MouseEvent,
+    names: string[],
+    etaTurns: number | null = null,
+    warpStatus: GroupWarpStatus | null = null
+  ) {
     clearTimeout(tooltipTimeout ?? undefined);
     tooltipTimeout = setTimeout(() => {
       const eta = etaTurns != null ? `${etaTurns} turn${etaTurns !== 1 ? 's' : ''} · ` : '';
-      tooltipTarget = { x: e.clientX, y: e.clientY, content: `${eta}${names.join(', ')}` };
+      const notes: string[] = [];
+      if (warpStatus && warpStatus.disruptedCount > 0) {
+        notes.push(
+          warpStatus.disruptedCount > 1
+            ? `${WARP_DISRUPTED_BADGE.label} ×${warpStatus.disruptedCount}`
+            : WARP_DISRUPTED_BADGE.label
+        );
+      }
+      if (warpStatus && warpStatus.bubbleCount > 0) {
+        notes.push(
+          warpStatus.bubbleCount > 1
+            ? `${DEEP_WARP_BUBBLE_BADGE.label} ×${warpStatus.bubbleCount}`
+            : DEEP_WARP_BUBBLE_BADGE.label
+        );
+      }
+      const suffix = notes.length > 0 ? ` · ${notes.join(' · ')}` : '';
+      tooltipTarget = { x: e.clientX, y: e.clientY, content: `${eta}${names.join(', ')}${suffix}` };
     }, 300);
   }
 
@@ -485,6 +512,34 @@
         />
       {:else}
         <polygon points={`${x},${y - s} ${x + s},${y + s} ${x - s},${y + s}`} {fill} {opacity} />
+      {/if}
+    {/snippet}
+
+    {#snippet warpStatusRings(x: number, y: number, disrupted: boolean, bubbleActive: boolean)}
+      {#if bubbleActive}
+        <circle
+          cx={x}
+          cy={y}
+          r="10"
+          fill="rgba(88, 166, 255, 0.16)"
+          stroke="#58a6ff"
+          stroke-width="1.2"
+          class="warp-bubble-ring"
+          data-testid="map-warp-bubble"
+        />
+      {/if}
+      {#if disrupted}
+        <circle
+          cx={x}
+          cy={y}
+          r="8"
+          fill="none"
+          stroke="#d29922"
+          stroke-width="1.5"
+          stroke-dasharray="2 2"
+          class="warp-disrupted-ring"
+          data-testid="map-warp-disrupted"
+        />
       {/if}
     {/snippet}
 
@@ -896,12 +951,15 @@
     {#each ownTransitGroups as group}
       {@const firstShip = group.ships[0]}
       {@const pos = transitPos(firstShip)}
+      {@const warpStatus = aggregateGroupWarpStatus(group.ships)}
       {#if pos}
         <g
           style="cursor: pointer"
           role="button"
           tabindex="0"
-          aria-label="Select transit ship {firstShip.name}"
+          aria-label="Select transit ship {firstShip.name}{warpStatus.disruptedCount > 0
+            ? ' — warp disrupted'
+            : ''}{warpStatus.bubbleCount > 0 ? ' — inside deep warp bubble' : ''}"
           onclick={(e) => {
             e.stopPropagation();
             onselectship?.(firstShip.id);
@@ -923,11 +981,18 @@
             showShipTooltip(
               e as MouseEvent,
               group.ships.map((s) => s.name),
-              eta
+              eta,
+              warpStatus
             );
           }}
           onmouseleave={hideShipTooltip}
         >
+          {@render warpStatusRings(
+            pos.x,
+            pos.y,
+            warpStatus.disruptedCount > 0,
+            warpStatus.bubbleCount > 0
+          )}
           {@render shipShape(pos.x, pos.y, group.category, '#00ffcc', 0.9)}
         </g>
         {#if group.ships.length > 1}
@@ -945,13 +1010,16 @@
     {#each detectedTransitGroups as group}
       {@const firstShip = group.ships[0]}
       {@const pos = transitPos(firstShip)}
+      {@const warpStatus = aggregateGroupWarpStatus(group.ships)}
       {#if pos}
         {@const dColor = playerColors[firstShip.owner_id] ?? '#ff8800'}
         <g
           style="cursor: pointer"
           role="button"
           tabindex="0"
-          aria-label="View detected enemy ship {firstShip.name}"
+          aria-label="View detected enemy ship {firstShip.name}{warpStatus.disruptedCount > 0
+            ? ' — warp disrupted'
+            : ''}{warpStatus.bubbleCount > 0 ? ' — inside deep warp bubble' : ''}"
           onclick={(e) => {
             e.stopPropagation();
             onselectenemyship?.(firstShip);
@@ -967,11 +1035,18 @@
             showShipTooltip(
               e as MouseEvent,
               group.ships.map((s) => s.name),
-              eta
+              eta,
+              warpStatus
             );
           }}
           onmouseleave={hideShipTooltip}
         >
+          {@render warpStatusRings(
+            pos.x,
+            pos.y,
+            warpStatus.disruptedCount > 0,
+            warpStatus.bubbleCount > 0
+          )}
           {@render shipShape(pos.x, pos.y, group.category, dColor, 0.7)}
         </g>
         {#if group.ships.length > 1}
@@ -989,6 +1064,12 @@
     {#each spottedTransit as ship (ship.id)}
       {@const pos = spottedShipPos(ship)}
       {#if pos}
+        {@render warpStatusRings(
+          pos.x,
+          pos.y,
+          !!ship.warp_disrupted,
+          !!ship.deep_warp_bubble_active
+        )}
         {@render spottedIcon(pos.x, pos.y, '#888888', 0.5)}
       {/if}
     {/each}
@@ -1043,6 +1124,43 @@
     border: 1px solid #30363d;
     pointer-events: none;
     white-space: nowrap;
+  }
+
+  .warp-disrupted-ring {
+    animation: warp-disruptor-pulse 1.2s ease-in-out infinite;
+  }
+
+  .warp-bubble-ring {
+    animation: warp-bubble-sheen 2.4s ease-in-out infinite;
+  }
+
+  @keyframes warp-disruptor-pulse {
+    0%,
+    100% {
+      opacity: 0.55;
+      stroke-width: 1.35;
+    }
+    50% {
+      opacity: 1;
+      stroke-width: 1.9;
+    }
+  }
+
+  @keyframes warp-bubble-sheen {
+    0%,
+    100% {
+      opacity: 0.65;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .warp-disrupted-ring,
+    .warp-bubble-ring {
+      animation: none;
+    }
   }
 
   @keyframes deploy-target-pulse {

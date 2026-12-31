@@ -123,6 +123,8 @@ export function computeVisibleShips(
         const planet = planetsById.get(s.location_id);
         if (planet) base.star_id = planet.star_id;
       }
+      if (s.warp_disrupted) base.warp_disrupted = true;
+      if (s.deep_warp_bubble_active) base.deep_warp_bubble_active = true;
       return base;
     });
 

@@ -91,6 +91,12 @@ export interface Ship extends Omit<
   design?: ShipDesign;
   /** Star position for rendering (set by server for planet-located ships) */
   star_id?: number | null;
+  /** Runtime status: ship is currently slowed by an active warp field disruptor. */
+  warp_disrupted?: boolean;
+  /** Runtime status: deep warp bubble is negating a hostile disruptor field the ship is passing through. */
+  deep_warp_bubble_active?: boolean;
+  /** Runtime status: redirect is blocked because a deep warp bubble ship is under disruptor effect. */
+  warp_redirect_blocked?: boolean;
 }
 
 /**
@@ -118,6 +124,10 @@ export interface ShipSpotted {
   /** Design name only, no component details */
   design_name: string;
   hull_size: string;
+  /** Runtime status: ship is currently slowed by an active warp field disruptor. */
+  warp_disrupted?: boolean;
+  /** Runtime status: deep warp bubble is negating a hostile disruptor field. */
+  deep_warp_bubble_active?: boolean;
 }
 
 // ── Combat ────────────────────────────────────────────────────────────────────

@@ -8,6 +8,7 @@ export * from './userInputValidation.js';
 export * from './shipProduction.js';
 export * from './shipRepair.js';
 export * from './shipMovement.js';
+export * from './warpField.js';
 export * from './shipCombat.js';
 export * from './planetaryDefense.js';
 export * from './interception.js';

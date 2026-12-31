@@ -137,6 +137,9 @@ export const JOINT_RESEARCH_DECAY = 0.5;
 export const JOINT_RESEARCH_MINIMUM_BONUS = 0.05;
 export const COLONY_PRODUCTION_MIN_POP = 0.1;
 export const GOVERNOR_RESEARCH_POP_THRESHOLD = 0.6;
+export const WARP_FIELD_DISRUPTOR_SLOW_SPEED = 0.0125;
+export const WARP_FIELD_DISRUPTOR_RADIUS = 0.025;
+export const WARP_FIELD_DISRUPTOR_MIN_DEFENSE = 1;
 
 /** Treaty acceptance threshold per treaty type, derived from treaty_config */
 export const TREATY_THRESHOLDS: Record<string, number> =   {

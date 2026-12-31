@@ -5,6 +5,8 @@
   import Icon from './Icon.svelte';
   import InlineRename from './InlineRename.svelte';
   import TransitShipRow from './TransitShipRow.svelte';
+  import WarpStatusBadges from './WarpStatusBadges.svelte';
+  import { aggregateGroupWarpStatus, REDIRECT_BLOCKED_TITLE } from './warpStatus.js';
   import { queueShipUpdate, currentPlayerId } from '../stores/gameStore.js';
   import { startShipMove } from '../stores/shipMoveState.js';
 
@@ -174,6 +176,7 @@
       {@const totalFleetMaxHp = group.ships.reduce((sum, s) => sum + s.max_hp, 0)}
       {@const allCancellable = group.ships.every(canCancelTransit)}
       {@const destStarId = group.ships[0].dest_star_id}
+      {@const warpStatus = aggregateGroupWarpStatus(group.ships)}
       <div class="fleet-group">
         <div
           class="fleet-header fleet-header-transit"
@@ -198,6 +201,14 @@
             ><Icon icon={ArrowRight} size="1em" />
             {destStarId != null ? (starsById.get(destStarId)?.name ?? `#${destStarId}`) : '?'}</span
           >
+          {#if warpStatus.disruptedCount > 0 || warpStatus.bubbleCount > 0}
+            <WarpStatusBadges
+              disrupted={warpStatus.disruptedCount > 0}
+              disruptedCount={warpStatus.disruptedCount}
+              bubbleActive={warpStatus.bubbleCount > 0}
+              bubbleCount={warpStatus.bubbleCount}
+            />
+          {/if}
           {#if canRedirect && group.ships.some((s) => canCancelTransit(s) && canMove(s))}
             <button
               class="redirect-btn"
@@ -205,8 +216,13 @@
                 e.stopPropagation();
                 startShipMove(group.ships[0].id);
               }}
-              disabled={loading || movingShipId !== null || deploymentSourceStarId !== null}
-              title="Redirect fleet to a different star">Redirect</button
+              disabled={loading ||
+                movingShipId !== null ||
+                deploymentSourceStarId !== null ||
+                warpStatus.anyRedirectBlocked}
+              title={warpStatus.anyRedirectBlocked
+                ? REDIRECT_BLOCKED_TITLE
+                : 'Redirect fleet to a different star'}>Redirect</button
             >
           {/if}
           {#if allCancellable}

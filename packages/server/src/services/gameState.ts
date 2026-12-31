@@ -30,6 +30,7 @@ import {
   computeJointResearchBonuses,
   planetTerraformingParams,
   resolveEffectivePlanetAllocation,
+  computeShipWarpStatus,
 } from '@mooo/shared';
 import type {
   GameStateResponse,
@@ -54,6 +55,8 @@ import type {
 } from '@mooo/shared';
 import { loadConfigSnapshot } from './configSnapshot.js';
 import { enrichShips } from './shipView.js';
+import { loadTreatyMap } from './treaties.js';
+import { buildWarpDisruptorFields, makeFieldProtectionChecker } from './warpFields.js';
 
 export interface VictoryState {
   gameOver: boolean;
@@ -109,6 +112,8 @@ async function loadGameStateBase(currentPlayerId: number): Promise<GameStateBase
     researchedTechIds,
     allTechsResolved,
     playerFleets,
+    allPlayers,
+    treatyMap,
   ] = await Promise.all([
     StarsRepo.getAll(),
     PlayersRepo.getKnownDataFor(currentPlayerId),
@@ -120,6 +125,8 @@ async function loadGameStateBase(currentPlayerId: number): Promise<GameStateBase
     PlayerTechsRepo.getPlayerTechs(currentPlayerId),
     TechRepo.getAll(),
     FleetsRepo.getByOwner(currentPlayerId),
+    PlayersRepo.getAll(),
+    loadTreatyMap(),
   ]);
 
   const currentPlayer = playerData.player[currentPlayerId];
@@ -198,6 +205,22 @@ async function loadGameStateBase(currentPlayerId: number): Promise<GameStateBase
     starsById,
     playerId: currentPlayerId,
   });
+  const warpFields = buildWarpDisruptorFields(allPlayers, allPlanets, starsById);
+  const playersById = new Map(allPlayers.map((p) => [p.id, p]));
+  for (const ship of shipsWithDesign) {
+    if (ship.location_type !== 'transit') continue;
+    const originStar = starsById.get(ship.location_id);
+    const destStar = ship.dest_star_id != null ? starsById.get(ship.dest_star_id) : null;
+    if (!originStar || !destStar) continue;
+    const owner = playersById.get(ship.owner_id);
+    const status = computeShipWarpStatus(ship, originStar, destStar, warpFields, {
+      hasDeepWarpBubble: owner?.deep_warp_bubble === 1,
+      isProtected: makeFieldProtectionChecker(ship.owner_id, treatyMap),
+    });
+    ship.warp_disrupted = status.disrupted;
+    ship.deep_warp_bubble_active = status.deepWarpBubbleActive;
+    ship.warp_redirect_blocked = status.redirectBlocked;
+  }
 
   const visibility = computeVisibleShips(
     currentPlayerId,

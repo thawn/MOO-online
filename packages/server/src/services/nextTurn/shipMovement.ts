@@ -1,18 +1,24 @@
 import { recordExplorationForAllPlayers } from '../exploration.js';
 import { ShipsRepo } from '../../db/repositories/ShipsRepo.js';
-import { advanceFTLShip } from '@mooo/shared';
+import { PlanetsRepo } from '../../db/repositories/PlanetsRepo.js';
+import { loadTreatyMap } from '../treaties.js';
+import { buildWarpDisruptorFields, makeFieldProtectionChecker } from '../warpFields.js';
+import { advanceFTLShip, getActiveWarpFields } from '@mooo/shared';
 import type { Player } from '@mooo/shared';
 import type { SharedConfig } from './types.js';
 
-/**
- * Advance FTL transit for all ships. Clear blockading flags for ships in transit.
- */
 export async function advanceShipMovement(
   players: Player[],
   sharedConfig: SharedConfig
 ): Promise<void> {
   const playersById = new Map(players.map((p) => [p.id, p]));
-  const allShips = await ShipsRepo.getAll();
+  const [allShips, allPlanets, treatyMap] = await Promise.all([
+    ShipsRepo.getAll(),
+    PlanetsRepo.getAll(),
+    loadTreatyMap(),
+  ]);
+
+  const fields = buildWarpDisruptorFields(players, allPlanets, sharedConfig.starsById);
 
   for (const ship of allShips) {
     if (ship.location_type !== 'transit') continue;
@@ -23,7 +29,14 @@ export async function advanceShipMovement(
 
     const owner = playersById.get(ship.owner_id);
     const ftlSpeed = owner?.ftl_speed ?? 0.01;
-    const updated = advanceFTLShip(ship, originStar, destStar, ftlSpeed);
+    const slowFields = getActiveWarpFields(fields, {
+      shipOwnerId: ship.owner_id,
+      hasDeepWarpBubble: owner?.deep_warp_bubble === 1,
+      destinationStarId: ship.dest_star_id,
+      isProtected: makeFieldProtectionChecker(ship.owner_id, treatyMap),
+    });
+
+    const updated = advanceFTLShip(ship, originStar, destStar, ftlSpeed, slowFields);
     if (
       updated.location_id !== ship.location_id ||
       updated.location_type !== ship.location_type ||
