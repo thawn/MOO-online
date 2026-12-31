@@ -20,6 +20,7 @@ export const TREATY_STATUS_LABELS: Record<TreatyType, string> = {
   ceasefire: 'Ceasefire',
   peace: 'Peace',
   trade: 'Trade Agreement',
+  joint_research: 'Joint Research Agreement',
   non_aggression: 'Non-Aggression Pact',
   mutual_defense: 'Mutual Defense Pact',
   alliance: 'Alliance',
@@ -30,14 +31,15 @@ export interface DiplomaticStatus {
   cssClass: 'war' | 'alert' | 'peace';
 }
 
-/** Highest active treaty between the pair (war dominates; trade is independent). */
+/** Highest active treaty between the pair (agreements are independent). */
 export function getHighestActiveTreaty(
-  state: Pick<DiplomaticState, 'treaty' | 'tradeActive'>
+  state: Pick<DiplomaticState, 'treaty' | 'tradeActive' | 'jointResearchActive'>
 ): TreatyType | undefined {
   if (state.treaty === 'war') return 'war';
   const active: TreatyType[] = [];
   if (state.treaty) active.push(state.treaty);
   if (state.tradeActive) active.push('trade');
+  if (state.jointResearchActive) active.push('joint_research');
   if (active.length === 0) return undefined;
   return active.reduce((best, treaty) =>
     TREATY_TYPES.indexOf(treaty) > TREATY_TYPES.indexOf(best) ? treaty : best

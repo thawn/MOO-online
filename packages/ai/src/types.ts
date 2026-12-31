@@ -87,6 +87,7 @@ export interface AiDiplomaticState {
   previousStanding?: number;
   treaty?: TreatyType;
   tradeActive?: boolean;
+  jointResearchActive?: boolean;
   lastProposalTurn?: number;
   /** True while an accepted AI-offered treaty's goodwill lock is active. */
   treatyLocked?: boolean;

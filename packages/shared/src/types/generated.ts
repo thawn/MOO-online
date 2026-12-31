@@ -119,6 +119,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "created_turn",
       "goodwill_target",
       "goodwill_turns_remaining",
+      "joint_research_active",
       "last_proposal_turn",
       "last_standing_improved_turn",
       "player1_id",
@@ -168,6 +169,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "id",
       "industry_cost",
       "industry_per_capita",
+      "joint_research_factor",
       "max_ship_range",
       "name",
       "optimal_env",
@@ -430,6 +432,7 @@ export interface PlayerTreatiesRow {
   'created_turn': number;
   'goodwill_target': number;
   'goodwill_turns_remaining': number;
+  'joint_research_active': number;
   'last_proposal_turn': number;
   'last_standing_improved_turn': number;
   'player1_id': number;
@@ -479,6 +482,7 @@ export interface PlayersRow {
   'id': number;
   'industry_cost': number;
   'industry_per_capita': number;
+  'joint_research_factor': number;
   'max_ship_range': number;
   'name': string;
   'optimal_env': string;

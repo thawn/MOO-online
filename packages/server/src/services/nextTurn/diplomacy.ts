@@ -12,6 +12,7 @@ import { loadTreatyMap } from '../treaties.js';
 import { processTributePhase } from './diplomacy/tributes.js';
 import {
   applyCombatPenalties,
+  applyJointResearchStanding,
   applyPassiveDecay,
   applyTradeStanding,
 } from './diplomacy/standing.js';
@@ -35,7 +36,9 @@ export async function processDiplomacy(
   sharedConfig: SharedConfig,
   currentPlayer: number,
   tradeIncome: TradeIncome,
-  creditIncomeByPlayer: Map<number, number>
+  creditIncomeByPlayer: Map<number, number>,
+  jointResearchByPartner?: Map<number, Map<number, number>>,
+  meanNextLevelCostByPlayer?: Map<number, number>
 ): Promise<void> {
   await DiplomaticStatesRepo.snapshotPreviousStanding();
 
@@ -46,6 +49,13 @@ export async function processDiplomacy(
 
   await processTributePhase(players, turnNumber);
   await applyTradeStanding(tradeIncome, creditIncomeByPlayer, turnNumber);
+  if (jointResearchByPartner && meanNextLevelCostByPlayer) {
+    await applyJointResearchStanding(
+      { byPartner: jointResearchByPartner },
+      meanNextLevelCostByPlayer,
+      turnNumber
+    );
+  }
 
   const entriesByPlayer = new Map<
     number,

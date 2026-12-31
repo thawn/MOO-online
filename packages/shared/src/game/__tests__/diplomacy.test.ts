@@ -7,6 +7,7 @@ import {
   standingValueOfCredits,
   standingValueOfPp,
   standingDeltaFromTech,
+  standingDeltaFromResearch,
   computeMeanNextLevelCost,
   computeTradeStandingDelta,
   combatStandingPenalty,
@@ -120,6 +121,19 @@ describe('standingDeltaFromCredits', () => {
     expect(standingDeltaFromCredits(1, 0)).toBe(0);
     expect(standingDeltaFromCredits(50, 0)).toBe(0);
     expect(standingDeltaFromCredits(1000, 0)).toBe(0);
+  });
+});
+
+describe('standingDeltaFromResearch', () => {
+  it('matches the tech-gift standing value per research point', () => {
+    expect(standingDeltaFromResearch(100, 1000)).toBe(standingDeltaFromTech(100, 1000));
+    expect(standingDeltaFromResearch(250, 500)).toBe(1);
+  });
+
+  it('caps at +10 and returns 0 without a research cost', () => {
+    expect(standingDeltaFromResearch(100000, 100)).toBe(10);
+    expect(standingDeltaFromResearch(100, 0)).toBe(0);
+    expect(standingDeltaFromResearch(0, 100)).toBe(0);
   });
 });
 

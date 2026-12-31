@@ -79,7 +79,7 @@
     computeCreditsIncomePerTurn,
     computeTradeGoodsIncome,
     computeEmergencyFundingPpByStarMap,
-    computeLiveResearchPerTurn,
+    computeLiveResearchBreakdown,
     computeIsColonizable,
   } from './lib/economy.js';
   import { computeInterceptTargets, computeSelectedTroopCountFn } from './lib/combat.js';
@@ -530,8 +530,8 @@
   });
 
   /** Live research output incorporating manual and governor allocations */
-  const liveResearchPerTurn = $derived(
-    computeLiveResearchPerTurn(
+  const liveResearchBreakdown = $derived(
+    computeLiveResearchBreakdown(
       $currentPlayerData,
       $ownedPlanets,
       effectivePlanetSliders,
@@ -539,6 +539,7 @@
       $researchState
     )
   );
+  const liveResearchPerTurn = $derived(liveResearchBreakdown.total);
 
   /** Map player id -> empire color */
   const playerColors = $derived(computePlayerColors($currentPlayerData, $opponents));
@@ -1463,6 +1464,7 @@
       researchedTechs={$researchState?.visibleTechs ?? []}
       researchedTechIds={$researchState?.researchedTechIds ?? []}
       {creditsIncomePerTurn}
+      totalTradeIncome={tradeIncomePerTurn}
       gameOver={$gameOver}
       treatyBreakEvent={diplomacyModalTreatyBreak}
       onClose={() => {
@@ -1526,6 +1528,8 @@
     <ResearchModal
       research={$researchState}
       {liveResearchPerTurn}
+      liveBaseResearchPerTurn={liveResearchBreakdown.base}
+      liveJointResearchBonusPerTurn={liveResearchBreakdown.joint}
       researchChance={$currentPlayerData!.research_chance}
       currentPlayer={$currentPlayerId!}
       onClose={() => (researchOpen = false)}

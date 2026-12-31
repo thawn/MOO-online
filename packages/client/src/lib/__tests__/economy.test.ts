@@ -5,6 +5,7 @@ import {
   computeTradeGoodsIncome,
   computeEmergencyFundingPpByStarMap,
   computeLiveResearchPerTurn,
+  computeLiveResearchBreakdown,
   computeShipUpkeepDetails,
   computeCreditsNeededForQueueItem,
   computeQueueItemProgress,
@@ -526,6 +527,19 @@ describe('computeLiveResearchPerTurn', () => {
     );
     // Uses overridden value (80) instead of original (50)
     expect(result).toBeGreaterThan(0);
+  });
+
+  it('adds joint research bonus using per-planet factors', () => {
+    const player = makePlayer();
+    const planet = makePlanet(1, 10);
+    const researchState = makeResearchState([], []) as ApiResearchState & {
+      jointResearchFactorsByPlanet: Record<string, number>;
+    };
+    researchState.jointResearchFactorsByPlanet = { '1': 0.5 };
+    const result = computeLiveResearchBreakdown(player, [planet], {}, [], researchState);
+    expect(result.base).toBe(10);
+    expect(result.joint).toBe(5);
+    expect(result.total).toBe(15);
   });
 
   it('returns 0 when no owned planets', () => {

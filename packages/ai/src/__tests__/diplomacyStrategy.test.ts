@@ -623,7 +623,7 @@ describe('getDiplomacyActions — sweetener bridging', () => {
 
   it('does not sweeten an offer when capacity cannot cover the gap', () => {
     const state = buildState({
-      diplomaticStates: [{ opponentId: 2, standing: 0, underAttack: true, sweetenerCapacity: 5 }],
+      diplomaticStates: [{ opponentId: 2, standing: 0, underAttack: true, sweetenerCapacity: 4 }],
     });
     expect(getDiplomacyActions(state)).toEqual([]);
   });

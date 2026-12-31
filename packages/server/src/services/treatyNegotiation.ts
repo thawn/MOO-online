@@ -379,6 +379,12 @@ async function applyWarDeclaration(
     await DiplomaticStatesRepo.modifyStanding(recipientId, proposerId, tradePenalty);
     standingDelta += tradePenalty;
   }
+  if (existingTreaty?.jointResearchActive) {
+    const researchPenalty = getTreatyBreakingPenalty('joint_research');
+    await DiplomaticStatesRepo.modifyStanding(proposerId, recipientId, researchPenalty);
+    await DiplomaticStatesRepo.modifyStanding(recipientId, proposerId, researchPenalty);
+    standingDelta += researchPenalty;
+  }
   return { standingDelta };
 }
 
@@ -406,6 +412,9 @@ export async function applyTreatyAgreement(
   }
   if (treatyType === 'trade' && existingTreaty?.tradeActive) {
     return fail(400, 'Trade agreement already active');
+  }
+  if (treatyType === 'joint_research' && existingTreaty?.jointResearchActive) {
+    return fail(400, 'Joint research agreement already active');
   }
 
   const recipient = await PlayersRepo.getById(recipientId);
@@ -496,6 +505,9 @@ export async function resolveAiTreatyOffer(
   if (treatyType === 'trade' && existingTreaty?.tradeActive) {
     return fail(400, 'Trade agreement already active');
   }
+  if (treatyType === 'joint_research' && existingTreaty?.jointResearchActive) {
+    return fail(400, 'Joint research agreement already active');
+  }
   if (!canOfferTreaty(existingTreaty?.treatyType, treatyType)) {
     return fail(400, 'Cannot offer this treaty type given the current diplomatic state');
   }
@@ -528,7 +540,10 @@ export async function resolveAiTreatyOffer(
   return ok({
     accepted: true,
     treatyType,
-    standingDelta: treatyType === 'trade' ? getTreatyFormationBonus(treatyType) : 0,
+    standingDelta:
+      treatyType === 'trade' || treatyType === 'joint_research'
+        ? getTreatyFormationBonus(treatyType)
+        : 0,
   });
 }
 

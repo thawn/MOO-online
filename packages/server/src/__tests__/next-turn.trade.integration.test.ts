@@ -64,6 +64,7 @@ describe('next_turn trade treaty', () => {
 
     expect(tradeIncome).toBeGreaterThan(0);
     expect(player.credits).toBeCloseTo(startingCredits + planetCredits + tradeIncome);
+    expect(state.diplomaticStates[0].ownTradeIncome).toBeGreaterThan(0);
     expect(state.diplomaticStates[0].partnerTradeIncome).toBeGreaterThan(0);
     expect(state.diplomaticStates[0].standing).toBeGreaterThan(0);
     expect(await PlayersRepo.getById(1)).toMatchObject({ credits: player.credits });

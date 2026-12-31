@@ -57,6 +57,7 @@ export async function offerTreatyRoute(app: FastifyInstance) {
       mutual_defense: 'Mutual Defense Pact',
       alliance: 'Alliance',
       trade: 'Trade Agreement',
+      joint_research: 'Joint Research Agreement',
     };
 
     const response: OfferTreatyResponse = {

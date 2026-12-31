@@ -2,8 +2,8 @@ import { TRADE_REVENUE_DECAY, TRADE_REVENUE_MINIMUM } from '../config/generatedC
 import type { Planet } from '../types/planet.js';
 import type { Player } from '../types/player.js';
 import type { Star } from '../types/star.js';
+import { computeAgreementFactor } from './agreements.js';
 import { computeCreditGeneration } from './credits.js';
-import { starDistance } from './shipMovement.js';
 import type { PlanetSpecialBonus } from './planetStats.js';
 import { getPlayerTradeRevenueFactor } from './sociology.js';
 
@@ -84,27 +84,18 @@ export function computeTradeIncome(
         const planetStar = starsById.get(planet.star_id);
         if (!planetStar) continue;
 
-        let nearestDistance = Infinity;
-        for (const partnerPlanet of partnerPlanets) {
-          const partnerStar = starsById.get(partnerPlanet.star_id);
-          if (partnerStar) {
-            const distance =
-              planet.star_id === partnerPlanet.star_id ? 0 : starDistance(planetStar, partnerStar);
-            nearestDistance = Math.min(nearestDistance, distance);
-          }
-        }
-        if (!Number.isFinite(nearestDistance)) continue;
-
-        const travelTurns =
-          nearestDistance === 0
-            ? 0
-            : fastestFtlSpeed > 0
-              ? Math.ceil(nearestDistance / fastestFtlSpeed)
-              : Infinity;
-        const revenueFactor = Math.max(
+        const revenueFactor = computeAgreementFactor(
+          planet.star_id,
+          planetStar,
+          partnerPlanets,
+          starsById,
+          fastestFtlSpeed,
+          owner.trade_revenue_base,
+          TRADE_REVENUE_DECAY,
           TRADE_REVENUE_MINIMUM,
-          owner.trade_revenue_base * Math.pow(TRADE_REVENUE_DECAY, travelTurns) * tradeFactor
+          tradeFactor
         );
+        if (revenueFactor === null) continue;
         const planetIncome = computeCreditGeneration(
           planet,
           owner,

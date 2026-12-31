@@ -26,6 +26,8 @@ export * from './shipUpkeep.js';
 export * from './credits.js';
 export * from './sociology.js';
 export * from './trade.js';
+export * from './agreements.js';
+export * from './jointResearch.js';
 export * from './combatEstimate.js';
 export * from './diplomacy.js';
 export * from './attackTargets.js';

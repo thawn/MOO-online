@@ -1,7 +1,11 @@
-import { test, expect, viteBaseUrl } from './fixtures/api.js';
+import { test, expect, viteBaseUrl, seedTestGalaxy } from './fixtures/api.js';
 import { waitForReady } from './fixtures/api.js';
 
-test.beforeEach(async ({ page }) => {
+const TUTORIAL_KEY = 'mooo_governor_tutorial_v1';
+
+test.beforeEach(async ({ request, page }) => {
+  await seedTestGalaxy(request);
+  await page.addInitScript((key) => localStorage.setItem(key, 'true'), TUTORIAL_KEY);
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto(viteBaseUrl());
   await waitForReady(page);

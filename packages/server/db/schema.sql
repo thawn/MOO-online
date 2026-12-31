@@ -81,6 +81,7 @@ CREATE TABLE IF NOT EXISTS players (
    credits_per_gdp DOUBLE NOT NULL DEFAULT 0.2,
    trade_revenue_base DOUBLE NOT NULL DEFAULT 0.5,
    trade_revenue_factor DOUBLE NOT NULL DEFAULT 1,
+   joint_research_factor DOUBLE NOT NULL DEFAULT 1,
    treaty_threshold_factor DOUBLE NOT NULL DEFAULT 1,
    diplomacy_enabled INTEGER NOT NULL DEFAULT 0,
    governors_enabled INTEGER NOT NULL DEFAULT 0,
@@ -163,6 +164,9 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('treaty_counter_target_probability', 0.95),
   ('trade_revenue_decay', 0.5),
   ('trade_revenue_minimum', 0.025),
+  ('joint_research_base_bonus', 0.75),
+  ('joint_research_decay', 0.5),
+  ('joint_research_minimum_bonus', 0.05),
   ('colony_production_min_pop', 0.1),
   ('governor_research_pop_threshold', 0.6),
   ('warp_field_disruptor_slow_speed', 0.0125),
@@ -184,7 +188,8 @@ INSERT IGNORE INTO treaty_config (treaty_type, acceptance_threshold, breaking_pe
   ('non_aggression', 10, -15, 7),
   ('mutual_defense', 30, -20, 10),
   ('alliance', 50, -25, 12),
-  ('trade', 0, -5, 2.5);
+  ('trade', 0, -5, 2.5),
+  ('joint_research', 5, -5, 3.5);
 
 -- ── Schema state ───────────────────────────────────────────────────────────────
 -- Stores a SHA-256 hash of schema.sql. ensureSchema() resets the database from
@@ -439,6 +444,7 @@ CREATE TABLE IF NOT EXISTS player_treaties (
      player2_id  INT NOT NULL,
      treaty_type TEXT NOT NULL,
      trade_active INTEGER NOT NULL DEFAULT 0,
+     joint_research_active INTEGER NOT NULL DEFAULT 0,
      last_proposal_turn INT NOT NULL DEFAULT 0,
      last_standing_improved_turn INT NOT NULL DEFAULT 0,
      created_turn INT NOT NULL,
@@ -865,13 +871,18 @@ INSERT IGNORE INTO tech (name, description, category, level, cost, operation, ta
 INSERT IGNORE INTO tech (name, description, category, level, cost, operation, target_table, target_column, target_value, effect) VALUES
   ('Diplomatic Protocols', 'Establish formal diplomatic relations with other empires.', 'sociology', 1, 30, 'set', 'players', 'diplomacy_enabled', '1', 'Enable peaceful diplomacy'),
   ('Trade Diplomacy', 'Negotiate more profitable trade agreements.', 'sociology', 2, 70, 'set', 'players', 'trade_revenue_factor', '1.2', '1.2x trade revenue'),
+  ('Joint Research', 'Share research facilities with treaty partners.', 'sociology', 2, 70, 'set', 'players', 'joint_research_factor', '1.2', '1.2x joint research bonus'),
   ('Treaty Negotiation I', 'Improve the terms of diplomatic treaties.', 'sociology', 3, 120, 'set', 'players', 'treaty_threshold_factor', '0.9', '10% lower positive treaty thresholds'),
   ('Trade Diplomacy II', 'Advanced trade agreements increase revenue.', 'sociology', 4, 180, 'set', 'players', 'trade_revenue_factor', '1.4', '1.4x trade revenue'),
+  ('Joint Research II', 'Integrated research programs improve collaboration.', 'sociology', 4, 180, 'set', 'players', 'joint_research_factor', '1.4', '1.4x joint research bonus'),
   ('Treaty Negotiation II', 'Stronger diplomatic leverage in treaty talks.', 'sociology', 5, 260, 'set', 'players', 'treaty_threshold_factor', '0.8', '20% lower positive treaty thresholds'),
   ('Administrative Governors', 'Delegate planetary administration to AI governors.', 'sociology', 6, 350, 'set', 'players', 'governors_enabled', '1', 'Enable AI governors'),
   ('Trade Diplomacy III', 'Extensive trade networks increase revenue.', 'sociology', 6, 350, 'set', 'players', 'trade_revenue_factor', '1.6', '1.6x trade revenue'),
+  ('Joint Research III', 'Shared laboratories multiply research output.', 'sociology', 6, 350, 'set', 'players', 'joint_research_factor', '1.6', '1.6x joint research bonus'),
   ('Treaty Negotiation III', 'Expert diplomatic negotiation.', 'sociology', 7, 480, 'set', 'players', 'treaty_threshold_factor', '0.7', '30% lower positive treaty thresholds'),
   ('Trade Diplomacy IV', 'Integrated galactic trade increases revenue.', 'sociology', 8, 650, 'set', 'players', 'trade_revenue_factor', '1.8', '1.8x trade revenue'),
+  ('Joint Research IV', 'Galaxy-wide research collaboration.', 'sociology', 8, 650, 'set', 'players', 'joint_research_factor', '1.8', '1.8x joint research bonus'),
   ('Treaty Negotiation IV', 'Masterful diplomatic negotiation.', 'sociology', 9, 900, 'set', 'players', 'treaty_threshold_factor', '0.6', '40% lower positive treaty thresholds'),
   ('Trade Diplomacy V', 'Maximum trade revenue through diplomatic integration.', 'sociology', 10, 1250, 'set', 'players', 'trade_revenue_factor', '2.0', '2.0x trade revenue'),
+  ('Joint Research V', 'Maximum research output through scientific integration.', 'sociology', 10, 1250, 'set', 'players', 'joint_research_factor', '2.0', '2.0x joint research bonus'),
   ('Treaty Negotiation V', 'Unmatched diplomatic skill.', 'sociology', 11, 1700, 'set', 'players', 'treaty_threshold_factor', '0.5', '50% lower positive treaty thresholds');

@@ -59,7 +59,10 @@ test('a trade treaty shows the partner trade income', async ({ request, page }) 
   await page.getByRole('dialog', { name: 'Players' }).locator('.opponent').first().click();
 
   const modal = page.getByRole('dialog', { name: 'Diplomacy' });
-  await expect(modal.getByText('Trade income for', { exact: false })).toContainText('+4.5/turn');
+  const tradeSection = modal.locator('.treaty-active').filter({ hasText: 'Trade Agreement' });
+  await expect(tradeSection).toContainText('+0.0 credits/turn');
+  await expect(tradeSection).toContainText('+4.5 credits/turn');
+  await expect(tradeSection).toContainText('Total: +4.5 credits/turn');
 });
 
 test('status badge shows highest active treaty over standing-derived state', async ({

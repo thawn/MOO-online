@@ -7,6 +7,13 @@
 
 import { test, expect } from './fixtures/api.js';
 import {
+  computeEmergencyFunding,
+  computeStarShipOutputs,
+  computeTotalCreditGeneration,
+  computeTotalUpkeep,
+} from '@mooo/shared';
+import type { GameStateResponse } from '@mooo/shared';
+import {
   apiBaseUrl,
   viteBaseUrl,
   seedTestGalaxy,
@@ -293,11 +300,6 @@ test.describe('emergency funding — partial coverage', () => {
   });
 
   test('emergency funding partial cover causes partial credit drain', async ({ request }) => {
-    // With seed galaxy: ~14 income, ~41 upkeep = net ~-27/turn.
-    // Emergency activates when balance+netIncome < 0. At low PP, emergency
-    // converts some PP to credits but may not cover the full shortfall.
-    // Key insight: when emergency is active, credits decline *less* than
-    // the full net-outflow because it supplements some credits from PP.
     const { planetId } = await getHomeworld(request);
 
     // Keep 25% eco to cover clean_eco_cost and avoid pollution forcing an
@@ -310,36 +312,52 @@ test.describe('emergency funding — partial coverage', () => {
       researchResources: 0,
     });
 
-    // Advance enough turns for emergency to activate (~12 turns: 500 - 12*27 ≈ 176, still positive)
-    // Then keep going past 0.
-    const creditsHistory: number[] = [await getPlayerCredits(request)];
+    let foundPartialFunding = false;
     for (let i = 0; i < 30; i++) {
+      const before = (await getGameState(request, 1)) as GameStateResponse;
       await nextTurn(request, 1);
-      creditsHistory.push(await getPlayerCredits(request));
+      const after = (await getGameState(request, 1)) as GameStateResponse;
+      const player = before.players.player['1'];
+      const planets = Object.values(after.planets.owned);
+      const config = before.config;
+      const income = computeTotalCreditGeneration(
+        planets,
+        player,
+        config.planetSpecials,
+        config.techBonuses
+      );
+      const upkeep = computeTotalUpkeep(
+        before.ships.own,
+        new Set(planets.map((p) => p.id)),
+        new Set(planets.map((p) => p.star_id)),
+        new Set(
+          Object.values(before.planets.explored)
+            .filter((p) => p.owner_id !== null && p.owner_id !== 1)
+            .map((p) => p.star_id)
+        ),
+        config.hullSizes,
+        config.shipComponents
+      );
+      const balanceWithoutFunding = player.credits + income - upkeep;
+      if (balanceWithoutFunding >= 0) continue;
+
+      const byStar = new Map<number, typeof planets>();
+      for (const planet of planets) {
+        byStar.set(planet.star_id, [...(byStar.get(planet.star_id) ?? []), planet]);
+      }
+      const outputs = computeStarShipOutputs(
+        byStar,
+        player,
+        config.techBonuses,
+        config.planetSpecials
+      );
+      const funding = computeEmergencyFunding(-balanceWithoutFunding, outputs).creditsGenerated;
+      if (funding <= 0 || funding >= -balanceWithoutFunding) continue;
+      expect(after.players.player['1'].credits).toBeCloseTo(balanceWithoutFunding + funding);
+      foundPartialFunding = true;
+      break;
     }
-
-    // There must be at least some turns where credits are negative or near-zero
-    // meaning emergency was active. Verify that during those turns, the decline
-    // is less severe than the raw net-outflow would be without emergency.
-
-    // Find any negative credit point
-    const negIdx = creditsHistory.findIndex((c) => c < 0);
-    if (negIdx < 0) {
-      // Emergency funding may have kept credits exactly at 0 — still valid,
-      // just means emergency was sufficient. Check that credits declined less
-      // than full net-outflow would suggest.
-      const totalDelta = creditsHistory[creditsHistory.length - 1] - creditsHistory[0];
-      // Without emergency, expected total delta ≈ -27 * 30 = -810
-      // With emergency, total delta should be less negative (PP offset)
-      expect(totalDelta).toBeLessThan(-10); // still declining overall
-      return;
-    }
-
-    // Credits did go negative. Check the deltas around the point they went below zero.
-    const deltasBefore = creditsHistory[negIdx] - creditsHistory[negIdx - 1];
-    // The delta leading into negative should be less negative than full net
-    // (because emergency is partially covering)
-    expect(deltasBefore).toBeGreaterThan(-80); // definitely more than -80
+    expect(foundPartialFunding).toBe(true);
   });
 });
 

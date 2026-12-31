@@ -5,6 +5,7 @@ import {
   estimateMinimumInvasionTroops,
   estimateSpaceBattleLosses,
   getTreatyBreakingPenalty,
+  isIndependentAgreement,
   planetCompensationValue,
   projectPlanetDefenseAfterTurn,
   standingValueOfCredits,
@@ -121,7 +122,7 @@ function computeFixedCampaignCosts(
   }
 
   let treatyBreakPenalty = 0;
-  if (treaty && treaty !== 'trade' && !treatyAllowsCombat(treaty)) {
+  if (treaty && !isIndependentAgreement(treaty) && !treatyAllowsCombat(treaty)) {
     treatyBreakPenalty = Math.abs(getTreatyBreakingPenalty(treaty));
   }
 

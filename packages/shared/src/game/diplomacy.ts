@@ -74,6 +74,26 @@ export function standingValueOfPp(pp: number, incomePerTurn: number): number {
  * `cost` is the "effective cost" — for sharing it's the tech cost,
  * for trading it's the offer tech cost minus the required offer based on standing.
  */
+export function standingValueOfResearch(
+  researchPoints: number,
+  meanOpponentResearchCost: number
+): number {
+  if (meanOpponentResearchCost <= 0 || researchPoints <= 0) return 0;
+  return round2((2 * researchPoints) / meanOpponentResearchCost);
+}
+
+/** Standing delta from research points, using the same value per point as tech gifts. */
+export function standingDeltaFromResearch(
+  researchPoints: number,
+  meanOpponentResearchCost: number
+): number {
+  if (researchPoints <= 0 || meanOpponentResearchCost <= 0) return 0;
+  return Math.min(
+    10,
+    Math.max(0, standingValueOfResearch(researchPoints, meanOpponentResearchCost))
+  );
+}
+
 export function standingDeltaFromTech(techCost: number, meanOpponentResearchCost: number): number {
   if (meanOpponentResearchCost <= 0) {
     return Math.min(10, Math.max(2, round2(techCost / 20)));
@@ -264,7 +284,7 @@ function computeGroundPpLost(battle: GroundBattleResult, playerId: number): numb
 
 // ── Treaty types ───────────────────────────────────────────────────────────
 
-/** Treaty hierarchy from worst to best, excluding independent trade agreements. */
+/** Treaty hierarchy from worst to best, excluding independent agreements. */
 export const TREATY_HIERARCHY: readonly TreatyType[] = [
   'war',
   'ceasefire',
@@ -274,12 +294,23 @@ export const TREATY_HIERARCHY: readonly TreatyType[] = [
   'alliance',
 ] as const;
 
-/** All valid treaty type values in hierarchical order, including trade. */
+/** All valid treaty type values in hierarchical order, including independent agreements. */
 export const TREATY_TYPES: readonly TreatyType[] = [
   ...TREATY_HIERARCHY.slice(0, 3),
   'trade',
+  'joint_research',
   ...TREATY_HIERARCHY.slice(3),
 ];
+
+/** Independent agreements coexist with the primary treaty and each other. */
+export const INDEPENDENT_AGREEMENT_TYPES = ['trade', 'joint_research'] as const;
+export type IndependentAgreementType = (typeof INDEPENDENT_AGREEMENT_TYPES)[number];
+
+export function isIndependentAgreement(
+  treatyType: TreatyType | undefined
+): treatyType is IndependentAgreementType {
+  return treatyType === 'trade' || treatyType === 'joint_research';
+}
 
 /** Human-readable names for treaty types. */
 
@@ -589,7 +620,7 @@ export function goodwillStandingDelta(
  * - War: always offerable (manual declaration)
  * - Ceasefire: only when currently at war
  * - Peace: only when currently at war or ceasefire
- * - Trade: offerable except during war
+ * - Trade / joint research: offerable except during war
  * - Non-aggression, Mutual Defense, Alliance: freely offerable
  */
 export function canOfferTreaty(
@@ -597,7 +628,9 @@ export function canOfferTreaty(
   requestedTreaty: TreatyType
 ): boolean {
   if (requestedTreaty === 'war') return true;
-  if (requestedTreaty === 'trade') return currentTreaty !== 'war';
+  if (requestedTreaty === 'trade' || requestedTreaty === 'joint_research') {
+    return currentTreaty !== 'war';
+  }
   if (requestedTreaty === 'ceasefire') return currentTreaty === 'war';
   if (requestedTreaty === 'peace') return currentTreaty === 'war' || currentTreaty === 'ceasefire';
   return true; // trade, non_aggression, mutual_defense, alliance are freely offerable
@@ -621,7 +654,7 @@ export function canBreakTreaty(treatyType: TreatyType): boolean {
 export function treatyAllowsCombat(treatyType: TreatyType | undefined): boolean {
   if (treatyType === undefined) return true;
   if (treatyType === 'war') return true;
-  if (treatyType === 'trade') return true;
+  if (treatyType === 'trade' || treatyType === 'joint_research') return true;
   // ceasefire, peace, non_aggression, mutual_defense, alliance — no auto-combat
   return false;
 }

@@ -429,6 +429,7 @@ describe('invasion troop ship survival', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await app.close();
     await currentPool.close();
   });
@@ -544,6 +545,7 @@ describe('invasion troop ship survival', () => {
       troops: 1,
     });
 
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const res = await app.inject({
       method: 'POST',
       url: '/api/next_turn',

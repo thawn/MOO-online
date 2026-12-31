@@ -58,6 +58,7 @@
     researchedTechs,
     researchedTechIds,
     creditsIncomePerTurn = 0,
+    totalTradeIncome = 0,
     gameOver,
     treatyBreakEvent,
     onClose,
@@ -68,6 +69,7 @@
     researchedTechs: Tech[];
     researchedTechIds: number[];
     creditsIncomePerTurn?: number;
+    totalTradeIncome?: number;
     gameOver?: boolean;
     treatyBreakEvent?: TreatyBreakEvent | null;
     onClose: () => void;
@@ -79,6 +81,12 @@
   let statusType = $state<'success' | 'error'>('success');
 
   const maxTribute = $derived(Math.max(1, Math.floor(creditsIncomePerTurn)));
+  const ownTradeIncome = $derived(diplomaticState.ownTradeIncome ?? 0);
+  const partnerTradeIncome = $derived(diplomaticState.partnerTradeIncome ?? 0);
+  const totalPairTradeIncome = $derived(ownTradeIncome + partnerTradeIncome);
+  const ownJointResearchBonus = $derived(diplomaticState.ownJointResearchBonus ?? 0);
+  const partnerJointResearchBonus = $derived(diplomaticState.partnerJointResearchBonus ?? 0);
+  const totalJointResearchBonus = $derived(ownJointResearchBonus + partnerJointResearchBonus);
   const stand = $derived(diplomaticState.standing);
   const barWidth = $derived(`${Math.max(5, Math.min(95, (stand + 100) * 0.5))}%`);
   const diploStatus = $derived(getDiplomaticStatus(diplomaticState));
@@ -307,12 +315,15 @@
     { value: 'mutual_defense', label: 'Mutual Defense Pact', requiresState: [] },
     { value: 'alliance', label: 'Alliance', requiresState: [] },
     { value: 'trade', label: 'Trade Agreement', requiresState: [] },
+    { value: 'joint_research', label: 'Joint Research Agreement', requiresState: [] },
   ];
 
   const availableTreaties = $derived(
     treatyOptions.filter((t) => {
       if (t.value === 'trade')
         return diplomaticState.treaty !== 'war' && !diplomaticState.tradeActive;
+      if (t.value === 'joint_research')
+        return diplomaticState.treaty !== 'war' && !diplomaticState.jointResearchActive;
       if (t.requiresState.length === 0) return true;
       return t.requiresState.includes(diplomaticState.treaty ?? 'none');
     })
@@ -528,6 +539,10 @@
     if (!player || breakingTreaty) return;
     if (treatyType === 'trade') {
       if (!diplomaticState.tradeActive && diplomaticState.treaty !== 'trade') return;
+    } else if (treatyType === 'joint_research') {
+      if (!diplomaticState.jointResearchActive && diplomaticState.treaty !== 'joint_research') {
+        return;
+      }
     } else if (!hasActiveTreaty || diplomaticState.treaty !== treatyType) {
       return;
     }
@@ -539,7 +554,7 @@
         opponentId: opponent.id,
         treatyType,
       });
-      gameStore.applyBreakTreaty(opponent.id, treatyType === 'trade' ? 'trade' : undefined);
+      gameStore.applyBreakTreaty(opponent.id, treatyType);
       statusType = 'error';
       statusMessage = `Treaty broken. Standing ${formatSignedStanding(res.penalty)}.`;
     } catch (err) {
@@ -622,9 +637,9 @@
     </div>
 
     {#if !gameOver}
-      {#if (hasActiveTreaty && diplomaticState.treaty !== 'trade') || diplomaticState.tradeActive || hasActiveTribute}
+      {#if (hasActiveTreaty && diplomaticState.treaty !== 'trade' && diplomaticState.treaty !== 'joint_research') || diplomaticState.tradeActive || diplomaticState.jointResearchActive || hasActiveTribute}
         <div class="active-agreements">
-          {#if hasActiveTreaty && diplomaticState.treaty !== 'trade'}
+          {#if hasActiveTreaty && diplomaticState.treaty !== 'trade' && diplomaticState.treaty !== 'joint_research'}
             <div class="treaty-active">
               <span class="treaty-label"
                 >Active: {treatyOptions.find((t) => t.value === diplomaticState.treaty)?.label ??
@@ -652,16 +667,37 @@
           {#if diplomaticState.tradeActive || diplomaticState.treaty === 'trade'}
             <div class="treaty-active">
               <span class="treaty-label">Active: Trade Agreement</span>
+              <span class="treaty-hint">
+                You: +{ownTradeIncome.toFixed(1)} credits/turn · {opponent.name}: +{partnerTradeIncome.toFixed(
+                  1
+                )} credits/turn · Total: +{totalPairTradeIncome.toFixed(1)} credits/turn
+              </span>
               <span class="treaty-hint"
-                >Trade income for {opponent.name}: +{(
-                  diplomaticState.partnerTradeIncome ?? 0
-                ).toFixed(1)}/turn</span
+                >Your total trade income across all partners: +{totalTradeIncome.toFixed(1)} credits/turn</span
               >
               <button
                 class="action-btn break-btn"
                 onclick={() => handleBreakTreatyAction('trade')}
                 disabled={breakingTreaty}
                 >Break Trade Agreement ({formatStanding(getTreatyBreakingPenalty('trade'))} standing)</button
+              >
+            </div>
+          {/if}
+          {#if diplomaticState.jointResearchActive || diplomaticState.treaty === 'joint_research'}
+            <div class="treaty-active">
+              <span class="treaty-label">Active: Joint Research Agreement</span>
+              <span class="treaty-hint">
+                You: +{ownJointResearchBonus.toFixed(1)} RP/turn · {opponent.name}: +{partnerJointResearchBonus.toFixed(
+                  1
+                )} RP/turn · Total: +{totalJointResearchBonus.toFixed(1)} RP/turn
+              </span>
+              <button
+                class="action-btn break-btn"
+                onclick={() => handleBreakTreatyAction('joint_research')}
+                disabled={breakingTreaty}
+                >Break Joint Research Agreement ({formatStanding(
+                  getTreatyBreakingPenalty('joint_research')
+                )} standing)</button
               >
             </div>
           {/if}
