@@ -1,23 +1,12 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { describe, it, expect } from 'vitest';
+import { getTestPool } from './testDb.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 async function unsetOwnerForPlayer(playerId: number) {
-  await currentPool.execute('UPDATE planets SET owner_id = NULL WHERE owner_id = ?', [playerId]);
+  await getTestPool().execute('UPDATE planets SET owner_id = NULL WHERE owner_id = ?', [playerId]);
 }
 
 async function seedPlayersAndPlanets(count: number) {
@@ -51,14 +40,6 @@ async function seedPlayersAndPlanets(count: number) {
 }
 
 describe('checkVictory', () => {
-  beforeEach(() => {
-    currentPool = createTestDb();
-  });
-
-  afterEach(async () => {
-    currentPool.close();
-  });
-
   it('returns no victory when no players exist', async () => {
     const { checkVictory } = await import('../services/checkVictory.js');
     const result = await checkVictory();

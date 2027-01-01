@@ -2,7 +2,8 @@ import Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
 import type mysql from 'mysql2/promise';
 import type { RowDataPacket } from 'mysql2/promise';
-import { readSchemaSql, splitSqlStatements, translateSchema } from '@mooo/shared/schema';
+import { splitSqlStatements, translateSchema } from '@mooo/shared/schema';
+import { readSchemaSql } from './schema.js';
 import type { SqlitePool } from './sqlitePool.js';
 import { config } from '../config.js';
 

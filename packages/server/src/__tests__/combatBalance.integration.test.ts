@@ -2,8 +2,7 @@
  * Balance regression tests for ship weapon vs shield progression.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { describe, it, expect } from 'vitest';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import {
@@ -14,26 +13,7 @@ import {
   type ShipDesign,
 } from '@mooo/shared';
 
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 describe('ship combat tech balance', () => {
-  beforeEach(() => {
-    currentPool = createTestDb();
-  });
-
-  afterEach(() => {
-    currentPool.close();
-  });
-
   it('keeps attack / shield ratio at least 2 at every defense research level', async () => {
     const components = await GameConfigRepo.getShipComponents();
     const techs = await TechRepo.getAll();

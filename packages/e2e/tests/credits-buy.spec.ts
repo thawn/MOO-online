@@ -17,7 +17,7 @@ import {
   nextTurn,
   getGameState,
   viteBaseUrl,
-  seedTestGalaxy,
+  seedWithOpts,
   waitForReady,
 } from './fixtures/api.js';
 
@@ -77,7 +77,9 @@ test.describe('buy button visibility conditions', () => {
   });
 
   test('buy button VISIBLE and succeeds when credits are sufficient', async ({ request }) => {
-    const state = (await newGalaxy(request)) as Record<string, any>;
+    const state = (await seedWithOpts(request, {
+      player_credits: { '1': 100000 },
+    })) as Record<string, any>;
     const ownedPlanets = Object.values(state.planets.owned as Record<string, any>);
     const starId = ownedPlanets[0].star_id;
 
@@ -98,22 +100,9 @@ test.describe('buy button visibility conditions', () => {
       );
     const creditsNeeded = Math.ceil(totalCost / 0.5);
 
-    // Advance turns to accumulate credits
-    let accumulated = 0;
-    for (let i = 0; i < 30 && accumulated < creditsNeeded + 10; i++) {
-      await nextTurn(request, 1);
-      const gd = await getGameState(request, 1);
-      accumulated = (gd as any).players.player['1'].credits ?? 0;
-    }
-
     const gs = await getGameState(request, 1);
     const credits = (gs as any).players.player['1'].credits ?? 0;
-
-    if (credits < creditsNeeded) {
-      // Low-GDP planet, not enough credits — skip
-      test.skip();
-      return;
-    }
+    expect(credits).toBeGreaterThanOrEqual(creditsNeeded);
 
     // Set ship production so queue can process
     const planets = Object.values(state.planets.owned as Record<string, any>).filter(
@@ -208,7 +197,9 @@ test.describe('buy button visibility conditions', () => {
   test('double-buy of same queue item is rejected — credits only deducted once', async ({
     request,
   }) => {
-    const state = (await newGalaxy(request)) as Record<string, any>;
+    const state = (await seedWithOpts(request, {
+      player_credits: { '1': 100000 },
+    })) as Record<string, any>;
     const ownedPlanets = Object.values(state.planets.owned as Record<string, { star_id: number }>);
     const starId = ownedPlanets[0].star_id;
 
@@ -247,17 +238,9 @@ test.describe('buy button visibility conditions', () => {
     }
     await nextTurn(request, 1);
 
-    // Accumulate credits
-    let accumulated = 0;
-    for (let i = 0; i < 30 && accumulated < creditsNeeded * 3; i++) {
-      await nextTurn(request, 1);
-      const gd = await getGameState(request, 1);
-      accumulated = (gd as any).players.player['1'].credits ?? 0;
-    }
-    if (accumulated < creditsNeeded) {
-      test.skip();
-      return;
-    }
+    expect(
+      ((await getGameState(request, 1)) as any).players.player['1'].credits ?? 0
+    ).toBeGreaterThanOrEqual(creditsNeeded);
 
     // Enqueue a ship
     const buildBody = await request.post(`${apiBaseUrl()}/api/build_ship`, {
@@ -296,24 +279,6 @@ test.describe('buy button visibility conditions', () => {
 // ── UI-level buy button tests ─────────────────────────────────────────────────
 
 test.describe('buy button UI visibility', () => {
-  /**
-   * Spin up credits to a given level by advancing turns.
-   * Returns true if the target was reached, false otherwise.
-   */
-  async function accumulateCredits(
-    request: import('@playwright/test').APIRequestContext,
-    target: number,
-    maxTurns = 40
-  ): Promise<number> {
-    let credits = 0;
-    for (let i = 0; i < maxTurns && credits < target; i++) {
-      await nextTurn(request, 1);
-      const gs = await getGameState(request, 1);
-      credits = (gs as any).players.player['1'].credits ?? 0;
-    }
-    return credits;
-  }
-
   test.describe('buy all queued ships', () => {
     async function setupQueue(request: import('@playwright/test').APIRequestContext) {
       const state = (await newGalaxy(request)) as Record<string, any>;
@@ -422,7 +387,7 @@ test.describe('buy button UI visibility', () => {
     });
   });
   test('buy button NOT visible in UI when credits are insufficient', async ({ request, page }) => {
-    await seedTestGalaxy(request);
+    await seedWithOpts(request, { player_credits: { '1': 0 } });
     const gs = await getGameState(request, 1);
     const planet = (gs as any).planets.owned['1'];
     const starId = planet.star_id;
@@ -460,17 +425,27 @@ test.describe('buy button UI visibility', () => {
     await page.evaluate((id) => (window as any).__selectStar(id), starId);
     await page.waitForTimeout(500);
 
-    // Credits should be 0 (or very low) — buy button should NOT appear
-    const credits = ((await getGameState(request, 1)) as any).players.player['1'].credits ?? 0;
+    // Deterministic seed leaves too few credits for the queued tiny ship.
+    const afterState = (await getGameState(request, 1)) as any;
+    const credits = afterState.players.player['1'].credits ?? 0;
+    const hullConfig = afterState.config.hullSizes.find(
+      (h: any) => h.name === tinyDesign.hull_size
+    );
+    const compMap = new Map(afterState.config.allShipComponents.map((c: any) => [c.name, c]));
+    const totalCost =
+      hullConfig.base_cost +
+      (tinyDesign.components ?? []).reduce(
+        (s: number, comp: string) => s + (compMap.get(comp)?.production_cost ?? 0),
+        0
+      );
+    const creditsNeeded = Math.ceil(totalCost / 0.5);
+    expect(credits).toBeLessThan(creditsNeeded);
     const buyBtn = page.getByRole('button', { name: /^Buy \(.*\)$/ });
-    if (credits <= 2) {
-      // Definitely not enough — verify not visible
-      await expect(buyBtn).not.toBeVisible();
-    }
+    await expect(buyBtn).not.toBeVisible();
   });
 
   test('buy button VISIBLE in UI when credits are sufficient', async ({ request, page }) => {
-    await seedTestGalaxy(request);
+    await seedWithOpts(request, { player_credits: { '1': 100000 } });
     const gs = await getGameState(request, 1);
     const planet = (gs as any).planets.owned['1'];
     const starId = planet.star_id;
@@ -491,12 +466,8 @@ test.describe('buy button UI visibility', () => {
       );
     const creditsNeeded = Math.ceil(totalCost / 0.5);
 
-    // Accumulate enough credits
-    const credits = await accumulateCredits(request, creditsNeeded + 5);
-    if (credits < creditsNeeded) {
-      test.skip();
-      return;
-    }
+    const credits = ((await getGameState(request, 1)) as any).players.player['1'].credits ?? 0;
+    expect(credits).toBeGreaterThanOrEqual(creditsNeeded);
 
     // Set ship production and advance a turn
     await request.post(`${apiBaseUrl()}/api/store_user_input`, {

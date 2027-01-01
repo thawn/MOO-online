@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { getTestPool } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 import {
   PlanetsRepo,
@@ -17,20 +17,6 @@ import {
   StarsRepo,
 } from './integrationFixtures.js';
 
-// ----------------------------------------------------------------
-// Shared mutable pool — reassigned in beforeEach
-// ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
 }));
@@ -40,7 +26,6 @@ describe('next_turn automatic ship repair', () => {
   let planetId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
 
@@ -57,7 +42,6 @@ describe('next_turn automatic ship repair', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('repairs a damaged ship at the owned star', async () => {
@@ -249,7 +233,6 @@ describe('repeat item multi-spawn', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
   let planetId: number;
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
     const [planet] = await PlanetsRepo.getByOwner(1);
@@ -263,7 +246,6 @@ describe('repeat item multi-spawn', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('should spawn ships from repeat after preceding item completes', async () => {
@@ -276,7 +258,7 @@ describe('repeat item multi-spawn', () => {
     const originalItemId = queueBefore[0].id;
 
     // Add repeat marker
-    await currentPool.execute(
+    await getTestPool().execute(
       'INSERT INTO ship_build_queue (planet_id, design_id, production_points_invested, position, is_trade_goods, is_repeat) VALUES (?, 0, 0, ?, 0, 1)',
       [planetId, queueBefore[0].position + 1]
     );
@@ -314,13 +296,11 @@ describe('deployment target persistence', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('deployment target persists across ship completions', async () => {

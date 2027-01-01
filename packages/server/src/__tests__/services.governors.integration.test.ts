@@ -1,16 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../galaxy/generator.js', () => ({ generateGalaxy: vi.fn() }));
 
@@ -23,12 +11,7 @@ import type { Player } from '@mooo/shared';
 
 describe('governor assignment service', () => {
   beforeEach(async () => {
-    currentPool = createTestDb();
     await seedMinimalGame();
-  });
-
-  afterEach(async () => {
-    await currentPool.close();
   });
 
   it('rejects selecting a governor before Sociology level 6', async () => {
@@ -93,13 +76,8 @@ describe('governor assignment service', () => {
 
 describe('immediate governor application', () => {
   beforeEach(async () => {
-    currentPool = createTestDb();
     await seedMinimalGame();
     await pool.execute('UPDATE players SET governors_enabled = 1 WHERE id = 1');
-  });
-
-  afterEach(async () => {
-    await currentPool.close();
   });
 
   it('persists research governor sliders and updates research output immediately', async () => {
@@ -196,16 +174,11 @@ describe('immediate governor application', () => {
 
 describe('defense governor integration', () => {
   beforeEach(async () => {
-    currentPool = createTestDb();
     await seedMinimalGame();
     await pool.execute('UPDATE players SET governors_enabled = 1 WHERE id = 1');
     await pool.execute(
       'UPDATE planets SET max_pop = 9.6, industry = 100, defense = 0, defenseResources = 0, shipResources = 0, industryResources = 100, ecoResources = 0 WHERE id = 1'
     );
-  });
-
-  afterEach(async () => {
-    await currentPool.close();
   });
 
   it('immediately converts resources to defense until the target is reached', async () => {

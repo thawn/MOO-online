@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { getTestPool } from './testDb.js';
 import {
   buildApp,
   seedMinimalGame,
@@ -20,21 +20,6 @@ import {
 void PlanetsRepo;
 void StarsRepo;
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
-
-// ----------------------------------------------------------------
-// Shared mutable pool — reassigned in beforeEach
-// ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    void tableName;
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -52,14 +37,12 @@ describe('Ship-to-planet encounter diplomatic contact', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
   });
 
   afterEach(async () => {
     await app.close();
-    await currentPool.close();
   });
 
   it('establishes contact when P1 ship arrives at P2 planet star', async () => {
@@ -256,7 +239,9 @@ describe('Ship-to-planet encounter diplomatic contact', () => {
     let row = await DiplomaticStatesRepo.getStanding(1, 2);
     expect(row).toBe(0); // ensureExists returns 0 default, need to check via DB
     // Actually getStanding returns 0 when no row exists. Check via raw query.
-    let result = await currentPool.execute('SELECT COUNT(*) as cnt FROM player_diplomatic_states');
+    let result = await getTestPool().execute(
+      'SELECT COUNT(*) as cnt FROM player_diplomatic_states'
+    );
     const cntBefore = (result[0] as any[])[0].cnt;
     expect(cntBefore).toBe(0);
 
@@ -267,7 +252,7 @@ describe('Ship-to-planet encounter diplomatic contact', () => {
     });
 
     // After next_turn: ensureExists should create row for (1, 2)
-    result = await currentPool.execute(
+    result = await getTestPool().execute(
       'SELECT player_id, opponent_id FROM player_diplomatic_states'
     );
     const rows = result[0] as any[];

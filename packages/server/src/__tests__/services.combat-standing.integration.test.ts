@@ -6,24 +6,12 @@
  * - Joint-attack bonus only applies to real combat.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { seedMinimalGame, PlayersRepo } from './integrationFixtures.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { applyCombatPenalties } from '../services/nextTurn/diplomacy/standing.js';
 import type { BattleResult, GroundBattleResult, Player } from '@mooo/shared';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 function makeSpaceBattle(overrides: Partial<BattleResult> = {}): BattleResult {
   return {
@@ -66,12 +54,7 @@ function makeGroundBattle(overrides: Partial<GroundBattleResult> = {}): GroundBa
 
 describe('applyCombatPenalties', () => {
   beforeEach(async () => {
-    currentPool = createTestDb();
     await seedMinimalGame();
-  });
-
-  afterEach(() => {
-    currentPool.close();
   });
 
   it('treats surrendered unarmed ships as a monetary gift to the capturer', async () => {

@@ -7,6 +7,11 @@
 
 import type { ShipDesign, ComponentEffects, ShipHullSize, ShipComponent } from '../types/ship.js';
 import { HULL_ORDER, SHIP_REPAIR_COST_RATE } from './generatedConstants.js';
+import {
+  FTL_DRIVE_COMPONENT,
+  computeDesignProductionCost,
+  computeFtlDriveCost,
+} from './shipCost.js';
 
 // Re-export types for convenience
 export type { ShipHullSize, ShipComponent };
@@ -110,12 +115,12 @@ export function computeShipCost(
   const hull = hullConfigs.find((h) => h.name === hull_size);
   if (!hull) return 0;
   const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
-  const componentCost = components.reduce((sum, c) => {
-    if (c === 'ftl_drive')
-      return sum + computeFTLDriveCost(hull_size, hullConfigs, componentConfigs);
-    return sum + (compMap.get(c)?.production_cost ?? 0);
-  }, 0);
-  return hull.base_cost + componentCost;
+  return computeDesignProductionCost({
+    hullBaseCost: hull.base_cost,
+    hullRank: hullRank(hull_size),
+    components,
+    componentCost: (name) => compMap.get(name)?.production_cost ?? 0,
+  });
 }
 
 /**
@@ -224,11 +229,9 @@ export function computeFTLDriveCost(
   hullConfigs: ShipHullSize[],
   componentConfigs: ShipComponent[]
 ): number {
-  const comp = componentConfigs.find((c) => c.name === 'ftl_drive');
+  const comp = componentConfigs.find((c) => c.name === FTL_DRIVE_COMPONENT);
   if (!comp) return 0;
-  const rank = hullRank(hull_size);
-  if (rank <= 0) return comp.production_cost;
-  return comp.production_cost * rank * rank;
+  return computeFtlDriveCost(comp.production_cost, hullRank(hull_size));
 }
 
 /** Returns true if the design has a colony base */

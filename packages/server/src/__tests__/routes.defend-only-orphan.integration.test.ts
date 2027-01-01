@@ -7,18 +7,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -38,7 +26,6 @@ describe('defend-only ships do not trigger orphan cleanup', () => {
   let enemyPlanetId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     const { PlayersRepo } = await import('./integrationFixtures.js');
     await PlayersRepo.createPlayers(2);
@@ -93,7 +80,6 @@ describe('defend-only ships do not trigger orphan cleanup', () => {
 
   afterEach(async () => {
     if (app) await app.close();
-    await currentPool.close();
   });
 
   it('defend-only warship does not force surrender of orphan colony ship', async () => {

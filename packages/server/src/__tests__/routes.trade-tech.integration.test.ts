@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { getTestPool } from './testDb.js';
 import { buildApp, seedMinimalGame, PlayersRepo } from './integrationFixtures.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
@@ -9,17 +9,6 @@ import type { FastifyInstance } from 'fastify';
 // ----------------------------------------------------------------
 // Shared mutable pool
 // ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
 }));
@@ -81,7 +70,6 @@ describe('Trade Technology', () => {
   let app: Awaited<ReturnType<typeof setupApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await setupApp();
     await seedMinimalGame();
     await setupTradeTechs();
@@ -89,7 +77,6 @@ describe('Trade Technology', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('executes an accepted trade with positive standing delta', async () => {
@@ -128,7 +115,7 @@ describe('Trade Technology', () => {
   it('rejects trade when at war (standing < -30)', async () => {
     await setupTradeTechs();
     // Set standing to -40 (war) — after setupTradeTechs
-    await currentPool.execute(
+    await getTestPool().execute(
       'UPDATE player_diplomatic_states SET standing_score = -40 WHERE player_id = 1 AND opponent_id = 2'
     );
     const allTechs = await TechRepo.getAll();
@@ -283,7 +270,6 @@ describe('Trade Technology — credit sweetener', () => {
   let app: Awaited<ReturnType<typeof setupApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await setupApp();
     await seedMinimalGame();
     await setupTradeTechs();
@@ -292,7 +278,6 @@ describe('Trade Technology — credit sweetener', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   async function findAsymmetricTechs() {
@@ -370,7 +355,7 @@ describe('Trade Technology — credit sweetener', () => {
     if (!cheap || !expensive) return;
 
     // Remove opponent planets so their income is 0
-    await currentPool.execute('DELETE FROM planets WHERE owner_id = 2');
+    await getTestPool().execute('DELETE FROM planets WHERE owner_id = 2');
 
     const res = await app.inject({
       method: 'POST',

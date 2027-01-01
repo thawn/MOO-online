@@ -1,20 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import type { RowDataPacket } from 'mysql2/promise';
-import { createTestDb } from './testDb.js';
+import { getTestPool } from './testDb.js';
 import { rollbackTransaction, withTransaction } from '../db/transaction.js';
 
-let pool: ReturnType<typeof createTestDb>;
-
-beforeEach(() => {
-  pool = createTestDb();
-});
-
-afterEach(() => {
-  pool.close();
-});
-
 async function techIds(): Promise<number[]> {
-  const [rows] = await pool.execute<RowDataPacket[]>(
+  const [rows] = await getTestPool().execute<RowDataPacket[]>(
     'SELECT tech_id FROM player_techs WHERE player_id = ? ORDER BY tech_id',
     [1]
   );
@@ -23,7 +13,7 @@ async function techIds(): Promise<number[]> {
 
 describe('SQLite transactions', () => {
   it('commits changes inside withTransaction', async () => {
-    await withTransaction(pool, async (conn) => {
+    await withTransaction(getTestPool(), async (conn) => {
       await conn.execute('INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)', [1, 1]);
     });
 
@@ -31,10 +21,13 @@ describe('SQLite transactions', () => {
   });
 
   it('rolls back changes when withTransaction callback throws', async () => {
-    await pool.execute('INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)', [1, 1]);
+    await getTestPool().execute(
+      'INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)',
+      [1, 1]
+    );
 
     await expect(
-      withTransaction(pool, async (conn) => {
+      withTransaction(getTestPool(), async (conn) => {
         await conn.execute('INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)', [1, 2]);
         throw new Error('boom');
       })
@@ -44,9 +37,12 @@ describe('SQLite transactions', () => {
   });
 
   it('rolls back and returns a result when the callback uses rollbackTransaction', async () => {
-    await pool.execute('INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)', [1, 1]);
+    await getTestPool().execute(
+      'INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)',
+      [1, 1]
+    );
 
-    const result = await withTransaction(pool, async (conn) => {
+    const result = await withTransaction(getTestPool(), async (conn) => {
       await conn.execute('INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)', [1, 2]);
       return rollbackTransaction({ ok: false as const, message: 'aborted' });
     });
@@ -56,7 +52,7 @@ describe('SQLite transactions', () => {
   });
 
   it('supports explicit rollback on a connection', async () => {
-    const conn = await pool.getConnection();
+    const conn = await getTestPool().getConnection();
     await conn.beginTransaction();
     await conn.execute('INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)', [1, 3]);
     await conn.rollback();
@@ -66,7 +62,7 @@ describe('SQLite transactions', () => {
   });
 
   it('rejects nested transactions and remains usable afterwards', async () => {
-    const conn = await pool.getConnection();
+    const conn = await getTestPool().getConnection();
     await conn.beginTransaction();
     await expect(conn.beginTransaction()).rejects.toThrow('already active');
     await conn.execute('INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)', [1, 4]);

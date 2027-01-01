@@ -1,27 +1,12 @@
 /**
  * Integration tests for combat arena mode.
  *
- * Uses in-memory SQLite via createTestDb, with both generateGalaxy and
+ * Uses the shared in-memory SQLite test pool, with both generateGalaxy and
  * generateCombatArena mocked so the route handler exercises its post-
  * processing (research, designs, ship spawning) without needing PNG files.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
-
-// ----------------------------------------------------------------
-// Shared mutable pool — reassigned in beforeEach
-// ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 // Mock both galaxy generators
 vi.mock('../galaxy/generator.js', () => ({
@@ -54,14 +39,12 @@ describe('POST /api/new_galaxy with mode=combat_arena', () => {
   let app: Awaited<ReturnType<typeof buildMinimalApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     vi.clearAllMocks();
     app = await buildMinimalApp();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('calls generateCombatArena and spawns combat fleet', async () => {

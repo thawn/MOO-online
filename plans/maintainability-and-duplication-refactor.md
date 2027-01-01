@@ -68,8 +68,14 @@ planetTurnCore -> terraforming` cycle.
   non-overlapping reward, server gameOver/winner termination/evaluation,
   pending-offer/non-advancing turn handling, and corrected categorical PPO
   action sampling/log-prob/ratio accounting.
+- Phase 6: Codegen, fixtures, and E2E infrastructure: explicit codegen schema
+  input and direct dependencies, shared ship-cost/FTL primitive, centralized
+  server Vitest DB fixture/lifecycle, focused AI/client fixture factories, shared
+  E2E runtime config with dynamic ports/unique temp dirs/process-group cleanup,
+  and deterministic seed scenarios replacing runtime `test.skip()`
+  preconditions.
 
-Remaining: E2E local row-type cleanup from 2.4 and Phase 6 (not started by request).
+Remaining: E2E local row-type cleanup from 2.4.
 
 ## Objective
 

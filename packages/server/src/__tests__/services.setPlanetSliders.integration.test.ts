@@ -4,34 +4,14 @@
  * Covers validation, ownership checks, invalid sums, and success paths.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { describe, it, expect } from 'vitest';
 import { setPlanetSliders } from '../services/setPlanetSliders.js';
 import { PlanetsRepo, PlayersRepo } from './integrationFixtures.js';
 
 // -------------------------------------------------------------------
 // Shared mutable pool — reassigned in beforeEach
 // -------------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 describe('setPlanetSliders service', () => {
-  beforeEach(async () => {
-    currentPool = createTestDb();
-  });
-
-  afterEach(async () => {
-    await currentPool.close();
-  });
-
   it('rejects non-existent planet', async () => {
     const result = await setPlanetSliders(1, 99999, {
       shipResources: 20,

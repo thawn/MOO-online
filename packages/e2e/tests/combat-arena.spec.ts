@@ -5,7 +5,7 @@
  * and that AI players naturally engage in combat, ground invasion, and
  * achieve game-ending conditions.
  *
- * Uses the per-worker server (4000 + parallelIndex) so it's fully isolated
+ * Uses the dynamically allocated per-worker server so it's fully isolated
  * from other e2e tests and from any active game on the main DB.
  */
 

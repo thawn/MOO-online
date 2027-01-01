@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame, PlayersRepo } from './integrationFixtures.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
@@ -17,22 +16,10 @@ import {
   type TreatySweeteners,
 } from '@mooo/shared';
 
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 describe('player-initiated treaty negotiation', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
     await PlayersRepo.updateColumnForOwner(1, 1, 'turn', 10);
@@ -44,7 +31,6 @@ describe('player-initiated treaty negotiation', () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     await app.close();
-    await currentPool.close();
   });
 
   it('returns player transferable assets and threshold factor for negotiation context', async () => {
@@ -297,7 +283,6 @@ describe('extended sweetener builder', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
   });
@@ -305,7 +290,6 @@ describe('extended sweetener builder', () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     await app.close();
-    await currentPool.close();
   });
 
   it('preserves existing sweeteners and adds only the shortfall', async () => {

@@ -5,6 +5,7 @@ export default defineConfig({
     pool: 'forks',
     globals: false,
     include: ['src/**/*.test.ts'],
+    setupFiles: ['src/__tests__/setup.ts'],
     exclude: ['node_modules', 'dist'],
     testTimeout: 30000,
     coverage: {

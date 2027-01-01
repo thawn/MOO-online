@@ -1,16 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
+import { describe, it, expect, beforeEach } from 'vitest';
 
 import {
   seedCombatArenaDb,
@@ -55,7 +43,6 @@ describe('resolveInvasion blockers', () => {
   let enemyPlanetId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     const star = await seedCombatArenaDb(3);
     starId = star.id;
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
@@ -81,10 +68,6 @@ describe('resolveInvasion blockers', () => {
       origin_y: null,
       troops: 100,
     });
-  });
-
-  afterEach(() => {
-    currentPool.close();
   });
 
   it('resolves ground combat when only an allied warship is present', async () => {

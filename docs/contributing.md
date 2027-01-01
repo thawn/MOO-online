@@ -405,13 +405,13 @@ Validation functions live in `packages/shared/` and are reused in both server an
 
 ### `packages/shared/scripts/`
 
-| File                               | Purpose                                                                             |
-| ---------------------------------- | ----------------------------------------------------------------------------------- |
-| `generate-types.ts`                | schema.sql DDL → `types/generated.ts` (includes runtime tables)                     |
-| `generate-constants.ts`            | schema.sql seed rows → `config/generatedConstants.ts`                               |
-| `src/schema.ts`                    | Shared `SCHEMA_PATH`, schema loading, statement splitting, MySQL→SQLite translation |
-| `generate-constants.ts`            | schema.sql seed data → `config/generatedConstants.ts`                               |
-| `__tests__/generate-types.test.ts` | Tests for type generation script                                                    |
+| File                               | Purpose                                                                                       |
+| ---------------------------------- | --------------------------------------------------------------------------------------------- |
+| `generate-types.ts`                | schema.sql DDL → `types/generated.ts` (includes runtime tables)                               |
+| `generate-constants.ts`            | schema.sql seed rows → `config/generatedConstants.ts`                                         |
+| `src/schema.ts`                    | Pure schema SQL utilities (preamble stripping, statement splitting, MySQL→SQLite translation) |
+| `generate-constants.ts`            | schema.sql seed data → `config/generatedConstants.ts`                                         |
+| `__tests__/generate-types.test.ts` | Tests for type generation script                                                              |
 
 ### `packages/server/src/`
 

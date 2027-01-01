@@ -5,7 +5,6 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Fastify from 'fastify';
-import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 import {
   PlanetsRepo,
@@ -18,17 +17,6 @@ import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { computeShipCost } from '@mooo/shared';
 
 // ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
 }));
@@ -87,14 +75,12 @@ describe('credits generation via next_turn', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('generates credits from GDP each turn', async () => {
@@ -137,7 +123,6 @@ describe('credits ship upkeep via next_turn', () => {
   let planetId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
     const [planet] = await PlanetsRepo.getByOwner(1);
@@ -146,7 +131,6 @@ describe('credits ship upkeep via next_turn', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('deducts upkeep credits for owned ships at own star', async () => {
@@ -219,7 +203,6 @@ describe('emergency funding PP-to-credits conversion', () => {
   let planetId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
     const [planet] = await PlanetsRepo.getByOwner(1);
@@ -228,7 +211,6 @@ describe('emergency funding PP-to-credits conversion', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('emergency funds credits from PP when credit deficient', async () => {
@@ -262,7 +244,6 @@ describe('build_trade_goods endpoint', () => {
   let planetId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
     const [planet] = await PlanetsRepo.getByOwner(1);
@@ -271,7 +252,6 @@ describe('build_trade_goods endpoint', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('enqueues trade goods via API', async () => {
@@ -379,7 +359,6 @@ describe('allocate_credits endpoint', () => {
   let planetId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
     const [planet] = await PlanetsRepo.getByOwner(1);
@@ -388,7 +367,6 @@ describe('allocate_credits endpoint', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('buys out queue item using exact credits needed', async () => {
@@ -642,7 +620,6 @@ describe('emergency funding — negative balance triggers PP-to-credit conversio
   let planetId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
     const [planet] = await PlanetsRepo.getByOwner(1);
@@ -658,7 +635,6 @@ describe('emergency funding — negative balance triggers PP-to-credit conversio
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('triggers emergency funding when net credits go negative with negative balance', async () => {

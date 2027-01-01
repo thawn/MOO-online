@@ -1,16 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
+import { describe, it, expect } from 'vitest';
 
 const { buildAiGameState } = await import('../services/nextTurn/ai.js');
 const { loadConfigSnapshot } = await import('../services/configSnapshot.js');
@@ -22,14 +10,6 @@ const { ExploredStarsRepo } = await import('../db/repositories/ExploredStarsRepo
 const { AiAttackCampaignsRepo } = await import('../db/repositories/AiAttackCampaignsRepo.js');
 
 describe('buildAiGameState', () => {
-  beforeEach(() => {
-    currentPool = createTestDb();
-  });
-
-  afterEach(() => {
-    currentPool?.close();
-  });
-
   it('passes exploredStarIds into the AI game state', async () => {
     const players = await PlayersRepo.createPlayers(2);
     const [exploredStar, unexploredStar] = await StarsRepo.insertMany([

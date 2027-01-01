@@ -3,18 +3,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({ generateGalaxy: vi.fn() }));
 
@@ -24,13 +12,11 @@ describe('POST /api/clear_battles', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('returns 400 without body', async () => {
@@ -73,7 +59,6 @@ describe('POST /api/clear_battle', () => {
   let battleId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await PlayersRepo.createPlayers(2);
     const id = await BattleResultsRepo.insert(1, 1, JSON.stringify({ test: true }));
@@ -82,7 +67,6 @@ describe('POST /api/clear_battle', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('returns 400 without body', async () => {

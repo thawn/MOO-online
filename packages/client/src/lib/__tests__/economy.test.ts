@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { makePlayer, makePlanetWithStats as makeFixturePlanetWithStats } from './fixtures.js';
 import { computeIsColonizable, computeShipUpkeepDetails } from '../economy.js';
 import {
   computeCreditsNeededForQueueItem,
@@ -23,86 +24,13 @@ function makePlanet(
   ownerId: number | null = 1,
   extra: Partial<PlanetWithStats> = {}
 ): PlanetWithStats {
-  return {
+  return makeFixturePlanetWithStats({
     id,
     star_id: starId,
-    name: `Planet ${id}`,
-    environment: 'terran',
-    size: 'medium',
-    special: 'none',
-    max_pop: 9.6,
     owner_id: ownerId,
-    industry: 50,
-    population: 5,
-    defense: 0,
-    troops: 0,
-    pollution: 0,
-    focus: 'industryResources',
-    lockedSliders: '',
-    shipResources: 0,
-    defenseResources: 0,
-    industryResources: 100,
-    ecoResources: 0,
-    researchResources: 0,
-    terraform_progress: 0,
-    terraform_count: 0,
-    stats: {
-      useable_industry: 50,
-      max_industry: 100,
-      current_gdp: 500,
-      clean_eco_cost: 10,
-      bonus: { gdp: 0, research: 0, pop_growth: 0 },
-    },
+    name: `Planet ${id}`,
     ...extra,
-  };
-}
-
-function makePlayer(overrides: Partial<Player> = {}): Player {
-  return {
-    id: 1,
-    name: 'P1',
-    color: '#fff',
-    species: 'Human',
-    homeworld_name: 'Earth',
-    optimal_env: 'terran',
-    gdp: 1,
-    research: 1,
-    research_per_capita: 1,
-    research_chance: 0.1,
-    industry_per_capita: 10,
-    pop_growth: 0.07,
-    waste: 1,
-    additional_pop_cost: 200,
-    industry_cost: 10,
-    waste_cost: 0.5,
-    defense_cost: 1000,
-    troop_factor: 0.5,
-    troop_attack: 1.0,
-    troop_regeneration: 0.1,
-    detection_range: 0.05,
-    ship_detection_range: 0.01,
-    ftl_speed: 0.01,
-    max_ship_range: 0.1,
-    empire_focus: 'balanced',
-    can_redirect_ships: 0,
-    can_intercept: 0,
-    warp_field_disruptor: 0,
-    deep_warp_bubble: 0,
-    colony_multiplier: 1,
-    terraform_level: 0,
-    research_points: 0,
-    turn: 0,
-    status: 'active' as const,
-    surrender_chance: 0.2,
-    xeno_friendliness: 1.0,
-    credits_per_gdp: 0.2,
-    credits: 0,
-    aggression_factor: 1.0,
-    war_threshold_pp: 1000,
-    ai_difficulty: 'medium',
-    colonizable_env: ['terran'],
-    ...overrides,
-  };
+  });
 }
 
 function _makeShip(

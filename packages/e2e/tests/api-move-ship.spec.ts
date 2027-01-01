@@ -6,7 +6,7 @@
  */
 
 import { test, expect } from './fixtures/api.js';
-import { apiBaseUrl, seedTestGalaxy } from './fixtures/api.js';
+import { apiBaseUrl, nextTurn, seedTestGalaxy, seedWithOpts } from './fixtures/api.js';
 import {
   P1_HOMESTAR_ID,
   P1_HOMEPLANET_ID,
@@ -85,7 +85,7 @@ test.describe('move_ship happy paths', () => {
 
 test.describe('move_ship validation errors', () => {
   test.beforeEach(async ({ request }) => {
-    await seedTestGalaxy(request);
+    await seedWithOpts(request, { production_ready: true });
   });
 
   test('rejects moving a ship without FTL drive between stars', async ({ request }) => {
@@ -177,7 +177,7 @@ test.describe('move_ship validation errors', () => {
           },
         },
       });
-      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+      await nextTurn(request, 1);
 
       const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },
@@ -190,10 +190,7 @@ test.describe('move_ship validation errors', () => {
       }
     }
 
-    if (builtShipId === null) {
-      test.skip(true, 'Colony Base did not complete production in 100 turns');
-      return;
-    }
+    expect(builtShipId).not.toBeNull();
 
     // Try to move the colony base ship to a different star (should fail — no FTL)
     const res = await request.post(`${apiBaseUrl()}/api/move_ship`, {
@@ -341,11 +338,7 @@ test.describe('ship redirect position', () => {
     expect(shipAfterTurn).toBeDefined();
 
     // Verify ship is still in transit (hasn't arrived yet)
-    if (shipAfterTurn!.location_type !== 'transit') {
-      // Ship arrived in one turn due to speed/distance — skip assertion
-      test.skip();
-      return;
-    }
+    expect(shipAfterTurn!.location_type).toBe('transit');
 
     const progressBefore = Number(shipAfterTurn!.transit_progress);
     expect(progressBefore).toBeGreaterThan(0);

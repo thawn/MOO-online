@@ -5,18 +5,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -71,7 +59,6 @@ describe('POST /api/transfer_troops', () => {
   }
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await PlayersRepo.createPlayers(2);
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
@@ -132,7 +119,6 @@ describe('POST /api/transfer_troops', () => {
 
   afterEach(async () => {
     await app.close();
-    await currentPool.close();
   });
 
   it('loads troops onto an empty interstellar troop ship and consumes the regular transport', async () => {
@@ -423,7 +409,6 @@ describe('invasion troop ship survival', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
   });
@@ -431,7 +416,6 @@ describe('invasion troop ship survival', () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     await app.close();
-    await currentPool.close();
   });
 
   it('keeps FTL troop ships as empty hulls and deletes regular transports on invasion', async () => {

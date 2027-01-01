@@ -1,5 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { describe, it, expect } from 'vitest';
 import {
   applyAiAction,
   FleetsRepo,
@@ -11,26 +10,7 @@ import {
 } from './integrationFixtures.js';
 import { AiAttackCampaignsRepo } from '../db/repositories/AiAttackCampaignsRepo.js';
 
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 describe('AI action boundary', () => {
-  beforeEach(async () => {
-    currentPool = createTestDb();
-  });
-
-  afterEach(async () => {
-    await currentPool.close();
-  });
-
   it('persists slider focus through setPlanetSliders', async () => {
     await seedMinimalGame();
     const planets = await PlanetsRepo.getAll();

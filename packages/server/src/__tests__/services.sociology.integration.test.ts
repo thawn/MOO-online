@@ -1,16 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../galaxy/generator.js', () => ({ generateGalaxy: vi.fn() }));
 
@@ -24,13 +12,8 @@ import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js
 
 describe('Sociology server integration', () => {
   beforeEach(async () => {
-    currentPool = createTestDb();
     await seedMinimalGame();
     await pool.execute('UPDATE players SET credits = 5000, diplomacy_enabled = 0');
-  });
-
-  afterEach(async () => {
-    await currentPool.close();
   });
 
   it('gates peaceful action initiation until Sociology level 1', async () => {

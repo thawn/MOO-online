@@ -1,9 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { readSchemaSql } from '../../src/schema.js';
+import { REAL_SCHEMA_SQL as SCHEMA_SQL } from './schemaFixture.js';
 import { generateTypes, EMIT_TABLES } from '../generate-types.js';
-
-// Read the real schema once for all tests
-const SCHEMA_SQL = readSchemaSql();
 
 // Run generateTypes once and share the result across the suite — it spins up
 // a temp SQLite DB so we don't want to repeat the work per test.

@@ -10,24 +10,12 @@
  * These integration tests confirm the full pipeline wires up correctly.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { ADVANCED_EMPIRE } from '@mooo/shared';
-import { createTestDb } from '../../__tests__/testDb.js';
 
 // ----------------------------------------------------------------
 // In-memory DB — reassigned per test
 // ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 // Mock sharp so the generator falls through to the "no image" code path
 // (flat grey pixel, uniform probability weighting).
 vi.mock('sharp', () => ({
@@ -51,14 +39,6 @@ const { PlayersRepo } = await import('../../db/repositories/PlayersRepo.js');
 // ----------------------------------------------------------------
 
 describe('generateGalaxy', () => {
-  beforeEach(() => {
-    currentPool = createTestDb();
-  });
-
-  afterEach(() => {
-    currentPool?.close();
-  });
-
   it('every star has at least one planet', async () => {
     await generateGalaxy(10, 2);
 

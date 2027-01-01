@@ -4,7 +4,7 @@ import {
   generateConstants,
   generateRlObservationConfig,
 } from '../generate-constants.js';
-import { readSchemaSql } from '../../src/schema.js';
+import { REAL_SCHEMA_SQL } from './schemaFixture.js';
 
 describe('generateConstants', () => {
   it('derives terraform levels from schema tech rows', () => {
@@ -26,7 +26,7 @@ describe('generateConstants', () => {
   });
 
   it('parses real schema terraform mapping', () => {
-    const parsed = parseSchemaForConstants(readSchemaSql());
+    const parsed = parseSchemaForConstants(REAL_SCHEMA_SQL);
     expect(parsed.terraformLevels.map((row) => row.worstEnv)).toEqual([
       '',
       'minimal',
@@ -75,7 +75,7 @@ describe('generateConstants', () => {
   });
 
   it('derives planetary defense reference stats from the default Battleship', () => {
-    const parsed = parseSchemaForConstants(readSchemaSql());
+    const parsed = parseSchemaForConstants(REAL_SCHEMA_SQL);
     expect(parsed.planetaryDefenseReference).toEqual({
       hull: 'huge',
       weaponSlots: 8,
@@ -90,7 +90,7 @@ describe('generateConstants', () => {
   });
 
   it('derives colony ship cost and specials from the real schema', () => {
-    const parsed = parseSchemaForConstants(readSchemaSql());
+    const parsed = parseSchemaForConstants(REAL_SCHEMA_SQL);
     expect(parsed.colonyShipPpCost).toBe(1800);
     const multipliers = Object.fromEntries(
       parsed.planetSpecials.map((row) => [row.special, row.bonus_factor])
@@ -107,7 +107,7 @@ describe('generateConstants', () => {
 
 describe('generateRlObservationConfig', () => {
   it('emits canonical slider and planet ordering from the real schema', () => {
-    const parsed = parseSchemaForConstants(readSchemaSql());
+    const parsed = parseSchemaForConstants(REAL_SCHEMA_SQL);
     const config = JSON.parse(generateRlObservationConfig(parsed)) as {
       sliderKeys: string[];
       planetEnvironments: string[];

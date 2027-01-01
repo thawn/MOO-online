@@ -7,7 +7,6 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { calculatePopulationGrowth } from '@mooo/shared';
-import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import {
@@ -19,20 +18,6 @@ import {
   StarsRepo,
 } from './integrationFixtures.js';
 
-// ----------------------------------------------------------------
-// Shared mutable pool — reassigned in beforeEach
-// ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
 }));
@@ -42,7 +27,6 @@ describe('next_turn ship production', () => {
   let planetId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
 
@@ -59,7 +43,6 @@ describe('next_turn ship production', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('advances build queue with ship resources', async () => {
@@ -326,7 +309,6 @@ describe('next_turn combined build queue (multi-planet star)', () => {
   let planet2Id: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await PlayersRepo.createPlayers(2);
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
@@ -406,7 +388,6 @@ describe('next_turn combined build queue (multi-planet star)', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('shipBuildQueues in game state is keyed by star_id', async () => {
@@ -486,7 +467,6 @@ describe('next_turn colony pod population deduction', () => {
   let planet2Id: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await PlayersRepo.createPlayers(1);
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
@@ -542,7 +522,6 @@ describe('next_turn colony pod population deduction', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('deducts population proportionally to production when a colony pod ship completes', async () => {

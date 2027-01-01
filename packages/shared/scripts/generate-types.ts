@@ -15,7 +15,7 @@ import { join } from 'path';
 import Database from 'better-sqlite3';
 import { Client, type Config } from '@rmp135/sql-ts';
 import knex from 'knex';
-import { readSchemaSql, SCHEMA_PATH, translateSchema } from '../src/schema.js';
+import { translateSchema } from '../src/schema.js';
 import {
   parseSchemaForConstants,
   generateConstants,
@@ -23,10 +23,10 @@ import {
   OUTPUT_PATH as CONSTANTS_OUTPUT,
   RL_CONFIG_OUTPUT,
 } from './generate-constants.js';
+import { resolveSchemaPath, readSchemaFile } from './schemaInput.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-export { SCHEMA_PATH };
 export const OUTPUT_PATH = resolve(__dirname, '../src/types/generated.ts');
 
 // Tables to emit — skip pure lookup/seed tables
@@ -201,7 +201,8 @@ export async function generateTypes(
 // Only run when executed directly (not when imported by tests).
 
 if (import.meta.url === new URL(process.argv[1], 'file://').href) {
-  const schemaSql = readSchemaSql();
+  const { schemaPath } = resolveSchemaPath();
+  const schemaSql = readSchemaFile(schemaPath);
 
   // Generate TypeScript interfaces from schema DDL
   const { source: typeOutput, tableColumns } = await generateTypes(schemaSql);

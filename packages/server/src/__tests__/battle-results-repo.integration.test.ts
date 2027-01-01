@@ -5,32 +5,12 @@
  * the schema must use LONGTEXT so inserts succeed on MySQL as well as SQLite.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { readSchemaSql } from '@mooo/shared/schema';
-import { createTestDb } from './testDb.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
+import { describe, it, expect } from 'vitest';
+import { readSchemaSql } from '../db/schema.js';
 
 import { BattleResultsRepo } from './integrationFixtures.js';
 
 describe('BattleResultsRepo large payloads', () => {
-  beforeEach(() => {
-    currentPool = createTestDb();
-  });
-
-  afterEach(() => {
-    currentPool.close();
-  });
-
   it('declares json_blob as LONGTEXT in schema.sql', () => {
     const schema = readSchemaSql();
     expect(schema).toMatch(/json_blob\s+LONGTEXT\s+NOT\s+NULL/i);

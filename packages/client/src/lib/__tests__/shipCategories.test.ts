@@ -1,4 +1,9 @@
 import { describe, it, expect } from 'vitest';
+import {
+  makeComponent as makeFixtureComponent,
+  makeShipDesign,
+  makeShip as makeFixtureShip,
+} from './fixtures.js';
 import type { Ship, ShipSpotted, ShipComponent, ShipDesign } from '@mooo/shared';
 import {
   getShipCategory,
@@ -20,15 +25,7 @@ import {
 import type { ShipCategory } from '../gameMap/shipCategories.js';
 
 function makeComponent(name: string, attack = 0): ShipComponent {
-  return {
-    id: 1,
-    name,
-    effects: { attack },
-    production_cost: 10,
-    slot_cost: 1,
-    min_hull_size: null,
-    tech_id: null,
-  };
+  return makeFixtureComponent({ name, effects: { attack } });
 }
 
 const WEAPON_LASER = makeComponent('weapon_laser', 5);
@@ -37,7 +34,7 @@ const ARMED_COMPONENTS = [WEAPON_LASER, FTL_DRIVE];
 const EMPTY_COMPONENTS: ShipComponent[] = [];
 
 function makeDesign(components: string[]): ShipDesign {
-  return { id: 1, owner_id: 1, name: 'test', hull_size: 'small', components };
+  return makeShipDesign({ id: 1, owner_id: 1, name: 'test', hull_size: 'small', components });
 }
 
 function makeShip(
@@ -46,27 +43,21 @@ function makeShip(
   locationId: number = 1,
   extra: Partial<Ship> = {}
 ): Ship {
-  return {
+  return makeFixtureShip({
     id,
-    owner_id: extra.owner_id ?? 1,
     name: `Ship ${id}`,
+    owner_id: extra.owner_id ?? 1,
     location_type: locationType,
     location_id: locationId,
-    dest_star_id: extra.dest_star_id ?? null,
     origin_x: extra.origin_x ?? 0.1,
     origin_y: extra.origin_y ?? 0.1,
-    transit_progress: 0,
-    dispatched_this_turn: 0,
     hp: 100,
     max_hp: 100,
-    fleet_id: null,
-    is_retreating: false,
-    is_stand_down: false,
-    is_blockading: false,
     design_id: 0,
     design: extra.design ?? undefined,
     star_id: extra.star_id ?? null,
-  };
+    ...extra,
+  });
 }
 
 function makeSpottedShip(

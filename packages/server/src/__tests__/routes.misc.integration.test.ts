@@ -4,18 +4,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -42,7 +30,6 @@ describe('POST /api/scrap_ship', () => {
   let shipId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     const { star1 } = await seedMinimalGame();
     starId = star1.id;
@@ -69,7 +56,6 @@ describe('POST /api/scrap_ship', () => {
 
   afterEach(async () => {
     await app.close();
-    await currentPool.close();
   });
 
   it('scraps a ship and returns credit refund', async () => {
@@ -149,14 +135,12 @@ describe('GET /api/export_game', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
   });
 
   afterEach(async () => {
     await app.close();
-    await currentPool.close();
   });
 
   it('exports game state with correct version', async () => {
@@ -208,14 +192,12 @@ describe('POST /api/import_game', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
   });
 
   afterEach(async () => {
     await app.close();
-    await currentPool.close();
   });
 
   it('rejects invalid snapshot', async () => {
@@ -237,7 +219,6 @@ describe('POST /api/remove_from_fleet — error paths', () => {
   let starId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     const { star1 } = await seedFleetGame();
     starId = star1.id;
@@ -245,7 +226,6 @@ describe('POST /api/remove_from_fleet — error paths', () => {
 
   afterEach(async () => {
     await app.close();
-    await currentPool.close();
   });
 
   it('returns 400 without currentPlayer', async () => {

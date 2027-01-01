@@ -1,4 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+  makeShip as makeFixtureShip,
+  makeDiplomaticState as makeDipState,
+  makeOpponent,
+} from './fixtures.js';
 import { get } from 'svelte/store';
 import {
   confirmPending,
@@ -8,7 +13,7 @@ import {
 } from '../confirmAction.js';
 import { handleLandColonists, handleLandTroops } from '../app/colonizationActions.js';
 import type { ColonizationCtx } from '../app/colonizationActions.js';
-import type { LocationType, DiplomaticState, Ship, PlayerPublic } from '@mooo/shared';
+import type { Ship } from '@mooo/shared';
 
 const MockGameApi = {
   landColonists: vi.fn().mockResolvedValue({}),
@@ -22,48 +27,7 @@ vi.mock('../../api/client.js', () => ({
 }));
 
 function makeShip(overrides: Partial<Ship> = {}): Ship {
-  return {
-    id: 1,
-    owner_id: 1,
-    design_id: 1,
-    location_type: 'space' as LocationType,
-    location_id: 10,
-    is_retreating: false,
-    is_stand_down: false,
-    is_blockading: false,
-    hp: 10,
-    max_hp: 10,
-    dispatched_this_turn: 0,
-    fleet_id: null,
-    name: 'Test Ship',
-    dest_star_id: null,
-    transit_progress: 0,
-    origin_x: null,
-    origin_y: null,
-    ...overrides,
-  };
-}
-
-function makeDipState(overrides: Partial<DiplomaticState> = {}): DiplomaticState {
-  return {
-    opponentId: 2,
-    standing: 0,
-    state: 'peace',
-    techsShared: [],
-    opponentTechIds: [],
-    treaty: undefined,
-    ...overrides,
-  };
-}
-
-function makeOpponent(overrides: Partial<PlayerPublic> = {}): PlayerPublic {
-  return {
-    id: 2,
-    name: 'Romulan',
-    color: '#ff0000',
-    species: 'Romulan',
-    ...overrides,
-  };
+  return makeFixtureShip({ location_type: 'space', location_id: 10, ...overrides });
 }
 
 function makeCtx(overrides: Partial<ColonizationCtx> = {}): ColonizationCtx {

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { makeShip as makeFixtureShip } from './fixtures.js';
 import { assessInvasionFeasibility, computeThreatLevel } from '../combatEstimate.js';
 import type { AiGameState, AiOpponent } from '../types.js';
 import type { Ship, ShipSpotted, PlanetWithStats } from '@mooo/shared';
@@ -10,26 +11,17 @@ function makeShip(
   locId: number,
   opts: Record<string, any> = {}
 ): Ship {
-  const base: Record<string, any> = {
+  return makeFixtureShip({
     id: 100,
     owner_id: 2,
     name: 'TestShip',
     design_id: 1,
     location_type: locType,
     location_id: locId,
-    dest_star_id: null,
-    transit_progress: 0,
-    is_blockading: false,
-    is_retreating: false,
-    dispatched_this_turn: 0,
-    fleet_id: null,
     hp: 100,
     max_hp: 100,
-    origin_x: null,
-    origin_y: null,
     ...opts,
-  };
-  return base as unknown as Ship;
+  }) as Ship;
 }
 
 function armedEnemyShip(locType: 'star' | 'planet' | 'transit', locId: number): Ship {

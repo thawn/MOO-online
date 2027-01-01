@@ -1,20 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computeTotalCreditGeneration } from '@mooo/shared';
 import type { GameStateResponse } from '@mooo/shared';
-import { createTestDb } from './testDb.js';
 import { buildApp, PlanetsRepo, PlayersRepo, seedMinimalGame } from './integrationFixtures.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -24,7 +12,6 @@ describe('next_turn trade treaty', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
     const [planet1] = await PlanetsRepo.getByOwner(1);
@@ -36,7 +23,6 @@ describe('next_turn trade treaty', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('pays trade revenue, exposes it, and improves the recipient standing', async () => {

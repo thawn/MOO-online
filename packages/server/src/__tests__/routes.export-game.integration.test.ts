@@ -5,20 +5,9 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { getTestPool } from './testDb.js';
 import type { RowDataPacket } from 'mysql2/promise';
-import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -28,14 +17,12 @@ describe('GET /api/export_game', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
   });
 
   afterEach(async () => {
     await app.close();
-    await currentPool.close();
   });
 
   it('returns a valid snapshot with exportable data', async () => {
@@ -128,14 +115,12 @@ describe('POST /api/import_game', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
   });
 
   afterEach(async () => {
     await app.close();
-    await currentPool.close();
   });
 
   it('rejects invalid snapshot (no version)', async () => {
@@ -170,53 +155,53 @@ describe('POST /api/import_game', () => {
   });
 
   it('round-trips every runtime table and field', async () => {
-    const [designRows] = await currentPool.execute<RowDataPacket[]>(
+    const [designRows] = await getTestPool().execute<RowDataPacket[]>(
       'SELECT id FROM ship_designs WHERE owner_id = 1 LIMIT 1'
     );
     const designId = Number(designRows[0].id);
-    await currentPool.execute(
+    await getTestPool().execute(
       `UPDATE players SET research_chance=0.33, troop_factor=0.7, troop_attack=2.2,
          troop_regeneration=0.4, status='active', aggression_factor=1.7,
          war_threshold_pp=1500, credits_per_gdp=0.25, credits=432.5 WHERE id=1`
     );
-    await currentPool.execute(
+    await getTestPool().execute(
       "UPDATE stars SET system_focus='research', deployment_target_star_id=2, defend_only_owners='1,2' WHERE id=1"
     );
-    await currentPool.execute('UPDATE planets SET troops=7 WHERE id=1');
-    await currentPool.execute("INSERT INTO fleets (id, owner_id, name) VALUES (5, 1, 'Fleet')");
-    await currentPool.execute(
+    await getTestPool().execute('UPDATE planets SET troops=7 WHERE id=1');
+    await getTestPool().execute("INSERT INTO fleets (id, owner_id, name) VALUES (5, 1, 'Fleet')");
+    await getTestPool().execute(
       `INSERT INTO ships (id, owner_id, design_id, name, location_type, location_id,
          dest_star_id, transit_progress, origin_x, origin_y, hp, max_hp, is_retreating,
          dispatched_this_turn, fleet_id, is_blockading)
        VALUES (10, 1, ?, 'Ship', 'star', 1, NULL, 0, 0.1, 0.2, 10, 10, 0, 1, 5, 1)`,
       [designId]
     );
-    await currentPool.execute(
+    await getTestPool().execute(
       `INSERT INTO ship_build_queue (id, planet_id, design_id, production_points_invested,
          position, is_trade_goods, is_repeat, credits_allocated)
        VALUES (4, 1, ?, 5.5, 0, 0, 1, 12.5)`,
       [designId]
     );
-    await currentPool.execute(
+    await getTestPool().execute(
       'INSERT INTO explored_stars (id, player_id, star_id) VALUES (9, 1, 2)'
     );
-    await currentPool.execute(
+    await getTestPool().execute(
       `INSERT INTO player_treaties (player1_id, player2_id, treaty_type, trade_active,
          last_proposal_turn, last_standing_improved_turn, created_turn)
        VALUES (1, 2, 'non_aggression', 1, 2, 3, 1)`
     );
-    await currentPool.execute(
+    await getTestPool().execute(
       `INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score,
          previous_standing_score, techs_shared)
        VALUES (1, 2, 12.5, 10.0, '[1,2]')`
     );
-    await currentPool.execute(
+    await getTestPool().execute(
       `INSERT INTO player_tributes (payer_id, recipient_id, amount_per_turn, duration,
          turns_remaining, remaining_payments, total_standing_delta, standing_turn_share,
          standing_applied_so_far, created_turn)
        VALUES (1, 2, 10, 3, 2, 7, 5.0, 1.5, 2.0, 1)`
     );
-    await currentPool.execute(
+    await getTestPool().execute(
       `INSERT INTO battle_results (id, turn_number, owner_id, json_blob)
        VALUES (8, 1, 1, '{"test":true}')`
     );

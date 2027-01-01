@@ -1,29 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { seedMinimalGame, PlayersRepo } from './integrationFixtures.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { grantTechToPlayer, grantTechsToPlayer } from '../services/techEffects.js';
 
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 describe('tech grant service', () => {
   beforeEach(async () => {
-    currentPool = createTestDb();
     await seedMinimalGame();
-  });
-
-  afterEach(() => {
-    currentPool.close();
   });
 
   it('records multiply techs without mutating the persisted base stat', async () => {

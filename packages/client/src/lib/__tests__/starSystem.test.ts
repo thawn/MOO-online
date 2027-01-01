@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
+  makePlanetWithStats as makeFixturePlanetWithStats,
+  makeStar as makeFixtureStar,
+  makeShip as makeFixtureShip,
+} from './fixtures.js';
+import {
   computeExploredStarIds,
   computeStarPlanets,
   computeSidebarStar,
@@ -17,49 +22,17 @@ function makePlanet(
   ownerId: number | null = 1,
   extra: Partial<PlanetWithStats> = {}
 ): PlanetWithStats {
-  return {
+  return makeFixturePlanetWithStats({
     id,
     star_id: starId,
-    name: `Planet ${id}`,
-    environment: 'terran',
-    size: 'medium',
-    special: 'none',
-    max_pop: 9.6,
     owner_id: ownerId,
-    industry: 50,
-    population: 5,
-    defense: 0,
-    troops: 0,
-    pollution: 0,
-    focus: 'industryResources',
-    lockedSliders: '',
-    shipResources: 0,
-    defenseResources: 0,
-    industryResources: 100,
-    ecoResources: 0,
-    researchResources: 0,
-    terraform_progress: 0,
-    terraform_count: 0,
-    stats: {
-      useable_industry: 50,
-      max_industry: 100,
-      current_gdp: 500,
-      clean_eco_cost: 10,
-      bonus: { gdp: 0, research: 0, pop_growth: 0 },
-    },
+    name: `Planet ${id}`,
     ...extra,
-  };
+  });
 }
 
 function makeStar(id: number, x: number, y: number, extra: Partial<Star> = {}): Star {
-  return {
-    id,
-    x,
-    y,
-    name: `Star ${id}`,
-    type: 'red_dwarf',
-    ...extra,
-  };
+  return makeFixtureStar({ id, x, y, name: `Star ${id}`, ...extra });
 }
 
 function makeShip(
@@ -69,25 +42,16 @@ function makeShip(
   ownerId: number = 1,
   extra: Partial<Ship> = {}
 ): Ship {
-  return {
+  return makeFixtureShip({
     id,
-    owner_id: ownerId,
     name: `Ship ${id}`,
+    owner_id: ownerId,
     location_type: locationType,
     location_id: locationId,
-    dest_star_id: extra.dest_star_id ?? null,
-    origin_x: extra.origin_x ?? 0,
-    origin_y: extra.origin_y ?? 0,
-    transit_progress: extra.transit_progress ?? 0,
-    dispatched_this_turn: 0,
     hp: 100,
     max_hp: 100,
-    fleet_id: extra.fleet_id ?? null,
-    is_retreating: false,
-    is_blockading: extra.is_blockading ?? false,
-    design_id: extra.design_id ?? 0,
     ...extra,
-  };
+  });
 }
 
 vi.mock('@mooo/shared', async (importOriginal) => {

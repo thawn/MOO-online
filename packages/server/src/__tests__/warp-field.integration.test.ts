@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { describe, it, expect } from 'vitest';
+import { getTestPool } from './testDb.js';
 import {
   PlayersRepo,
   StarsRepo,
@@ -16,17 +16,6 @@ import { buildGameStateResponse } from '../services/gameState.js';
 import type { SharedConfig } from '../services/nextTurn/types.js';
 import type { TreatyType } from '@mooo/shared';
 import type { RowDataPacket } from 'mysql2/promise';
-
-let currentDb: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentDb;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentDb.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 async function loadSharedConfig(): Promise<SharedConfig> {
   const config = await loadConfigSnapshot();
@@ -182,14 +171,6 @@ async function advanceTurns(turns: number): Promise<void> {
 }
 
 describe('warp field disruptor movement', () => {
-  beforeEach(() => {
-    currentDb = createTestDb();
-  });
-
-  afterEach(() => {
-    currentDb.close();
-  });
-
   it('delays a dangerous ship by two turns at a defended star', async () => {
     const { ship } = await setupDefendedTransit({ disruptorTech: true });
 
@@ -270,14 +251,6 @@ describe('warp field disruptor movement', () => {
 });
 
 describe('deep warp bubble redirect restriction', () => {
-  beforeEach(() => {
-    currentDb = createTestDb();
-  });
-
-  afterEach(() => {
-    currentDb.close();
-  });
-
   it('blocks redirecting a DWB ship inside a hostile destination disruptor field', async () => {
     const { ship, star3 } = await setupDefendedTransit({
       disruptorTech: true,
@@ -359,14 +332,6 @@ describe('deep warp bubble redirect restriction', () => {
 });
 
 describe('warp status in game state', () => {
-  beforeEach(() => {
-    currentDb = createTestDb();
-  });
-
-  afterEach(() => {
-    currentDb.close();
-  });
-
   it('marks own ships as disrupted and redirect blocked when DWB is under field effect', async () => {
     const { ship } = await setupDefendedTransit({
       disruptorTech: true,
@@ -421,16 +386,8 @@ describe('warp status in game state', () => {
 });
 
 describe('sensor tech balance', () => {
-  beforeEach(() => {
-    currentDb = createTestDb();
-  });
-
-  afterEach(() => {
-    currentDb.close();
-  });
-
   it('tracks planet detection every level 1-8 and stops once galaxy-wide', async () => {
-    const [rows] = await currentDb.execute<RowDataPacket[]>(
+    const [rows] = await getTestPool().execute<RowDataPacket[]>(
       "SELECT level, target_value FROM tech WHERE category = 'defense' AND target_column = 'detection_range' ORDER BY level"
     );
     const levels = rows.map((r) => Number(r.level));
@@ -440,7 +397,7 @@ describe('sensor tech balance', () => {
   });
 
   it('tracks ship detection every level 1-9 and stops once galaxy-wide', async () => {
-    const [rows] = await currentDb.execute<RowDataPacket[]>(
+    const [rows] = await getTestPool().execute<RowDataPacket[]>(
       "SELECT level, target_value FROM tech WHERE category = 'defense' AND target_column = 'ship_detection_range' ORDER BY level"
     );
     const levels = rows.map((r) => Number(r.level));
@@ -450,7 +407,7 @@ describe('sensor tech balance', () => {
   });
 
   it('includes the Warp Field Disruptor at defense level 7', async () => {
-    const [rows] = await currentDb.execute<RowDataPacket[]>(
+    const [rows] = await getTestPool().execute<RowDataPacket[]>(
       "SELECT level, target_column, target_value FROM tech WHERE name = 'Warp Field Disruptor'"
     );
     expect(rows).toHaveLength(1);
@@ -460,7 +417,7 @@ describe('sensor tech balance', () => {
   });
 
   it('includes Deep Warp Bubble at propulsion level 8', async () => {
-    const [rows] = await currentDb.execute<RowDataPacket[]>(
+    const [rows] = await getTestPool().execute<RowDataPacket[]>(
       "SELECT category, level, target_column, target_value FROM tech WHERE name = 'Deep Warp Bubble'"
     );
     expect(rows).toHaveLength(1);

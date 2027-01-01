@@ -1,41 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { makeShip, makeShipDesign as makeDesign } from './fixtures.js';
 import { computeShipMenuEntries } from '../shipMenu.js';
-import type { Ship, ShipDesign, Fleet } from '@mooo/shared';
-import type { LocationType } from '@mooo/shared';
-
-function makeShip(overrides: Partial<Ship> = {}): Ship {
-  return {
-    owner_id: 1,
-    design_id: 1,
-    location_type: 'star' as LocationType,
-    is_retreating: false,
-    is_stand_down: false,
-    is_blockading: false,
-    hp: 10,
-    max_hp: 10,
-    dispatched_this_turn: 0,
-    fleet_id: null,
-    id: 1,
-    name: 'Test Ship',
-    dest_star_id: null,
-    location_id: 1,
-    transit_progress: 0,
-    origin_x: null,
-    origin_y: null,
-    ...overrides,
-  };
-}
-
-function makeDesign(overrides: Partial<ShipDesign> = {}): ShipDesign {
-  return {
-    id: 1,
-    name: 'Scout',
-    hull_size: 'tiny',
-    components: [],
-    owner_id: 1,
-    ...overrides,
-  };
-}
+import type { Ship, Fleet } from '@mooo/shared';
 
 describe('computeShipMenuEntries', () => {
   it('returns entries for solo ships plus "All" combine-all entry', () => {

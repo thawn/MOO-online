@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
 import { buildApp } from './integrationFixtures.js';
 import {
   PlanetsRepo,
@@ -8,17 +7,6 @@ import {
   ShipDesignsRepo,
   StarsRepo,
 } from './integrationFixtures.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -32,7 +20,6 @@ describe('ship visibility — spotted and detected via get_player_game_data', ()
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     // Stars at known distances from P1's homeworld (star1 at 0.5, 0.5)
     const [star1] = await StarsRepo.insertMany([
@@ -88,7 +75,6 @@ describe('ship visibility — spotted and detected via get_player_game_data', ()
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('enemy ship at spotted range (0.08) appears in ships.spotted', async () => {

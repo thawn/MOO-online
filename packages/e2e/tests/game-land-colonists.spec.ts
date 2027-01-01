@@ -7,7 +7,7 @@
 
 import { test } from './fixtures/api.js';
 import { expect } from '@playwright/test';
-import { apiBaseUrl, seedTestGalaxy } from './fixtures/api.js';
+import { apiBaseUrl, nextTurn, seedWithOpts } from './fixtures/api.js';
 import { P1_HOMEPLANET_ID, STAR_WITHIN_RANGE } from './fixtures/galaxy.fixture.js';
 
 type ShipRow = {
@@ -20,7 +20,7 @@ type ShipRow = {
 
 test.describe('land_colonists happy path', () => {
   test.beforeEach(async ({ request }) => {
-    await seedTestGalaxy(request);
+    await seedWithOpts(request, { production_ready: true });
   });
 
   test('landing colonists increases planet population and destroys pod ship', async ({
@@ -71,7 +71,7 @@ test.describe('land_colonists happy path', () => {
           },
         },
       });
-      await request.post(`${apiBaseUrl()}/api/next_turn`, { data: { currentPlayer: 1 } });
+      await nextTurn(request, 1);
 
       const gsNow = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
         data: { currentPlayer: 1 },
@@ -84,10 +84,7 @@ test.describe('land_colonists happy path', () => {
       }
     }
 
-    if (podShipId === null) {
-      test.skip(true, 'Population Pod did not complete production in 100 turns');
-      return;
-    }
+    expect(podShipId).not.toBeNull();
 
     // Record starting population
     const gsBefore = await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {

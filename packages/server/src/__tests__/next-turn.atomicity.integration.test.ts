@@ -1,17 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { getTestPool } from './testDb.js';
 import { buildApp, seedMinimalGame, PlayersRepo, PlanetsRepo } from './integrationFixtures.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({ generateGalaxy: vi.fn() }));
 
@@ -19,21 +8,19 @@ describe('next turn atomicity', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('rolls back all turn writes when a late phase fails, and retries once', async () => {
     const playerBefore = (await PlayersRepo.getById(1))!;
     const planetBefore = (await PlanetsRepo.getByOwner(1))[0];
 
-    await currentPool.execute(`
+    await getTestPool().execute(`
       CREATE TRIGGER fail_turn_increment
       BEFORE UPDATE OF turn ON players
       BEGIN
@@ -56,7 +43,7 @@ describe('next turn atomicity', () => {
     expect(planetAfterFailure.population).toBeCloseTo(planetBefore.population);
     expect(planetAfterFailure.industry).toBeCloseTo(planetBefore.industry);
 
-    await currentPool.execute('DROP TRIGGER fail_turn_increment');
+    await getTestPool().execute('DROP TRIGGER fail_turn_increment');
     const retried = await app.inject({
       method: 'POST',
       url: '/api/next_turn',

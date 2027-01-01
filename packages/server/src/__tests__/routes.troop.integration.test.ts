@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { getTestPool } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 import {
   PlanetsRepo,
@@ -14,20 +14,6 @@ import {
   ShipDesignsRepo,
   ShipBuildQueueRepo,
 } from './integrationFixtures.js';
-
-// ----------------------------------------------------------------
-// Shared mutable pool — reassigned in beforeEach
-// ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -41,19 +27,17 @@ describe('POST /api/next_turn orphaned troop transport cleanup', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('destroys orphaned troop transports at planet orbit when owner has no armed ships at star', async () => {
     // Set P2's surrender_chance to 1.0 so the orphaned ship always surrenders (deterministic)
-    await currentPool.execute('UPDATE players SET surrender_chance = 1.0 WHERE id = 2');
+    await getTestPool().execute('UPDATE players SET surrender_chance = 1.0 WHERE id = 2');
 
     const designs2 = await ShipDesignsRepo.getForPlayer(2);
     const troopTransportDesign = designs2.find((d) => d.name === 'Troop Transport');
@@ -170,7 +154,6 @@ describe('next_turn troop ship production', () => {
   let planetId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
 
@@ -186,13 +169,12 @@ describe('next_turn troop ship production', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('troop ship production is held when not enough troops available', async () => {
     const _planet = (await PlanetsRepo.getByOwner(1))[0];
     // Disable troop regeneration so tests are deterministic
-    await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
+    await getTestPool().execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
     // Set troops to 0
     await PlanetsRepo.updateColumn(planetId, 'troops', 0);
     // Set population high so it's not a limiting factor
@@ -223,7 +205,7 @@ describe('next_turn troop ship production', () => {
   it('troop ship completes when enough troops accumulate and deducts troops', async () => {
     const _planet = (await PlanetsRepo.getByOwner(1))[0];
     // Disable troop regeneration so tests are deterministic
-    await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
+    await getTestPool().execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
     // Start with 1 troop (exactly enough for 1 troop_pod)
     await PlanetsRepo.updateColumn(planetId, 'troops', 1);
     await PlanetsRepo.updateColumn(planetId, 'population', 10);
@@ -260,7 +242,7 @@ describe('next_turn troop ship production', () => {
   });
 
   it('troop ship hold allows overflow points to complete next ship in queue', async () => {
-    await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
+    await getTestPool().execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
     await PlanetsRepo.updateColumn(planetId, 'troops', 0);
     await PlanetsRepo.updateColumn(planetId, 'population', 10);
 
@@ -301,7 +283,7 @@ describe('next_turn troop ship production', () => {
   });
 
   it('multiple troop ships with limited troops — only as many complete as troops allow', async () => {
-    await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
+    await getTestPool().execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
     await PlanetsRepo.updateColumn(planetId, 'troops', 2);
     await PlanetsRepo.updateColumn(planetId, 'population', 10);
 
@@ -332,7 +314,7 @@ describe('next_turn troop ship production', () => {
   });
 
   it('multiple troop ships queued with 0 troops — second ship must NOT complete after first is held', async () => {
-    await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
+    await getTestPool().execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
     await PlanetsRepo.updateColumn(planetId, 'troops', 0);
     await PlanetsRepo.updateColumn(planetId, 'population', 10);
 
@@ -373,7 +355,6 @@ describe('POST /api/next_turn troop regeneration', () => {
   let planetId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
     planetId = 1;
@@ -386,7 +367,6 @@ describe('POST /api/next_turn troop regeneration', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('troops grow over multiple turns even with 0% defense spending', async () => {
@@ -468,7 +448,6 @@ describe('POST /api/build_ship troop consumption', () => {
   let planetId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
 
@@ -482,12 +461,11 @@ describe('POST /api/build_ship troop consumption', () => {
     await PlanetsRepo.updateColumn(planetId, 'ecoResources', 0);
     await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
     // Disable troop regeneration so tests are deterministic
-    await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
+    await getTestPool().execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('troop transport enqueued via /api/build_ship deducts troops when completing through /api/next_turn', async () => {
@@ -533,7 +511,6 @@ describe('POST /api/next_turn — excess troops consumed before cap', () => {
   let planetId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
 
@@ -548,12 +525,11 @@ describe('POST /api/next_turn — excess troops consumed before cap', () => {
     await PlanetsRepo.updateColumn(planetId, 'researchResources', 0);
 
     // Disable troop regeneration so tests are deterministic
-    await currentPool.execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
+    await getTestPool().execute('UPDATE players SET troop_regeneration = 0 WHERE id = ?', [1]);
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('excess troops above cap are consumed by ship production before being discarded', async () => {
@@ -601,7 +577,7 @@ describe('POST /api/next_turn — excess troops consumed before cap', () => {
     await PlanetsRepo.updateColumn(planetId, 'population', 2);
     await PlanetsRepo.updateColumn(planetId, 'max_pop', 9.6);
     await PlanetsRepo.updateColumn(planetId, 'troops', 3);
-    await currentPool.execute('UPDATE players SET pop_growth = 0 WHERE id = ?', [1]);
+    await getTestPool().execute('UPDATE players SET pop_growth = 0 WHERE id = ?', [1]);
 
     const designs = await ShipDesignsRepo.getForPlayer(1);
     const troopTransport = designs.find((d) => d.name === 'Troop Transport');

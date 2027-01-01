@@ -1,5 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { describe, it, expect, vi } from 'vitest';
 import {
   seedMinimalGame,
   seedFleetGame,
@@ -11,30 +10,11 @@ import {
 } from './integrationFixtures.js';
 import { computePlayerReachableStars, validateStarInPlayerRange } from '../services/shipRange.js';
 
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentDb;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentDb.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
 }));
 
-let currentDb: ReturnType<typeof createTestDb>;
-
 describe('shipRange — regression: reachable star computation', () => {
-  beforeEach(async () => {
-    currentDb = createTestDb();
-  });
-
-  afterEach(() => {
-    currentDb.close();
-  });
-
   describe('computePlayerReachableStars', () => {
     it('returns only close stars as reachable (within max_ship_range)', async () => {
       const { star1: closeStar, star2: farStar } = await seedMinimalGame();

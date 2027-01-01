@@ -1,19 +1,7 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createTestDb } from './testDb.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('sharp', () => ({
   default: () => ({
@@ -28,14 +16,6 @@ vi.mock('sharp', () => ({
 const { runTrainer } = await import('../trainer/runner.js');
 
 describe('runTrainer', () => {
-  beforeEach(() => {
-    currentPool = createTestDb();
-  });
-
-  afterEach(() => {
-    currentPool?.close();
-  });
-
   it('runs all-AI games, rotates contestants, writes replays, and aggregates stats', async () => {
     const replayDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mooo-trainer-'));
     try {

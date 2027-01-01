@@ -6,21 +6,6 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestDb } from './testDb.js';
-
-// ----------------------------------------------------------------
-// Shared mutable pool — reassigned in beforeEach
-// ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -44,13 +29,11 @@ describe('POST /api/toggle_blockade', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('returns 400 without currentPlayer', async () => {
@@ -171,14 +154,12 @@ describe('move_ship with blockade', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedCloseStars();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('blocks FTL departure when an opponent has an active blockade', async () => {
@@ -389,12 +370,7 @@ describe('move_ship with blockade', () => {
 
 describe('AI applyColonize with blockade', () => {
   beforeEach(async () => {
-    currentPool = createTestDb();
     await seedCloseStars();
-  });
-
-  afterEach(() => {
-    currentPool.close();
   });
 
   it('does not colonize when an opponent is blockading the target star', async () => {
@@ -463,14 +439,12 @@ describe('colonize with blockade', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedCloseStars();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('blocks colonization when an opponent has an active blockade at the target star', async () => {

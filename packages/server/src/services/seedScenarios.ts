@@ -21,6 +21,18 @@ export async function seedTestGalaxy(body: Record<string, unknown>): Promise<Gam
   // ── Players ─────────────────────────────────────────────────────
   await PlayersRepo.createPlayers(2);
 
+  // E2E-only deterministic override: settle player credit balances up front.
+  const playerCredits = body.player_credits;
+  if (playerCredits && typeof playerCredits === 'object') {
+    for (const [playerId, rawCredits] of Object.entries(playerCredits as Record<string, unknown>)) {
+      const id = Number(playerId);
+      const credits = Number(rawCredits);
+      if (Number.isInteger(id) && id > 0 && Number.isFinite(credits)) {
+        await pool.execute('UPDATE players SET credits = ? WHERE id = ?', [credits, id]);
+      }
+    }
+  }
+
   // ── Optional: grant specific techs to players ────────────────────
   const eliminatePlayers = body.eliminate_players as number[] | undefined;
 
@@ -256,6 +268,23 @@ export async function seedTestGalaxy(body: Record<string, unknown>): Promise<Gam
     },
   ];
   await PlanetsRepo.insertMany(planetDefs);
+
+  // E2E-only deterministic scenario: give P1 a production-ready homeworld so
+  // queue-completion tests do not depend on a 100-turn accumulation race.
+  if (body.production_ready === true) {
+    await pool.execute(
+      `UPDATE planets
+       SET population = max_pop * 0.5,
+           industry = 100,
+           focus = 'shipResources',
+           shipResources = 90,
+           ecoResources = 10,
+           defenseResources = 0,
+           industryResources = 0,
+           researchResources = 0
+       WHERE owner_id = 1`
+    );
+  }
 
   // ── Optional: override a planet's industry/population for terraforming tests
   const terraformPlanetId = body.terraform_planet_id;

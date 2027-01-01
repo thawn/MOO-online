@@ -1,20 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { createTestDb } from './testDb.js';
 import { buildApp, PlayersRepo, seedMinimalGame } from './integrationFixtures.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -24,7 +12,6 @@ describe('joint research agreement', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = (await buildApp()) as unknown as FastifyInstance;
     await seedMinimalGame();
     await PlayersRepo.updateColumnForOwner(1, 1, 'turn', 10);
@@ -34,7 +21,6 @@ describe('joint research agreement', () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     await app.close();
-    currentPool.close();
   });
 
   it('signs at standing 5 and applies the 3.5 formation bonus to both players', async () => {

@@ -1,34 +1,20 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
 import { buildApp, seedSinglePlayer, seedMinimalGame, StarsRepo } from './integrationFixtures.js';
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
 }));
 
 // Shared mutable pool
-let currentPool: ReturnType<typeof createTestDb>;
-
 describe('set_deployment_target', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('sets deployment target for a star the player owns', async () => {

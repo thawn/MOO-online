@@ -1,20 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import type { FastifyInstance } from 'fastify';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -28,7 +16,6 @@ describe('POST /api/break_treaty', () => {
   let app: Awaited<ReturnType<typeof setupApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await setupApp();
     await seedMinimalGame();
   });
@@ -36,7 +23,6 @@ describe('POST /api/break_treaty', () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     await app.close();
-    currentPool.close();
   });
 
   it('breaks a non-aggression treaty when its type is passed', async () => {

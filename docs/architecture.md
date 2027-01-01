@@ -58,17 +58,17 @@ Zero-dependency TypeScript library shared between server and client.
 
 Fastify HTTP server. Depends on `@mooo/shared` for game logic/types and `@mooo/ai` for heuristic AI decisions.
 
-| Layer              | Path                   | Purpose                                                                                               |
-| ------------------ | ---------------------- | ----------------------------------------------------------------------------------------------------- |
-| Routes             | `src/routes/`          | `POST`/`GET /api/*` endpoints (51 routes)                                                             |
-| Services           | `src/services/`        | Game-mutating logic (colonize, move, build, sliders, etc.)                                            |
-| Repositories       | `src/db/repositories/` | CRUD via SQLite (default) or MySQL (16 repos)                                                         |
-| Galaxy generator   | `src/galaxy/`          | Procedural star/planet generation, combat arena                                                       |
-| AI integration     | `src/ai/`              | `AiStrategy` interface (`HeuristicStrategy`, `RlStrategy`) and per-player AI config resolution        |
-| AI trainer         | `src/trainer/`         | Headless all-AI game runner (`npm run trainer`), metrics, replay snapshots, seeded runs               |
-| DB connection      | `src/db/connection.ts` | Shared pool — SQLite or MySQL, chosen by `DB_DRIVER`                                                  |
-| Schema translation | `@mooo/shared/schema`  | `SCHEMA_PATH`, schema loading, DDL stripping/splitting, MySQL→SQLite translation, shared with codegen |
-| SQLite pool shim   | `src/db/sqlitePool.ts` | `better-sqlite3` wrapper with `mysql2`-compatible interface; applies `translateSchema()` at startup   |
+| Layer              | Path                   | Purpose                                                                                                                             |
+| ------------------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Routes             | `src/routes/`          | `POST`/`GET /api/*` endpoints (51 routes)                                                                                           |
+| Services           | `src/services/`        | Game-mutating logic (colonize, move, build, sliders, etc.)                                                                          |
+| Repositories       | `src/db/repositories/` | CRUD via SQLite (default) or MySQL (16 repos)                                                                                       |
+| Galaxy generator   | `src/galaxy/`          | Procedural star/planet generation, combat arena                                                                                     |
+| AI integration     | `src/ai/`              | `AiStrategy` interface (`HeuristicStrategy`, `RlStrategy`) and per-player AI config resolution                                      |
+| AI trainer         | `src/trainer/`         | Headless all-AI game runner (`npm run trainer`), metrics, replay snapshots, seeded runs                                             |
+| DB connection      | `src/db/connection.ts` | Shared pool — SQLite or MySQL, chosen by `DB_DRIVER`                                                                                |
+| Schema translation | `@mooo/shared/schema`  | Pure schema SQL utilities: DDL stripping/splitting and MySQL→SQLite translation; schema file loading is owned by `src/db/schema.ts` |
+| SQLite pool shim   | `src/db/sqlitePool.ts` | `better-sqlite3` wrapper with `mysql2`-compatible interface; applies `translateSchema()` at startup                                 |
 
 #### API endpoints
 
@@ -200,8 +200,8 @@ automatically as a pre-build step (`npm run codegen -w packages/shared` runs bef
 
 The codegen pipeline (`packages/shared/scripts/`):
 
-1. `generate-types.ts` — Loads `packages/server/db/schema.sql` through the shared schema utility,
-   applies `translateSchema()`, seeds a temporary SQLite DB, introspects via
+1. `generate-types.ts` — Receives the schema path as an explicit `--schema` input from
+   `packages/shared/package.json`, applies `translateSchema()`, seeds a temporary SQLite DB, introspects via
    [`@rmp135/sql-ts`](https://github.com/rmp135/sql-ts), and emits `*Row` interfaces plus
    `TABLE_COLUMNS` for all runtime/config tables. Manual type files (`planet.ts`, `player.ts`,
    `star.ts`, `config.ts`) extend or reuse shared/generated row shapes.
@@ -216,8 +216,9 @@ and narrow columns that are nullable in the schema but always populated at runti
 ### `@mooo/e2e`
 
 Playwright end-to-end test suite. `npm run e2e` builds all packages, then
-`globalSetup` starts four isolated built server processes
-(`packages/server/dist/index.js`), each with its own SQLite database file. Each
+`globalSetup` starts the configured number of isolated built server processes
+(`packages/server/dist/index.js`) on dynamically allocated free ports, each with
+its own SQLite database and log file in a unique temporary run directory. Each
 server also serves the built client bundle via `CLIENT_DIST_DIR` (no Vite dev
 servers). Tests exercise the full stack: HTTP API → Fastify routes → services →
 game logic → repositories → database, and validate UI behavior via Playwright.

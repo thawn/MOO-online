@@ -10,10 +10,9 @@
 import { existsSync, writeFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { readSchemaSql, SCHEMA_PATH } from '../src/schema.js';
 import { SLIDER_KEYS } from '../src/game/sliders.js';
-
-export { SCHEMA_PATH };
+import { computeDesignProductionCost } from '../src/config/shipCost.js';
+import { resolveSchemaPath, readSchemaFile } from './schemaInput.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const OUTPUT_PATH = resolve(__dirname, '../src/config/generatedConstants.ts');
@@ -312,23 +311,18 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
   );
   if (colonyDesign && hullCosts.has(unquote(colonyDesign.hull_size))) {
     const hullSize = unquote(colonyDesign.hull_size);
-    let ppCost = hullCosts.get(hullSize)!;
     let components: string[] = [];
     try {
       components = JSON.parse(unquote(colonyDesign.components)) as string[];
     } catch {
       components = [];
     }
-    const ftlBaseCost = componentCosts.get('ftl_drive') ?? 0;
-    for (const component of components) {
-      if (component === 'ftl_drive') {
-        const rank = hullOrder.get(hullSize) ?? 0;
-        ppCost += rank <= 0 ? ftlBaseCost : ftlBaseCost * rank * rank;
-      } else {
-        ppCost += componentCosts.get(component) ?? 0;
-      }
-    }
-    result.colonyShipPpCost = ppCost;
+    result.colonyShipPpCost = computeDesignProductionCost({
+      hullBaseCost: hullCosts.get(hullSize)!,
+      hullRank: hullOrder.get(hullSize) ?? 0,
+      components,
+      componentCost: (component) => componentCosts.get(component) ?? 0,
+    });
   }
 
   // ── planetary defense reference derived from the default Battleship design ──
@@ -447,6 +441,8 @@ export function generateRlObservationConfig(schema: ParsedSchema): string {
 export function writeRlObservationConfig(schema: ParsedSchema): boolean {
   // The RL package can be excluded from container build contexts; only write
   // the JSON config when the target package is present.
+  // Formatting is owned by this generator; the file is listed in .prettierignore
+  // so Prettier doesn't rewrite it back to a different layout.
   if (!existsSync(resolve(RL_CONFIG_OUTPUT, '..'))) return false;
   const output = generateRlObservationConfig(schema);
   writeFileSync(RL_CONFIG_OUTPUT, output, 'utf8');
@@ -673,7 +669,8 @@ export function generateConstants(schema: ParsedSchema): string {
 // ── CLI entry point ────────────────────────────────────────────────────────────
 
 if (import.meta.url === new URL(process.argv[1], 'file://').href) {
-  const schemaSql = readSchemaSql();
+  const { schemaPath } = resolveSchemaPath();
+  const schemaSql = readSchemaFile(schemaPath);
   const parsed = parseSchemaForConstants(schemaSql);
   const output = generateConstants(parsed);
   writeFileSync(OUTPUT_PATH, output, 'utf8');

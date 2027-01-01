@@ -1,22 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame, PlayersRepo, PlanetsRepo } from './integrationFixtures.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import type { FastifyInstance } from 'fastify';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -30,7 +18,6 @@ describe('POST /api/send_gift', () => {
   let app: Awaited<ReturnType<typeof setupApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await setupApp();
     await seedMinimalGame();
     await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 5000);
@@ -41,7 +28,6 @@ describe('POST /api/send_gift', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('transfers credits, updates standing, and creates no treaty', async () => {

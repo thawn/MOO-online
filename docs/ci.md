@@ -51,11 +51,14 @@ The same checks can be run locally with `npm run lint:all` (adds Prettier
 - **Steps per shard:** checkout → restore npm cache → `npm ci --prefer-offline
 --no-audit --no-fund` → `npm run build` → `npm run test -- --shard=X/4`
   (`CI=true`).
-- **Test setup:** `packages/e2e/tests/fixtures/setup.ts` starts four built
-  server processes (`packages/server/dist/index.js`) with isolated SQLite DBs,
-  each serving the built client bundle via `CLIENT_DIST_DIR`. No Vite dev
-  servers are started. Setup logs phase timings (`[e2e-setup] ...`) and warms
-  up the client once across workers.
+- **Test setup:** `packages/e2e/tests/fixtures/setup.ts` starts the configured
+  number of built server processes (`packages/server/dist/index.js`) on
+  dynamically allocated free ports, with an isolated SQLite DB and log file per
+  server in a unique temporary run directory, each serving the built client
+  bundle via `CLIENT_DIST_DIR`. No Vite dev servers are started. Setup logs
+  phase timings (`[e2e-setup] ...`) and warms up the client once across
+  workers. Teardown kills only the spawned process groups and removes the run
+  directory; no `lsof`/fixed-port cleanup is used.
 - **Retries:** configured in `packages/e2e/playwright.config.ts`. In CI a test
   gets one normal retry, or up to three retries when the error matches
   `Target crashed|worker process exited unexpectedly`.

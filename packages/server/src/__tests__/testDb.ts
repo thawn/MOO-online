@@ -3,13 +3,32 @@
  *
  * Re-exports `createSqlitePool` from `sqlitePool.ts` — that module is the
  * single source of truth for schema DDL, seed data, and MySQL→SQLite
- * translation.  Tests only need to call `createTestDb()` to get a pool shim
- * that is compatible with the `mysql2/promise` interface used by the repos.
- *
- * Usage:
- *   import { createTestDb } from './__tests__/testDb.js';
- *   let pool = createTestDb();
- *   vi.mock('../db/connection.js', () => ({ pool }));
+ * translation.  Test setup installs a lazy, per-test active pool exposed to
+ * modules through the mocked `db/connection.js`; tests can also access it
+ * directly via `getTestPool()` / `resetTestPool()`.
  */
 
-export { createSqlitePool as createTestDb, type SqlitePool as TestPool } from '../db/sqlitePool.js';
+import { createSqlitePool, type SqlitePool } from '../db/sqlitePool.js';
+
+export const createTestDb = createSqlitePool;
+export type TestPool = SqlitePool;
+
+let activePool: TestPool | null = null;
+
+export function getTestPool(): TestPool {
+  if (!activePool) activePool = createSqlitePool();
+  return activePool;
+}
+
+export function resetTestPool(): TestPool {
+  closeTestPool();
+  activePool = createSqlitePool();
+  return activePool;
+}
+
+export function closeTestPool(): void {
+  if (activePool) {
+    activePool.close();
+    activePool = null;
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { getTestPool } from './testDb.js';
 import {
   buildApp,
   seedMinimalGame,
@@ -19,17 +19,6 @@ import { TechRepo } from '../db/repositories/TechRepo.js';
 import { computeOpponentIncome } from '../services/playerStats.js';
 import { applyTreatyAgreement, buildSweetenerBundle } from '../services/treatyNegotiation.js';
 import { creditsForStandingDelta } from '@mooo/shared';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 function setupApp() {
   return buildApp();
@@ -99,14 +88,12 @@ describe('POST /api/resolve_treaty_offer', () => {
   let app: Awaited<ReturnType<typeof setupApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await setupApp();
   });
 
   afterEach(async () => {
     vi.restoreAllMocks();
     await app.close();
-    await currentPool.close();
   });
 
   it('pauses next_turn on an AI offer and continues after declining', async () => {
@@ -345,7 +332,7 @@ describe('POST /api/resolve_treaty_offer', () => {
     // would normally trigger a break, but the lock must suppress it.
     await DiplomaticStatesRepo.modifyStanding(1, 2, -50);
     await DiplomaticStatesRepo.modifyStanding(2, 1, -50);
-    await currentPool.execute(
+    await getTestPool().execute(
       'UPDATE player_diplomatic_states SET previous_standing_score = -40 WHERE player_id = 1 AND opponent_id = 2'
     );
 

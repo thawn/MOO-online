@@ -1,5 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
+  makeShip as makeFixtureShip,
+  makeStar as makeFixtureStar,
+  makeFleet as makeFixtureFleet,
+  makeComponent as makeFixtureComponent,
+} from './fixtures.js';
+import {
   computeInterceptTargets,
   computeEnemyShipEta,
   computeSelectedTroopCountFn,
@@ -14,59 +20,28 @@ function makeShip(
   locationId: number,
   extra: Partial<Ship> = {}
 ): Ship {
-  return {
+  return makeFixtureShip({
     id,
-    owner_id: extra.owner_id ?? 1,
     name: `Ship ${id}`,
+    owner_id: extra.owner_id ?? 1,
     location_type: locationType,
     location_id: locationId,
-    dest_star_id: extra.dest_star_id ?? null,
-    origin_x: extra.origin_x ?? 0,
-    origin_y: extra.origin_y ?? 0,
-    transit_progress: extra.transit_progress ?? 0,
-    dispatched_this_turn: 0,
     hp: 100,
     max_hp: 100,
-    fleet_id: extra.fleet_id ?? null,
-    is_retreating: false,
-    is_blockading: false,
-    design_id: extra.design_id ?? 0,
     ...extra,
-  };
+  });
 }
 
 function makeStar(id: number, x: number, y: number, extra: Partial<Star> = {}): Star {
-  return {
-    id,
-    x,
-    y,
-    name: `Star ${id}`,
-    type: 'giant',
-    system_focus: null,
-    deployment_target_star_id: null,
-    ...extra,
-  };
+  return makeFixtureStar({ id, x, y, name: `Star ${id}`, type: 'giant', ...extra });
 }
 
 function makeFleet(id: number, ownerId: number, extra: Partial<Fleet> = {}): Fleet {
-  return {
-    id,
-    owner_id: ownerId,
-    name: `Fleet ${id}`,
-    ...extra,
-  };
+  return makeFixtureFleet({ id, owner_id: ownerId, name: `Fleet ${id}`, ...extra });
 }
 
 function _makeComponent(name: string, effects: any = {}): ShipComponent {
-  return {
-    id: 1,
-    name,
-    effects,
-    production_cost: 10,
-    slot_cost: 1,
-    min_hull_size: null,
-    tech_id: null,
-  };
+  return makeFixtureComponent({ name, effects });
 }
 
 vi.mock('@mooo/shared', async (importOriginal) => {

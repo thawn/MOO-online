@@ -1,4 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+  makeShipDesign,
+  makeShip as makeFixtureShip,
+  makeDiplomaticState as makeDipState,
+  makeOpponent,
+} from './fixtures.js';
 import { get } from 'svelte/store';
 import {
   confirmPending,
@@ -22,7 +28,7 @@ import {
 } from '../app/movementActions.js';
 import type { MovementCtx } from '../app/movementActions.js';
 import { clearShipMove, getActiveShipMove, startShipMove } from '../../stores/shipMoveState.js';
-import type { DiplomaticState, Ship, ShipDesign, PlayerPublic } from '@mooo/shared';
+import type { Ship, ShipDesign } from '@mooo/shared';
 
 const MockGameApi = {
   moveShip: vi.fn().mockResolvedValue({}),
@@ -38,61 +44,8 @@ vi.mock('../../api/client.js', () => ({
   },
 }));
 
-function makeShipDesign(overrides: Partial<ShipDesign> = {}): ShipDesign {
-  return {
-    id: 1,
-    name: 'Scout',
-    hull_size: 'tiny',
-    components: [],
-    owner_id: 1,
-    ...overrides,
-  };
-}
-
 function makeShip(overrides: Partial<Ship> = {}): Ship {
-  return {
-    id: 1,
-    owner_id: 1,
-    design_id: 1,
-    location_type: 'star',
-    location_id: 10,
-    is_retreating: false,
-    is_stand_down: false,
-    is_blockading: false,
-    hp: 10,
-    max_hp: 10,
-    dispatched_this_turn: 0,
-    fleet_id: null,
-    name: 'Test Ship',
-    dest_star_id: null,
-    transit_progress: 0,
-    origin_x: null,
-    origin_y: null,
-    design: undefined,
-    ...overrides,
-  };
-}
-
-function makeDipState(overrides: Partial<DiplomaticState> = {}): DiplomaticState {
-  return {
-    opponentId: 2,
-    standing: 0,
-    state: 'peace',
-    techsShared: [],
-    opponentTechIds: [],
-    treaty: undefined,
-    ...overrides,
-  };
-}
-
-function makeOpponent(overrides: Partial<PlayerPublic> = {}): PlayerPublic {
-  return {
-    id: 2,
-    name: 'Romulan',
-    color: '#ff0000',
-    species: 'Romulan',
-    ...overrides,
-  };
+  return makeFixtureShip({ location_id: 10, design: undefined, ...overrides });
 }
 
 beforeEach(() => {

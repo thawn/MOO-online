@@ -22,7 +22,8 @@
 
 import Database from 'better-sqlite3';
 import type { QueryResult, FieldPacket } from 'mysql2/promise';
-import { readSchemaSql, translateSchema } from '@mooo/shared/schema';
+import { translateSchema } from '@mooo/shared/schema';
+import { readSchemaSql } from './schema.js';
 
 // ── Type shims ───────────────────────────────────────────────────────────────
 

@@ -1,20 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computeTotalCreditGeneration } from '@mooo/shared';
 import type { GameStateResponse } from '@mooo/shared';
-import { createTestDb } from './testDb.js';
 import { buildApp, PlanetsRepo, PlayersRepo, StarsRepo } from './integrationFixtures.js';
 import { TributesRepo } from '../db/repositories/TributesRepo.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({ generateGalaxy: vi.fn() }));
 
@@ -22,7 +10,6 @@ describe('next_turn tribute credits', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await PlayersRepo.createPlayers(3);
     const [star] = await StarsRepo.insertMany([
@@ -56,7 +43,6 @@ describe('next_turn tribute credits', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('keeps turn income and applies multiple tributes from the same payer', async () => {
