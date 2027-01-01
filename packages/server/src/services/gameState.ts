@@ -15,22 +15,17 @@ import { TributesRepo } from '../db/repositories/TributesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { listPendingTreatyOffersForPlayer } from './pendingTreatyOffers.js';
 import {
-  calculatePlanetStats,
   computeEmpireResearchBreakdown,
   computeVisibleShips,
   computeTechBonuses,
-  computeVisibleTechIds,
   resolveTechEffects,
-  getCategoryLevelCost,
-  TECH_CATEGORIES,
   stateFromStanding,
   treatySharesShips,
   treatySharesAllVisibility,
   computeTradeIncome,
   computeJointResearchBonuses,
-  planetTerraformingParams,
-  resolveEffectivePlanetAllocation,
   computeShipWarpStatus,
+  buildResearchProjection,
 } from '@mooo/shared';
 import type {
   GameStateResponse,
@@ -39,9 +34,6 @@ import type {
   CompletedTechInfo,
   DiplomaticState as ApiDiplomaticState,
   TreatyType,
-  TechCategory,
-  PlayerMaxTechLevels,
-  CategoryLevelTechs,
   BattleReport,
   BattleResult,
   GroundBattleResult,
@@ -54,6 +46,8 @@ import type {
   Star,
 } from '@mooo/shared';
 import { loadConfigSnapshot } from './configSnapshot.js';
+import { projectOwnedPlanets, withPlanetStats } from './planetProjection.js';
+import { buildJointResearchPairs, buildTradePairs } from './agreementInputs.js';
 import { enrichShips } from './shipView.js';
 import { loadTreatyMap } from './treaties.js';
 import { buildWarpDisruptorFields, makeFieldProtectionChecker } from './warpFields.js';
@@ -134,26 +128,13 @@ async function loadGameStateBase(currentPlayerId: number): Promise<GameStateBase
   const researchedTechsForBonuses = resolved.filter((t) => researchedTechIds.includes(t.id));
   const techBonuses = computeTechBonuses(researchedTechsForBonuses);
   const starsById = new Map(stars.map((s) => [s.id, s]));
-  const populationFactors = Object.fromEntries(
-    config.planetEnvironments.map((env) => [env.environment, env.population_factor])
+  const ownedPlanets = projectOwnedPlanets(
+    storedOwnedPlanets,
+    currentPlayer,
+    config,
+    techBonuses,
+    starsById
   );
-  const ownedPlanets = storedOwnedPlanets.map((planet) => {
-    const terraforming = planetTerraformingParams(
-      planet,
-      currentPlayer,
-      populationFactors,
-      config.planetSizes
-    );
-    const allocation = resolveEffectivePlanetAllocation(
-      planet,
-      currentPlayer,
-      config.planetSpecials,
-      techBonuses,
-      starsById.get(planet.star_id),
-      terraforming
-    );
-    return { ...planet, ...allocation.sliders, focus: allocation.focus };
-  });
 
   const allPlanets = [...ownedPlanets, ...allNonOwnedPlanets];
   const planetsById = new Map(allPlanets.map((p) => [p.id, p]));
@@ -177,26 +158,24 @@ async function loadGameStateBase(currentPlayerId: number): Promise<GameStateBase
   }
 
   const exploredPlanets = allNonOwnedPlanets.filter((p) => exploredStarIds.has(p.star_id));
-  const ownedWithStats: Record<string, PlanetWithStats> = {};
   const baseResearchPerTurn = computeEmpireResearchBreakdown(
     ownedPlanets,
     currentPlayer,
     config.planetSpecials,
     techBonuses
   ).base;
-  for (const planet of ownedPlanets) {
-    ownedWithStats[planet.id] = {
-      ...planet,
-      stats: calculatePlanetStats(planet, currentPlayer, config.planetSpecials, techBonuses),
-    };
-  }
-  const exploredWithStats: Record<string, PlanetWithStats> = {};
-  for (const planet of exploredPlanets) {
-    exploredWithStats[planet.id] = {
-      ...planet,
-      stats: calculatePlanetStats(planet, currentPlayer, config.planetSpecials, techBonuses),
-    };
-  }
+  const ownedWithStats = withPlanetStats(
+    ownedPlanets,
+    currentPlayer,
+    config.planetSpecials,
+    techBonuses
+  );
+  const exploredWithStats = withPlanetStats(
+    exploredPlanets,
+    currentPlayer,
+    config.planetSpecials,
+    techBonuses
+  );
 
   const designsById = new Map(allShipDesigns.map((d) => [d.id, d]));
   const shipsWithDesign = enrichShips(allShips, designsById, planetsById, {
@@ -248,18 +227,8 @@ async function loadGameStateBase(currentPlayerId: number): Promise<GameStateBase
     }
   }
 
-  const tradePairs = [...playerTreaties.entries()]
-    .filter(([, treaty]) => treaty.tradeActive)
-    .map(([opponentId]) => ({
-      player1Id: Math.min(currentPlayerId, opponentId),
-      player2Id: Math.max(currentPlayerId, opponentId),
-    }));
-  const jointPairs = [...playerTreaties.entries()]
-    .filter(([, treaty]) => treaty.jointResearchActive)
-    .map(([opponentId]) => ({
-      player1Id: Math.min(currentPlayerId, opponentId),
-      player2Id: Math.max(currentPlayerId, opponentId),
-    }));
+  const tradePairs = buildTradePairs(currentPlayerId, playerTreaties);
+  const jointPairs = buildJointResearchPairs(currentPlayerId, playerTreaties);
   const agreementPartnerIds = [
     ...new Set([
       ...tradePairs.map((pair) =>
@@ -397,38 +366,20 @@ export async function buildResearchStateForPlayer(
       allTechsResolved.filter((t) => researchedTechIds.includes(t.id))
     );
     const starsById = new Map(stars.map((star) => [star.id, star]));
-    const populationFactors = Object.fromEntries(
-      config.planetEnvironments.map((env) => [env.environment, env.population_factor])
+    const effectivePlanets = projectOwnedPlanets(
+      storedOwnedPlanets,
+      currentPlayer,
+      config,
+      techBonuses,
+      starsById
     );
-    const effectivePlanets = storedOwnedPlanets.map((storedPlanet) => {
-      const terraforming = planetTerraformingParams(
-        storedPlanet,
-        currentPlayer,
-        populationFactors,
-        config.planetSizes
-      );
-      const allocation = resolveEffectivePlanetAllocation(
-        storedPlanet,
-        currentPlayer,
-        config.planetSpecials,
-        techBonuses,
-        starsById.get(storedPlanet.star_id),
-        terraforming
-      );
-      return { ...storedPlanet, ...allocation.sliders, focus: allocation.focus };
-    });
     baseResearchPerTurn = computeEmpireResearchBreakdown(
       effectivePlanets,
       currentPlayer,
       config.planetSpecials,
       techBonuses
     ).base;
-    const jointPairs = [...playerTreaties.entries()]
-      .filter(([, treaty]) => treaty.jointResearchActive)
-      .map(([opponentId]) => ({
-        player1Id: Math.min(currentPlayerId, opponentId),
-        player2Id: Math.max(currentPlayerId, opponentId),
-      }));
+    const jointPairs = buildJointResearchPairs(currentPlayerId, playerTreaties);
     const allPlayers = await PlayersRepo.getAll();
     const bonusesByPlayer = new Map<number, Record<string, number>>();
     for (const player of allPlayers) {
@@ -459,42 +410,10 @@ export async function buildResearchStateForPlayer(
     PlayerResearchAllocationRepo.getPlayerProgress(currentPlayerId),
   ]);
 
-  const maxLevels: PlayerMaxTechLevels = {
-    industry: 0,
-    research: 0,
-    defense: 0,
-    planetology: 0,
-    propulsion: 0,
-    sociology: 0,
-  };
-  for (const techId of researchedTechIds) {
-    const t = allTechsResolved.find((x) => x.id === techId);
-    if (t) maxLevels[t.category] = Math.max(maxLevels[t.category] ?? 0, t.level);
-  }
-
-  const visibleTechIds = computeVisibleTechIds(allTechsResolved, maxLevels);
-  const visibleTechs = allTechsResolved.filter((t) => visibleTechIds.has(t.id));
-  const categoryTechs: Record<TechCategory, CategoryLevelTechs[]> = {
-    industry: [],
-    research: [],
-    defense: [],
-    planetology: [],
-    propulsion: [],
-    sociology: [],
-  };
-  for (const cat of [...TECH_CATEGORIES] as TechCategory[]) {
-    const catTechs = visibleTechs.filter((t) => t.category === cat);
-    const levels = Array.from(new Set(catTechs.map((t) => t.level))).sort((a, b) => a - b);
-    categoryTechs[cat] = levels.map((lvl) => ({
-      level: lvl,
-      cost: getCategoryLevelCost(allTechsResolved, cat, lvl),
-      techs: catTechs.filter((t) => t.level === lvl),
-    }));
-  }
-
-  const researchedTechNames = allTechsResolved
-    .filter((t) => researchedTechIds.includes(t.id))
-    .map((t) => t.name);
+  const { maxLevels, visibleTechs, categoryTechs, researchedTechNames } = buildResearchProjection(
+    allTechsResolved,
+    researchedTechIds
+  );
 
   return {
     points: currentPlayer.research_points,

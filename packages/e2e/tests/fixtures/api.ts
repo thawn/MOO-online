@@ -1,5 +1,6 @@
 import { test as base, expect as _expect } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
+import type { GameStateResponse } from '@mooo/shared';
 
 export const expect = _expect;
 
@@ -36,7 +37,7 @@ export function viteBaseUrl(): string {
   return resolveViteBaseUrl(_parallelIndex);
 }
 
-export async function newGalaxy(request: APIRequestContext): Promise<unknown> {
+export async function newGalaxy(request: APIRequestContext): Promise<GameStateResponse> {
   const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
     data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
   });

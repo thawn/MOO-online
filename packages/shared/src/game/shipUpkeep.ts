@@ -1,24 +1,34 @@
 import type { Ship, ShipDesign, ShipComponent, ShipHullSize } from '../types/ship.js';
 import { computeShipCost } from '../config/shipComponents.js';
+import {
+  CREDIT_PPCOST_PER_CREDIT,
+  CREDIT_TO_PP_RATIO,
+  SHIP_UPKEEP_BASE_RATE,
+  SHIP_UPKEEP_MULTIPLIER_BLOCKADING,
+  SHIP_UPKEEP_MULTIPLIER_NEUTRAL,
+  SHIP_UPKEEP_MULTIPLIER_OPPONENT,
+  SHIP_UPKEEP_MULTIPLIER_OWN,
+  SHIP_UPKEEP_MULTIPLIER_TRANSIT,
+} from '../config/generatedConstants.js';
 
-/** Cost tiers for ship upkeep based on ship location. */
+/** Cost tiers for ship upkeep based on ship location, derived from game_config. */
 export const SHIP_UPKEEP_CONFIG = {
   /** Fraction of production cost charged per turn (before multipliers). */
-  BASE_RATE: 0.05,
+  BASE_RATE: SHIP_UPKEEP_BASE_RATE,
   /** Multiplier: ship at own planet or own star. */
-  MULTIPLIER_OWN: 0.5,
+  MULTIPLIER_OWN: SHIP_UPKEEP_MULTIPLIER_OWN,
   /** Multiplier: ship at unoccupied (no-owner) star system. */
-  MULTIPLIER_NEUTRAL: 1,
+  MULTIPLIER_NEUTRAL: SHIP_UPKEEP_MULTIPLIER_NEUTRAL,
   /** Multiplier: ship in transit. */
-  MULTIPLIER_TRANSIT: 1.5,
+  MULTIPLIER_TRANSIT: SHIP_UPKEEP_MULTIPLIER_TRANSIT,
   /** Multiplier: ship at opponent's star system. */
-  MULTIPLIER_OPPONENT: 2,
+  MULTIPLIER_OPPONENT: SHIP_UPKEEP_MULTIPLIER_OPPONENT,
   /** Additional multiplier when blockading/defending. */
-  MULTIPLIER_BLOCKADING: 2,
+  MULTIPLIER_BLOCKADING: SHIP_UPKEEP_MULTIPLIER_BLOCKADING,
   /** Credits generated per 2 PP spent by trade goods. */
-  CREDIT_PPCOST_PER_CREDIT: 2,
+  CREDIT_PPCOST_PER_CREDIT,
   /** Credits-to-PP conversion ratio: 1 credit = X PP. */
-  CREDIT_TO_PP_RATIO: 0.5,
+  CREDIT_TO_PP_RATIO,
 };
 
 /**

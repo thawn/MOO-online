@@ -7,6 +7,7 @@ import {
   computeTradeStandingDelta,
   computeMeanNextLevelCost,
   standingDeltaFromCredits,
+  stateFromStanding,
 } from '@mooo/shared';
 import type { ServiceResult } from './types.js';
 import { ok, fail } from './types.js';
@@ -46,7 +47,7 @@ export async function tradeTech(
     DiplomaticStatesRepo.getStanding(currentPlayer, opponentId),
     DiplomaticStatesRepo.getStanding(opponentId, currentPlayer),
   ]);
-  if (myStanding < -30 || oppStanding < -30) {
+  if (stateFromStanding(myStanding) === 'war' || stateFromStanding(oppStanding) === 'war') {
     return fail(400, 'Cannot trade technology while at war');
   }
 

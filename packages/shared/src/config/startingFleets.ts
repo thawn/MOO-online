@@ -16,4 +16,4 @@ export const COMBAT_ARENA_STARTING_FLEET: readonly StartingShipSpec[] = [
 ];
 
 /** Credit refund fraction of production cost when scrapping a ship. */
-export const SCRAP_REFUND_RATE = 0.2;
+export { SCRAP_REFUND_RATE } from './generatedConstants.js';

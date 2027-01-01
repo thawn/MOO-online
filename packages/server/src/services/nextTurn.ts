@@ -3,7 +3,7 @@ import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
-import { computeMeanNextLevelCost, computeTechBonuses } from '@mooo/shared';
+import { computeMeanNextLevelCost, computeTechBonuses, computeMaxTechLevels } from '@mooo/shared';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { loadConfigSnapshot } from './configSnapshot.js';
 import type { Player, CompletedTechInfo, BattleResult, GroundBattleResult } from '@mooo/shared';
@@ -194,19 +194,8 @@ async function executeNextTurnInternal(
       );
       const meanNextLevelCostByPlayer = new Map<number, number>();
       for (const player of players) {
-        const maxLevels = {
-          industry: 0,
-          research: 0,
-          defense: 0,
-          planetology: 0,
-          propulsion: 0,
-          sociology: 0,
-        };
         const techIds = playerTechData.get(player.id)?.techIds ?? [];
-        for (const tech of sharedConfig.allTechs) {
-          if (!techIds.includes(tech.id)) continue;
-          maxLevels[tech.category] = Math.max(maxLevels[tech.category] ?? 0, tech.level);
-        }
+        const maxLevels = computeMaxTechLevels(sharedConfig.allTechs, techIds);
         meanNextLevelCostByPlayer.set(
           player.id,
           computeMeanNextLevelCost(sharedConfig.allTechs, maxLevels)

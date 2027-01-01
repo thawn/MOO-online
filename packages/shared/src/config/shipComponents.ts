@@ -6,7 +6,7 @@
  */
 
 import type { ShipDesign, ComponentEffects, ShipHullSize, ShipComponent } from '../types/ship.js';
-import { HULL_ORDER } from './generatedConstants.js';
+import { HULL_ORDER, SHIP_REPAIR_COST_RATE } from './generatedConstants.js';
 
 // Re-export types for convenience
 export type { ShipHullSize, ShipComponent };
@@ -383,5 +383,5 @@ export function computeShipRepairCost(
   if (currentHp >= maxHp) return 0;
   const damageHP = maxHp - currentHp;
   const designCost = computeShipCost(hull_size, components, hullConfigs, componentConfigs);
-  return 0.5 * (damageHP / maxHp) * designCost;
+  return SHIP_REPAIR_COST_RATE * (damageHP / maxHp) * designCost;
 }

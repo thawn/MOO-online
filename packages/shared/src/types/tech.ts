@@ -1,5 +1,5 @@
 import type { TechRow } from '../types/generated.js';
-import type { TECH_CATEGORIES } from '../config/generatedConstants.js';
+import { TECH_CATEGORIES } from '../config/generatedConstants.js';
 
 export type TechCategory = (typeof TECH_CATEGORIES)[number];
 export type TechOperation = 'multiply' | 'set' | 'append' | 'unmask';
@@ -10,10 +10,21 @@ export interface Tech extends Omit<TechRow, 'category' | 'operation' | 'target_v
   target_value: string | null;
 }
 
+/** Build a complete record keyed by the generated research categories. */
+export function createTechCategoryRecord<T>(factory: () => T): Record<TechCategory, T> {
+  return Object.fromEntries(TECH_CATEGORIES.map((category) => [category, factory()])) as Record<
+    TechCategory,
+    T
+  >;
+}
+
+/** Build a complete numeric map with every generated research category. */
+export function createTechCategoryNumberMap(value = 0): Record<TechCategory, number> {
+  return createTechCategoryRecord(() => value);
+}
+
 /** Per-category numeric values keyed by research category. */
-export type TechCategoryNumberMap = Record<Exclude<TechCategory, 'sociology'>, number> & {
-  sociology?: number;
-};
+export type TechCategoryNumberMap = Record<TechCategory, number>;
 
 export type PlayerResearchAllocation = TechCategoryNumberMap & {
   /** Focus category - absorbs remainder when other sliders change. */
@@ -51,9 +62,7 @@ export interface ResearchState {
   /** All techs visible to the player (given their current levels). */
   visibleTechs: Tech[];
   /** Techs grouped by category for tree display. */
-  categoryTechs: Record<Exclude<TechCategory, 'sociology'>, CategoryLevelTechs[]> & {
-    sociology?: CategoryLevelTechs[];
-  };
+  categoryTechs: Record<TechCategory, CategoryLevelTechs[]>;
 }
 
 /**

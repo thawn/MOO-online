@@ -1,34 +1,46 @@
+import {
+  MIN_POPULATION,
+  POPULATION_GROWTH_LOGISTIC_FLAT_FACTOR,
+  POPULATION_GROWTH_LOGISTIC_FACTOR,
+  POPULATION_GROWTH_LOGISTIC_THRESHOLD,
+  POPULATION_GROWTH_OVER_MAX_DECAY_FLAT,
+  POPULATION_GROWTH_OVER_MAX_DECAY_FRACTION,
+} from '../config/generatedConstants.js';
+
 /**
  * Calculate population after one turn of growth.
  *
- * Population grows exponentially until ~80% of max, then slows logistically.
- * It is possible to exceed max population by pushing ecology, but growth
- * slows dramatically and population will naturally decline back to max if eco is reduced again.
- * If population exceeds max it declines.
- * Minimum population is always 0.1.
+ * Population grows exponentially until the configured logistic threshold,
+ * then slows logistically. It is possible to exceed max population by pushing
+ * ecology, but growth slows dramatically and population declines back to max.
+ * Minimum population is derived from game_config.
  *
  * Ported from PHP Planets::calculate_population_growth().
  */
 export function calculatePopulationGrowth(pop: number, growth: number, max_pop: number): number {
   if (pop < max_pop) {
     const new_pop = pop + pop * growth;
-    if (new_pop < 0.8 * max_pop) {
+    if (new_pop < POPULATION_GROWTH_LOGISTIC_THRESHOLD * max_pop) {
       pop = new_pop;
     } else {
-      pop += (max_pop - pop) * growth * 3 + (growth * max_pop) / 10;
+      pop +=
+        (max_pop - pop) * growth * POPULATION_GROWTH_LOGISTIC_FACTOR +
+        growth * max_pop * POPULATION_GROWTH_LOGISTIC_FLAT_FACTOR;
     }
     if (pop > max_pop) {
       pop = max_pop;
     }
   } else if (pop > max_pop) {
-    pop -= 0.05 + (pop - max_pop) / 2;
+    pop -=
+      POPULATION_GROWTH_OVER_MAX_DECAY_FLAT +
+      (pop - max_pop) * POPULATION_GROWTH_OVER_MAX_DECAY_FRACTION;
     if (pop < max_pop) {
       pop = max_pop;
     }
   }
 
-  if (pop < 0.1) {
-    pop = 0.1;
+  if (pop < MIN_POPULATION) {
+    pop = MIN_POPULATION;
   }
   return pop;
 }

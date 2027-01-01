@@ -12,11 +12,14 @@ In progress. Completed slices:
   once, and derives multiply effects exclusively through `computeTechBonuses`.
 - 1.4 Tribute funding: funded installments tracked explicitly and released
   without debiting the payer again.
-- 1.5 Partial: rollback-on-failure mechanism, pre-write validation in
-  `storeResearch`, transactional `storeUserInput`, transactional and serialized
-  `executeNextTurn`.
-- 1.6 Partial: shared star presence guard, defend-only moved to a service, and
-  owner-scoped star queries for treaty attack cancellation.
+- 1.5 Atomic writes and turn hardening: pre-write validation in
+  `storeResearch` and `storeUserInput`, explicit rollback mechanism, governor
+  recomputation inside the unit of work, serialized turn execution with AI
+  planning outside the transaction, one combat persistence transaction, and
+  rollback/retry/concurrency regression tests.
+- 1.6 Star authorization: shared presence guard covers star names, focus,
+  governor changes, defend-only toggling, and deployment orders; treaty attack
+  cancellation and deployment bulk changes use owner-scoped star queries.
 - 1.7 Replay metadata: canonical `RUNTIME_TABLES` tuple shared by replay,
   export, import, and validation; schema-derived column value kinds; reverse
   completeness test; import workflow moved to `exportGame` service; replay
@@ -25,17 +28,31 @@ In progress. Completed slices:
   predicates, weapon-name lookup, queue/credit/ship-output helpers,
   planetary-defense reference stats derived from the schema Battleship design +
   config, and a single defense-ship type/guard.
+- 2.2 Constant migration: upkeep/credit conversion, repair/scrap rates, ground
+  combat, diplomacy, and population growth values moved into `game_config` and
+  consumed through generated constants.
 - 2.3 Terraforming cycle: `estimateTerraformingTurns` moved to
   `terraformingEstimate.ts`, removing the `terraforming -> turnSimulation ->
 planetTurnCore -> terraforming` cycle.
-- 2.4 Partial: `NewGalaxyRequest.mode` added and consumed by the server route;
-  `LandTroopsRequest` reused by server route and client API.
-- 3.4 Partial: shared `registerRoutes()` with explicit test seed-route option;
-  `sendServiceResult()` now preserves `treaty_conflict`; build/move/repeat
-  routes use the shared mapper.
+- 2.4 Partial: `NewGalaxyRequest.mode` consumed by server/client;
+  `LandTroopsRequest` reused; complete tech-category maps derive from
+  `TECH_CATEGORIES`; E2E declares `@mooo/shared` and uses the shared galaxy
+  response contract. Remaining E2E local row-type cleanup.
+- 3.1 Route workflows: queue edits, send cancellation, battle clearing,
+  export/import, and defend-only toggling moved into services.
+- 3.2 Common projections: shared research projection, planet projection,
+  agreement-pair inputs, and AI state loading module (`aiState.ts`).
+- 3.3 Treaty agreement: asset valuation/bundles now live in `treatyAssets.ts`;
+  transfers/finalization in `treatyAgreement.ts`; proposal validation,
+  war-declaration, and accepted-agreement writes share one core.
+- 3.4 Route registration/error mapping: one `registerRoutes()`, explicit
+  seed-route option, shared `treaty_conflict` mapping, and a single queue
+  enqueue helper.
+- 3.5 Orchestrator splits: AI state builder separated, seed scenario
+  construction moved to `seedScenarios.ts`, and ship-production resource
+  deduction split into `shipProductionResources.ts`.
 
-Remaining: 1.5 concurrency/idempotency hardening, 1.6 remaining star mutations,
-2.2 hardcoded constant migration, rest of 2.4, rest of Phase 3, and Phases 4-6.
+Remaining: E2E local row-type cleanup from 2.4 and Phases 4-6 (not started by request).
 
 ## Objective
 

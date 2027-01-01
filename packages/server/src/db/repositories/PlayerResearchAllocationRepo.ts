@@ -7,7 +7,7 @@ import type {
   PlayerCurrentTechLevels,
   TechCategory,
 } from '@mooo/shared';
-import { CATEGORY_CONFIG } from '@mooo/shared';
+import { CATEGORY_CONFIG, createTechCategoryNumberMap } from '@mooo/shared';
 
 function rowToAllocation(row: PlayerResearchAllocationRow): ResearchAlloc {
   return {
@@ -60,7 +60,7 @@ export const PlayerResearchAllocationRepo = {
       [playerId]
     );
     if (!rows[0]) {
-      return { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, sociology: 0 };
+      return createTechCategoryNumberMap();
     }
     return rowToProgress(rows[0] as unknown as PlayerResearchAllocationRow);
   },
@@ -101,7 +101,7 @@ export const PlayerResearchAllocationRepo = {
       [playerId]
     );
     if (!rows[0]) {
-      return { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, sociology: 0 };
+      return createTechCategoryNumberMap();
     }
     const row = rows[0] as unknown as PlayerResearchAllocationRow;
     return {

@@ -57,7 +57,14 @@ describe('POST /api/store_research', () => {
       url: '/api/store_research',
       payload: {
         currentPlayer: 1,
-        allocation: { industry: 40, research: 30, defense: 10, planetology: 10, propulsion: 10 },
+        allocation: {
+          industry: 40,
+          research: 30,
+          defense: 10,
+          planetology: 10,
+          propulsion: 10,
+          sociology: 10,
+        },
       },
     });
     expect(res.statusCode).toBe(200);

@@ -21,6 +21,23 @@ import {
   TREATY_SIGMOID_STEEPNESS,
   TREATY_COUNTER_TARGET_PROBABILITY,
   TREATY_COOLDOWN_TURNS,
+  DIPLOMACY_STANDING_MIN,
+  DIPLOMACY_STANDING_MAX,
+  DIPLOMACY_ALERT_THRESHOLD,
+  DIPLOMACY_CREDIT_STANDING_CAP,
+  DIPLOMACY_CREDIT_STANDING_SLOPE,
+  DIPLOMACY_RESEARCH_STANDING_SLOPE,
+  DIPLOMACY_TECH_STANDING_FALLBACK_DIVISOR,
+  DIPLOMACY_TECH_STANDING_FALLBACK_MIN,
+  DIPLOMACY_TRADE_OFFER_BASE,
+  DIPLOMACY_TRADE_OFFER_SCALE,
+  DIPLOMACY_PASSIVE_DECAY_RATE,
+  DIPLOMACY_TRIBUTE_IMMEDIATE_SHARE,
+  DIPLOMACY_TRIBUTE_BREAK_MULTIPLIER,
+  DIPLOMACY_PLANET_POP_VALUE,
+  DIPLOMACY_PROBABILITY_MIN,
+  DIPLOMACY_PROBABILITY_MAX,
+  DIPLOMACY_JOINT_ATTACK_BONUS,
 } from '../config/generatedConstants.js';
 import { TECH_CATEGORIES } from '../config/generatedConstants.js';
 import { colonyShipCreditValue, ppToCredits } from './credits.js';
@@ -34,13 +51,13 @@ export function round2(n: number): number {
 
 /** Clamp a standing value to [-100, 100]. */
 export function clampStanding(value: number): number {
-  return Math.max(-100, Math.min(100, value));
+  return Math.max(DIPLOMACY_STANDING_MIN, Math.min(DIPLOMACY_STANDING_MAX, value));
 }
 
 /** Derive the diplomatic state label from a numeric standing score. */
 export function stateFromStanding(standing: number): WarState {
   if (standing >= 0) return 'peace';
-  if (standing >= -30) return 'alert';
+  if (standing >= DIPLOMACY_ALERT_THRESHOLD) return 'alert';
   return 'war';
 }
 
@@ -51,7 +68,10 @@ export function stateFromStanding(standing: number): WarState {
  */
 export function standingDeltaFromCredits(amount: number, opponentIncomePerTurn: number): number {
   if (!opponentIncomePerTurn) return 0;
-  return Math.min(10, round2((amount / opponentIncomePerTurn) * 2));
+  return Math.min(
+    DIPLOMACY_CREDIT_STANDING_CAP,
+    round2((amount / opponentIncomePerTurn) * DIPLOMACY_CREDIT_STANDING_SLOPE)
+  );
 }
 
 /**
@@ -61,7 +81,7 @@ export function standingDeltaFromCredits(amount: number, opponentIncomePerTurn: 
  */
 export function standingValueOfCredits(amount: number, incomePerTurn: number): number {
   if (!incomePerTurn) return 0;
-  return round2((amount / incomePerTurn) * 2);
+  return round2((amount / incomePerTurn) * DIPLOMACY_CREDIT_STANDING_SLOPE);
 }
 
 /** Uncapped planning-only standing equivalent of production-point value. */
@@ -79,7 +99,7 @@ export function standingValueOfResearch(
   meanOpponentResearchCost: number
 ): number {
   if (meanOpponentResearchCost <= 0 || researchPoints <= 0) return 0;
-  return round2((2 * researchPoints) / meanOpponentResearchCost);
+  return round2((DIPLOMACY_RESEARCH_STANDING_SLOPE * researchPoints) / meanOpponentResearchCost);
 }
 
 /** Standing delta from research points, using the same value per point as tech gifts. */
@@ -89,16 +109,25 @@ export function standingDeltaFromResearch(
 ): number {
   if (researchPoints <= 0 || meanOpponentResearchCost <= 0) return 0;
   return Math.min(
-    10,
+    DIPLOMACY_CREDIT_STANDING_CAP,
     Math.max(0, standingValueOfResearch(researchPoints, meanOpponentResearchCost))
   );
 }
 
 export function standingDeltaFromTech(techCost: number, meanOpponentResearchCost: number): number {
   if (meanOpponentResearchCost <= 0) {
-    return Math.min(10, Math.max(2, round2(techCost / 20)));
+    return Math.min(
+      DIPLOMACY_CREDIT_STANDING_CAP,
+      Math.max(
+        DIPLOMACY_TECH_STANDING_FALLBACK_MIN,
+        round2(techCost / DIPLOMACY_TECH_STANDING_FALLBACK_DIVISOR)
+      )
+    );
   }
-  return Math.min(10, Math.max(0, round2((2 * techCost) / meanOpponentResearchCost)));
+  return Math.min(
+    DIPLOMACY_CREDIT_STANDING_CAP,
+    Math.max(0, round2((DIPLOMACY_RESEARCH_STANDING_SLOPE * techCost) / meanOpponentResearchCost))
+  );
 }
 
 /**
@@ -153,7 +182,8 @@ export function computeTradeStandingDelta(
   standing: number,
   meanOpponentResearchCost: number
 ): number {
-  const requiredOfferTechRP = ((150 - standing) / 100) * askedTechCost;
+  const requiredOfferTechRP =
+    ((DIPLOMACY_TRADE_OFFER_BASE - standing) / DIPLOMACY_TRADE_OFFER_SCALE) * askedTechCost;
   const effectiveCost = offeredTechCost - requiredOfferTechRP;
   return standingDeltaFromTech(effectiveCost, meanOpponentResearchCost);
 }
@@ -170,12 +200,12 @@ export function combatStandingPenalty(myPp: number, income: number): number {
 
 /** Bonus for attacking a common enemy: +3 per battle. */
 export function jointAttackBonus(): number {
-  return 3;
+  return DIPLOMACY_JOINT_ATTACK_BONUS;
 }
 
 /** Passive decay toward 0 — 1% per turn. */
 export function passiveDecay(standing: number): number {
-  return round2(standing * 0.99);
+  return round2(standing * DIPLOMACY_PASSIVE_DECAY_RATE);
 }
 
 /**
@@ -205,7 +235,7 @@ export function computeTributeStandingSplit(
 ): { immediateDelta: number; perTurnDelta: number; totalDelta: number; perTurnCredits: number } {
   const totalAmount = amountPerTurn * duration;
   const totalDelta = standingDeltaFromCredits(totalAmount, opponentIncome);
-  const immediateDelta = round2(totalDelta * 0.3);
+  const immediateDelta = round2(totalDelta * DIPLOMACY_TRIBUTE_IMMEDIATE_SHARE);
   const remainingCents = Math.round(round2(totalDelta - immediateDelta) * 100);
   const perTurnDelta = Math.floor(remainingCents / duration) / 100;
   // Remainder goes to last turn (remaining70 - perTurnDelta * duration), computed at application time.
@@ -237,7 +267,7 @@ export function computeTributeLastTurnRemainder(
  */
 export function computeTributeBreakPenalty(standingAppliedSoFar: number): number {
   if (standingAppliedSoFar === 0) return 0;
-  return round2(-2 * standingAppliedSoFar);
+  return round2(-DIPLOMACY_TRIBUTE_BREAK_MULTIPLIER * standingAppliedSoFar);
 }
 
 /**
@@ -337,7 +367,7 @@ export function treatyAcceptanceProbability(
   const threshold = getTreatyThreshold(treatyType, thresholdFactor);
   const z = TREATY_SIGMOID_STEEPNESS * (standing - threshold);
   const prob = 1 / (1 + Math.exp(-z));
-  return Math.max(0.01, Math.min(0.99, prob));
+  return Math.max(DIPLOMACY_PROBABILITY_MIN, Math.min(DIPLOMACY_PROBABILITY_MAX, prob));
 }
 
 /** Normalize a sweetener payload to positive integer credits and unique IDs. */
@@ -402,7 +432,10 @@ export function treatyStandingForProbability(
   treatyType: TreatyType,
   thresholdFactor = 1
 ): number {
-  const clamped = Math.max(0.01, Math.min(0.99, probability));
+  const clamped = Math.max(
+    DIPLOMACY_PROBABILITY_MIN,
+    Math.min(DIPLOMACY_PROBABILITY_MAX, probability)
+  );
   const logit = Math.log(clamped / (1 - clamped));
   const raw = getTreatyThreshold(treatyType, thresholdFactor) + logit / TREATY_SIGMOID_STEEPNESS;
   return Math.ceil(raw * 100 - 1e-9) / 100;
@@ -545,7 +578,7 @@ export function counterOfferAcceptanceProbability(
   const margin = round2(budget - (requestedValue - offeredValue));
   const z = TREATY_SIGMOID_STEEPNESS * margin;
   const prob = 1 / (1 + Math.exp(-z));
-  return Math.max(0.01, Math.min(0.99, prob));
+  return Math.max(DIPLOMACY_PROBABILITY_MIN, Math.min(DIPLOMACY_PROBABILITY_MAX, prob));
 }
 
 /** Roll whether the AI accepts a counter-offer. */
@@ -577,7 +610,9 @@ export function planetCompensationValue(
   recipientIncome: number,
   special: string | null = 'none'
 ): number {
-  const base = standingDeltaFromCredits(colonyShipCreditValue(), recipientIncome) + 10 * population;
+  const base =
+    standingDeltaFromCredits(colonyShipCreditValue(), recipientIncome) +
+    DIPLOMACY_PLANET_POP_VALUE * population;
   return round2(base * getPlanetSpecialMultiplier(special));
 }
 
@@ -591,8 +626,11 @@ export function creditsForStandingDelta(
   recipientIncomePerTurn: number
 ): number | null {
   if (desiredDelta <= 0) return 0;
-  if (desiredDelta > 10 || recipientIncomePerTurn <= 0) return null;
-  let amount = Math.max(1, Math.ceil((desiredDelta * recipientIncomePerTurn) / 2));
+  if (desiredDelta > DIPLOMACY_CREDIT_STANDING_CAP || recipientIncomePerTurn <= 0) return null;
+  let amount = Math.max(
+    1,
+    Math.ceil((desiredDelta * recipientIncomePerTurn) / DIPLOMACY_CREDIT_STANDING_SLOPE)
+  );
   while (standingDeltaFromCredits(amount, recipientIncomePerTurn) < desiredDelta) {
     amount++;
   }

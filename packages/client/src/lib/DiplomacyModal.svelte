@@ -22,6 +22,8 @@
     getTreatyBreakingPenalty,
     TREATY_BREAKING_PENALTY,
     treatyProposalCooldownRemaining,
+    stateFromStanding,
+    createTechCategoryNumberMap,
   } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore } from '../stores/gameStore.js';
@@ -119,14 +121,7 @@
     const wantedTech = opponentOwnedTechs.find((t) => String(t.id) === String(tradeWanted));
     const offeredTech = unsharedTechs.find((t) => String(t.id) === String(tradeOffered));
     if (!wantedTech || !offeredTech || !researchedTechs.length) return null;
-    const maxLevels: PlayerMaxTechLevels = {
-      industry: 0,
-      research: 0,
-      defense: 0,
-      planetology: 0,
-      propulsion: 0,
-      sociology: 0,
-    };
+    const maxLevels: PlayerMaxTechLevels = createTechCategoryNumberMap();
     for (const t of researchedTechs) {
       maxLevels[t.category] = Math.max(maxLevels[t.category] ?? 0, t.level);
     }
@@ -141,7 +136,7 @@
     };
   });
 
-  const atWar = $derived(stand < -30);
+  const atWar = $derived(stateFromStanding(stand) === 'war');
   const canTrade = $derived(!!tradePreview && !atWar && !trading && !gameOver);
 
   // Tribute state
@@ -571,7 +566,7 @@
   function getStateColor(s: number) {
     if (s >= 30) return '#3fb950';
     if (s >= 0) return '#58a6ff';
-    if (s >= -30) return '#d29922';
+    if (stateFromStanding(s) !== 'war') return '#d29922';
     return '#f85149';
   }
 </script>

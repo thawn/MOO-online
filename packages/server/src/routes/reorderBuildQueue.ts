@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { ReorderBuildQueueRequest, ReorderBuildQueueResponse } from '@mooo/shared';
-import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
-import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
+import { reorderBuildQueue } from '../services/reorderBuildQueue.js';
+import { sendServiceResult } from './helpers.js';
 
 export async function reorderBuildQueueRoute(app: FastifyInstance) {
   app.post<{ Body: ReorderBuildQueueRequest }>(
@@ -25,30 +25,10 @@ export async function reorderBuildQueueRoute(app: FastifyInstance) {
         return reply.status(400).send({ message: 'ordered_ids must contain positive integers' });
       }
 
-      // Verify the player owns at least one planet at this star
-      const planetsAtStar = await PlanetsRepo.getByStarId(star_id);
-      const ownedPlanet = planetsAtStar.find((p) => p.owner_id === currentPlayer);
-      if (!ownedPlanet) {
-        return reply.status(403).send({ message: 'Not authorized to modify this build queue' });
-      }
-
-      // Verify all items belong to the player's owned planets at this star
-      const currentQueue = await ShipBuildQueueRepo.getByStar(star_id, currentPlayer);
-      const currentIds = new Set(currentQueue.map((item) => item.id));
-      const orderedSet = new Set(ordered_ids);
-      if (
-        ordered_ids.length !== currentQueue.length ||
-        ![...orderedSet].every((id) => currentIds.has(id))
-      ) {
-        return reply
-          .status(400)
-          .send({ message: 'ordered_ids must contain exactly the current queue item IDs' });
-      }
-
-      await ShipBuildQueueRepo.setPositions(ordered_ids);
-
-      const response: ReorderBuildQueueResponse = { message: 'Build queue reordered' };
-      return reply.send(response);
+      const result = await reorderBuildQueue(currentPlayer, star_id, ordered_ids);
+      return sendServiceResult(reply, result, (): ReorderBuildQueueResponse => ({
+        message: 'Build queue reordered',
+      }));
     }
   );
 }

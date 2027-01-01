@@ -9,7 +9,10 @@ function defaultControlForIndex(index: number): PlayerControlOption {
  * New slots default to Human for player 1 and AI Medium for the rest.
  * At most one slot may be Human; later duplicates fall back to the slot default.
  */
-export function ensureDifficultySelectionsLogic(playerCount: number, current: string[]): string[] {
+export function ensureDifficultySelectionsLogic(
+  playerCount: number,
+  current: string[]
+): PlayerControlOption[] {
   const next = current.slice(0, playerCount);
   while (next.length < playerCount) {
     next.push(defaultControlForIndex(next.length));

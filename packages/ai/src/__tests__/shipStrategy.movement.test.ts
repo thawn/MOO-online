@@ -173,16 +173,45 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
         defense: 20,
         planetology: 20,
         propulsion: 20,
+        sociology: 20,
         focus: 'industry',
         lockedCategories: '',
       },
-      progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-      currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-      maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
+      progress: {
+        industry: 0,
+        research: 0,
+        defense: 0,
+        planetology: 0,
+        propulsion: 0,
+        sociology: 0,
+      },
+      currentLevels: {
+        industry: 0,
+        research: 0,
+        defense: 0,
+        planetology: 0,
+        propulsion: 0,
+        sociology: 0,
+      },
+      maxLevels: {
+        industry: 1,
+        research: 1,
+        defense: 1,
+        planetology: 1,
+        propulsion: 1,
+        sociology: 1,
+      },
       researchedTechIds: [],
       researchedTechNames: [],
       visibleTechs: [],
-      categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
+      categoryTechs: {
+        industry: [],
+        research: [],
+        defense: [],
+        planetology: [],
+        propulsion: [],
+        sociology: [],
+      },
       completedTechs: [],
     },
     shipDesigns: [],
@@ -708,7 +737,7 @@ describe('getMovementActions — invasion targets at same star', () => {
       exploredStarIds: [1, 2, 3],
       research: {
         ...base.research,
-        maxLevels: { ...base.research.maxLevels, propulsion: 4 },
+        maxLevels: { ...base.research.maxLevels, propulsion: 4, sociology: 4 },
       },
       ships: [
         {
@@ -765,7 +794,7 @@ describe('getMovementActions — invasion targets at same star', () => {
       exploredStarIds: [1, 2, 3],
       research: {
         ...base.research,
-        maxLevels: { ...base.research.maxLevels, propulsion: 4 },
+        maxLevels: { ...base.research.maxLevels, propulsion: 4, sociology: 4 },
       },
       ships: [
         {

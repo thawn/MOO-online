@@ -4,6 +4,7 @@ import { TechRepo } from '../../db/repositories/TechRepo.js';
 import { PlayerResearchAllocationRepo } from '../../db/repositories/PlayerResearchAllocationRepo.js';
 import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
 import { grantTechsToPlayer } from '../techEffects.js';
+import { buildJointResearchPairsFromAll } from '../agreementInputs.js';
 import {
   applyTurnForPlayer,
   computeEmpireResearchBreakdown,
@@ -74,9 +75,7 @@ export async function processResearch(
 ): Promise<ResearchTurnResult> {
   let playerCompletedTechs: CompletedTechInfo[] = [];
   const allPlanets = await PlanetsRepo.getAll();
-  const jointPairs = (await TreatiesRepo.getAll())
-    .filter((treaty) => treaty.jointResearchActive)
-    .map(({ player1Id, player2Id }) => ({ player1Id, player2Id }));
+  const jointPairs = buildJointResearchPairsFromAll(await TreatiesRepo.getAll());
   const techBonusesByPlayer = new Map(
     players.map((player) => [player.id, playerTechData.get(player.id)?.techBonuses ?? {}])
   );

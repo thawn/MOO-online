@@ -2,12 +2,9 @@ import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import {
   canInitiateDiplomacy,
-  canOfferTreaty,
   clampStanding,
   computeSweetenerValue,
   getPlayerTreatyThresholdFactor,
-  getTreatyBreakingPenalty,
-  getTreatyFormationBonus,
   getTreatyGoodwillTarget,
   normalizeSweeteners,
   round2,
@@ -27,15 +24,14 @@ import type { ServiceResult } from './types.js';
 import { ok, fail } from './types.js';
 import { loadDiplomaticPair } from './diplomacyGuards.js';
 import {
-  applySweeteners,
   buildSweetenerBundleFromAssets,
+  finalizeAcceptedAgreement,
   isValidCounterTreaty,
   listProposerAssets,
+  treatyProposalError,
   validateSweeteners,
   type ProposerAssetDetails,
 } from './treatyNegotiation.js';
-import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
-import { pool } from '../db/connection.js';
 
 function toProposerAssets(assets: ProposerAssetDetails): ProposerAssets {
   return {
@@ -189,7 +185,7 @@ export async function getTreatyNegotiationContext(
   });
 }
 
-/** Shared accepted-offer application: preserves existing formation/penalty behavior. */
+/** Shared accepted-offer application: uses formation policy and no recipient sweeteners. */
 async function applyAcceptedOffer(
   currentPlayerId: number,
   opponentId: number,
@@ -197,59 +193,17 @@ async function applyAcceptedOffer(
   sweetenersInput: TreatySweeteners,
   currentTurn: number
 ): Promise<ServiceResult<OfferTreatyData>> {
-  const sweeteners = normalizeSweeteners(sweetenersInput);
-  const createdTurn = currentTurn + 1;
-
-  const applied = await withTransaction(pool as unknown as PoolWithTransactions, async () => {
-    const existingTreaty = await TreatiesRepo.getPlayerTreaty(currentPlayerId, opponentId);
-    await TreatiesRepo.createOrReplace(
-      currentPlayerId,
-      opponentId,
-      treatyType,
-      createdTurn,
-      currentTurn + 1
-    );
-
-    let formationBonus = 0;
-    if (treatyType !== 'war') {
-      formationBonus = getTreatyFormationBonus(treatyType);
-      if (formationBonus > 0) {
-        await DiplomaticStatesRepo.modifyStanding(currentPlayerId, opponentId, formationBonus);
-        await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayerId, formationBonus);
-      }
-    } else {
-      const oppStandingTowardPlayer = await DiplomaticStatesRepo.getStanding(
-        opponentId,
-        currentPlayerId
-      );
-      const warPenalty = -Math.max(0, Math.floor((oppStandingTowardPlayer + 50) / 2));
-      if (warPenalty < 0) {
-        await DiplomaticStatesRepo.modifyStanding(currentPlayerId, opponentId, warPenalty);
-        await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayerId, warPenalty);
-      }
-      if (existingTreaty?.tradeActive) {
-        const tradePenalty = getTreatyBreakingPenalty('trade');
-        await DiplomaticStatesRepo.modifyStanding(currentPlayerId, opponentId, tradePenalty);
-        await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayerId, tradePenalty);
-      }
-      if (existingTreaty?.jointResearchActive) {
-        const researchPenalty = getTreatyBreakingPenalty('joint_research');
-        await DiplomaticStatesRepo.modifyStanding(currentPlayerId, opponentId, researchPenalty);
-        await DiplomaticStatesRepo.modifyStanding(opponentId, currentPlayerId, researchPenalty);
-      }
-    }
-
-    let sweetenerValue = 0;
-    if (treatyType !== 'war') {
-      sweetenerValue = await applySweeteners(currentPlayerId, opponentId, sweeteners, createdTurn);
-    }
-    return { formationBonus, sweetenerValue };
+  const result = await finalizeAcceptedAgreement(currentPlayerId, opponentId, treatyType, {
+    sweeteners: sweetenersInput,
+    combatPolicy: 'formation',
+    allowRecipientSweeteners: false,
+    currentTurn,
   });
-
+  if (!result.ok) return result;
   return ok({
     accepted: true,
     treatyType,
-    standingDelta: round2(applied.formationBonus + applied.sweetenerValue),
+    standingDelta: round2(result.data.formationBonus + result.data.sweetenerValue),
   });
 }
 
@@ -288,15 +242,8 @@ export async function offerTreaty(
   }
 
   const existingTreaty = await TreatiesRepo.getPlayerTreaty(currentPlayerId, opponentId);
-  if (treatyType === 'trade' && existingTreaty?.tradeActive) {
-    return fail(400, 'Trade agreement already active');
-  }
-  if (treatyType === 'joint_research' && existingTreaty?.jointResearchActive) {
-    return fail(400, 'Joint research agreement already active');
-  }
-  if (!canOfferTreaty(existingTreaty?.treatyType, treatyType)) {
-    return fail(400, 'Cannot offer this treaty type given the current diplomatic state');
-  }
+  const proposalError = treatyProposalError(existingTreaty, treatyType);
+  if (proposalError) return fail(400, proposalError);
 
   const sweeteners = normalizeSweeteners(treatyType === 'war' ? null : sweetenersInput);
   let assets: ProposerAssetDetails | null = null;
@@ -373,15 +320,8 @@ export async function acceptTreatyCounterOffer(
   }
 
   const existingTreaty = await TreatiesRepo.getPlayerTreaty(currentPlayerId, opponentId);
-  if (treatyType === 'trade' && existingTreaty?.tradeActive) {
-    return fail(400, 'Trade agreement already active');
-  }
-  if (treatyType === 'joint_research' && existingTreaty?.jointResearchActive) {
-    return fail(400, 'Joint research agreement already active');
-  }
-  if (!canOfferTreaty(existingTreaty?.treatyType, treatyType)) {
-    return fail(400, 'Cannot offer this treaty type given the current diplomatic state');
-  }
+  const proposalError = treatyProposalError(existingTreaty, treatyType);
+  if (proposalError) return fail(400, proposalError);
 
   const sweeteners = normalizeSweeteners(sweetenersInput);
   const assets = await listProposerAssets(currentPlayerId, opponentId);

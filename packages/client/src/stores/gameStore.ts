@@ -1,4 +1,5 @@
 import { writable, derived } from 'svelte/store';
+import { createTechCategoryNumberMap, createTechCategoryRecord } from '@mooo/shared';
 import type {
   BattleReport,
   ApiResearchState,
@@ -9,6 +10,7 @@ import type {
   TreatyBreakEvent,
   CounterTreatyOffer,
   ResolveTreatyOfferRequest,
+  PlayerControlOption,
 } from '@mooo/shared';
 import {
   clampStanding,
@@ -194,7 +196,7 @@ function createGameStore() {
       speciesNames?: string[],
       galaxyAge?: string,
       avgPlanetsPerStar?: number,
-      difficulties?: string[],
+      difficulties?: PlayerControlOption[],
       mode?: string
     ) {
       clearPendingInput();
@@ -522,36 +524,18 @@ const emptyResearch: ApiResearchState = {
   points: 0,
   researchPerTurn: 0,
   allocation: {
-    industry: 20,
-    research: 20,
-    defense: 20,
-    planetology: 20,
-    propulsion: 20,
+    ...createTechCategoryNumberMap(20),
     sociology: 0,
     focus: 'industry' as import('@mooo/shared').TechCategory,
     lockedCategories: '',
   },
-  progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, sociology: 0 },
-  currentLevels: {
-    industry: 0,
-    research: 0,
-    defense: 0,
-    planetology: 0,
-    propulsion: 0,
-    sociology: 0,
-  },
-  maxLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0, sociology: 0 },
+  progress: createTechCategoryNumberMap(),
+  currentLevels: createTechCategoryNumberMap(),
+  maxLevels: createTechCategoryNumberMap(),
   researchedTechIds: [],
   researchedTechNames: [],
   visibleTechs: [],
-  categoryTechs: {
-    industry: [],
-    research: [],
-    defense: [],
-    planetology: [],
-    propulsion: [],
-    sociology: [],
-  },
+  categoryTechs: createTechCategoryRecord(() => []),
   completedTechs: [],
 };
 export const researchState = derived(

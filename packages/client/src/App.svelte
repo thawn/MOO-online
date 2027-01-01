@@ -182,7 +182,7 @@
     })()
   );
   let selectedSpecies = $state<string[]>([]);
-  let selectedDifficulties = $state<string[]>([]);
+  let selectedDifficulties = $state<import('@mooo/shared').PlayerControlOption[]>([]);
 
   // Ship movement & deployment
   const movingShipId = $derived($activeShipMove?.shipId ?? null);
@@ -973,7 +973,7 @@
     stars: number;
     players: number;
     speciesNames?: string[];
-    difficulties?: string[];
+    difficulties?: import('@mooo/shared').PlayerControlOption[];
     galaxyAge?: string;
     avgPlanets?: number;
     mode?: 'combat_arena' | 'advanced_empire';
