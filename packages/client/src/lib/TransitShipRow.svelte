@@ -5,7 +5,7 @@
   import InlineRename from './InlineRename.svelte';
   import WarpStatusBadges from './WarpStatusBadges.svelte';
   import { REDIRECT_BLOCKED_TITLE } from './warpStatus.js';
-  import { queueShipUpdate } from '../stores/gameStore.js';
+  import { queueShipUpdate } from '../stores/pendingInput.js';
   import { startShipMove } from '../stores/shipMoveState.js';
 
   interface Props {

@@ -1,5 +1,5 @@
 import { api } from '../api/client.js';
-import { gameStore } from '../stores/gameStore.js';
+import { reloadGameData } from './app/gameController.js';
 import { decodeEmpireChoice, decodeSystemChoice } from './governorFocus.js';
 
 export async function setPlanetGovernor(
@@ -11,7 +11,7 @@ export async function setPlanetGovernor(
     currentPlayer,
     planets: { [planetId]: { governor } },
   });
-  await gameStore.load(currentPlayer);
+  await reloadGameData(currentPlayer);
 }
 
 export async function setSystemGovernor(
@@ -23,7 +23,7 @@ export async function setSystemGovernor(
     currentPlayer,
     stars: { [starId]: { governor } },
   });
-  await gameStore.load(currentPlayer);
+  await reloadGameData(currentPlayer);
 }
 
 export async function setSystemFocusOrGovernor(
@@ -35,7 +35,7 @@ export async function setSystemFocusOrGovernor(
     currentPlayer,
     stars: { [starId]: decodeSystemChoice(value) },
   });
-  await gameStore.load(currentPlayer);
+  await reloadGameData(currentPlayer);
 }
 
 export async function setEmpireGovernor(currentPlayer: number, governor: string): Promise<void> {
@@ -43,7 +43,7 @@ export async function setEmpireGovernor(currentPlayer: number, governor: string)
     currentPlayer,
     players: { [currentPlayer]: { empire_governor: governor } },
   });
-  await gameStore.load(currentPlayer);
+  await reloadGameData(currentPlayer);
 }
 
 export async function setEmpireFocusOrGovernor(
@@ -54,7 +54,7 @@ export async function setEmpireFocusOrGovernor(
     currentPlayer,
     players: { [currentPlayer]: decodeEmpireChoice(value) },
   });
-  await gameStore.load(currentPlayer);
+  await reloadGameData(currentPlayer);
 }
 
 export async function setPlanetDefenseTarget(
@@ -66,7 +66,7 @@ export async function setPlanetDefenseTarget(
     currentPlayer,
     planets: { [planetId]: { governor_defense_target: target } },
   });
-  await gameStore.load(currentPlayer);
+  await reloadGameData(currentPlayer);
 }
 
 export async function setSystemDefenseTarget(
@@ -78,7 +78,7 @@ export async function setSystemDefenseTarget(
     currentPlayer,
     stars: { [starId]: { governor_defense_target: target } },
   });
-  await gameStore.load(currentPlayer);
+  await reloadGameData(currentPlayer);
 }
 
 export async function setEmpireDefenseTarget(currentPlayer: number, target: number): Promise<void> {
@@ -86,5 +86,5 @@ export async function setEmpireDefenseTarget(currentPlayer: number, target: numb
     currentPlayer,
     players: { [currentPlayer]: { empire_governor_defense_target: target } },
   });
-  await gameStore.load(currentPlayer);
+  await reloadGameData(currentPlayer);
 }

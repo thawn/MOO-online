@@ -40,6 +40,7 @@ export interface WasteCx {
     shipComponents: ShipComponent[];
   };
   researchState: ApiResearchState;
+  techBonuses: Record<string, number>;
 
   gameStoreLoad: (playerId: number) => Promise<void>;
   gameStoreEndTurn: (playerId: number) => Promise<void>;
@@ -62,6 +63,7 @@ export async function handleEndTurn(ctx: WasteCx) {
     planetSpecials: ctx.gameConfig.planetSpecials,
     buildQueues: ctx.gameConfig.shipBuildQueues,
     researchState: ctx.researchState,
+    techBonuses: ctx.techBonuses,
     hullSizes: ctx.gameConfig.hullSizes,
     shipComponents: ctx.gameConfig.shipComponents,
     planetAllocations: ctx.planetAllocations,
@@ -208,6 +210,7 @@ export function refreshWasteWarnings(ctx: WasteCx) {
     planetSpecials: ctx.gameConfig.planetSpecials,
     buildQueues: ctx.gameConfig.shipBuildQueues,
     researchState: ctx.researchState,
+    techBonuses: ctx.techBonuses,
     hullSizes: ctx.gameConfig.hullSizes,
     shipComponents: ctx.gameConfig.shipComponents,
     planetAllocations: ctx.planetAllocations,

@@ -3,7 +3,6 @@
   import { Check, Circle, Lock, RotateCw, X } from '@lucide/svelte';
   import Icon from './Icon.svelte';
   import { api } from '../api/client.js';
-  import { gameStore } from '../stores/gameStore.js';
   import Modal from './Modal.svelte';
   import { runGameAction } from './actions.js';
 

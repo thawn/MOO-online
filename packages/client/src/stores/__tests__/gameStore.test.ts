@@ -43,19 +43,21 @@ vi.mock('../../api/client.js', () => ({
 }));
 
 import {
-  gameStore,
+  gameState,
+  battles,
   ownedPlanets,
   exploredPlanets,
+  pendingTreatyOffers,
+} from '../gameState.js';
+import {
   getPendingInput,
   pendingPlanetUpdates,
   queuePlanetUpdate,
   queueStarUpdate,
   queueShipUpdate,
-  selectPlanet,
-  getSelectedPlanetForStar,
-  researchState,
-  pendingTreatyOffers,
-} from '../gameStore.js';
+} from '../pendingInput.js';
+import { selectPlanet, getSelectedPlanetForStar, markBattleRead } from '../localViewState.js';
+import { loadGame, endTurn, newGalaxy, resolveTreatyOffer } from '../../lib/app/gameController.js';
 import { api } from '../../api/client.js';
 import type { GameStateResponse, PlanetWithStats } from '@mooo/shared';
 
@@ -195,7 +197,7 @@ describe('ownedPlanets derived store', () => {
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
       makeGameState({ '1': makePlanet(1, 5) })
     );
-    await gameStore.load(1);
+    await loadGame(1);
     expect(get(ownedPlanets)).toHaveLength(1);
     expect(get(ownedPlanets)[0].population).toBe(5);
   });
@@ -205,14 +207,14 @@ describe('ownedPlanets derived store', () => {
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
       makeGameState({ '1': makePlanet(1, 5, { industryResources: 80, ecoResources: 20 }) })
     );
-    await gameStore.load(1);
+    await loadGame(1);
     expect(get(ownedPlanets)[0].population).toBe(5);
 
     // End turn: server returns updated population and slider values
     vi.mocked(api.nextTurn).mockResolvedValueOnce(
       makeGameState({ '1': makePlanet(1, 6, { industryResources: 60, ecoResources: 40 }) })
     );
-    await gameStore.endTurn(1);
+    await endTurn(1);
 
     const planets = get(ownedPlanets);
     expect(planets).toHaveLength(1);
@@ -225,13 +227,13 @@ describe('ownedPlanets derived store', () => {
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
       makeGameState({ '1': makePlanet(1, 5), '2': makePlanet(2, 3) })
     );
-    await gameStore.load(1);
+    await loadGame(1);
     expect(get(ownedPlanets)).toHaveLength(2);
 
     vi.mocked(api.nextTurn).mockResolvedValueOnce(
       makeGameState({ '1': makePlanet(1, 6), '2': makePlanet(2, 4) })
     );
-    await gameStore.endTurn(1);
+    await endTurn(1);
 
     const planets = get(ownedPlanets);
     expect(planets.find((p) => p.id === 1)!.population).toBe(6);
@@ -246,13 +248,13 @@ describe('exploredPlanets derived store', () => {
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
       makeGameState({}, { '10': { ...explored, pollution: 0 } })
     );
-    await gameStore.load(1);
+    await loadGame(1);
     expect(get(exploredPlanets)[0].pollution).toBe(0);
 
     vi.mocked(api.nextTurn).mockResolvedValueOnce(
       makeGameState({}, { '10': { ...explored, pollution: 5 } })
     );
-    await gameStore.endTurn(1);
+    await endTurn(1);
     expect(get(exploredPlanets)[0].pollution).toBe(5);
   });
 });
@@ -265,7 +267,7 @@ describe('pending ship input normalization', () => {
 
   it('preserves boolean ship updates from localStorage when ending turn', async () => {
     vi.mocked(api.getPlayerGameData).mockResolvedValue(makeGameState({}));
-    await gameStore.load(1);
+    await loadGame(1);
     localStorage.setItem(
       'mooo_pending_input',
       JSON.stringify({
@@ -274,7 +276,7 @@ describe('pending ship input normalization', () => {
     );
     vi.mocked(api.nextTurn).mockResolvedValueOnce(makeGameState({}));
 
-    await gameStore.endTurn(1);
+    await endTurn(1);
 
     expect(api.storeUserInput).toHaveBeenCalledWith({
       currentPlayer: 1,
@@ -293,7 +295,7 @@ describe('pending input game identity', () => {
   async function load(gameId: number, turn = 0, playerId = 1) {
     const state = { ...makeGameState({}), gameId, turn };
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(state);
-    await gameStore.load(playerId);
+    await loadGame(playerId);
   }
 
   it('retains queued orders when reloading the same game, player and turn', async () => {
@@ -330,7 +332,7 @@ describe('pending input game identity', () => {
     queuePlanetUpdate(97, 'name', 'Home');
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce({ ...makeGameState({}), gameId: 101 });
     vi.mocked(api.nextTurn).mockResolvedValueOnce({ ...makeGameState({}), gameId: 101, turn: 1 });
-    await gameStore.endTurn(1);
+    await endTurn(1);
     expect(api.storeUserInput).not.toHaveBeenCalled();
     expect(getPendingInput()).toEqual({});
   });
@@ -365,7 +367,7 @@ describe('pending input game identity', () => {
       throw new Error('Storage unavailable');
     });
     try {
-      await expect(gameStore.endTurn(1)).rejects.toThrow('Unable to verify pending input context');
+      await expect(endTurn(1)).rejects.toThrow('Unable to verify pending input context');
       expect(api.storeUserInput).not.toHaveBeenCalled();
       expect(api.nextTurn).not.toHaveBeenCalled();
     } finally {
@@ -530,7 +532,7 @@ describe('battle read state preservation', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     api.getPlayerGameData.mockResolvedValueOnce(makeGameState({}));
-    await gameStore.load(1);
+    await loadGame(1);
   });
 
   function makeBattle(dbRowId: number, starName = 'Alpha') {
@@ -565,40 +567,40 @@ describe('battle read state preservation', () => {
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
       makeState([makeBattle(1), makeBattle(2)])
     );
-    await gameStore.load(1);
-    expect(get(gameStore)?.battles).toHaveLength(2);
+    await loadGame(1);
+    expect(get(battles)).toHaveLength(2);
 
     // Mark battle 1 as read
-    gameStore.markBattleRead(1);
-    const before = get(gameStore)?.battles;
+    markBattleRead(1);
+    const before = get(battles);
     expect(before?.[0].read).toBe(true);
-    expect(before?.[1].read).toBe(false);
+    expect(before?.[1].read).toBeFalsy();
 
     // Reload — should preserve read state
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
       makeState([makeBattle(1), makeBattle(2)])
     );
-    await gameStore.load(1);
+    await loadGame(1);
 
-    const after = get(gameStore)?.battles;
+    const after = get(battles);
     expect(after?.[0].read).toBe(true);
-    expect(after?.[1].read).toBe(false);
+    expect(after?.[1].read).toBeFalsy();
   });
 
   it('drops read state for battles removed from DB after load()', async () => {
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
       makeState([makeBattle(1), makeBattle(2)])
     );
-    await gameStore.load(1);
+    await loadGame(1);
 
-    gameStore.markBattleRead(1);
-    gameStore.markBattleRead(2);
+    markBattleRead(1);
+    markBattleRead(2);
 
     // Reload — battle 2 removed (cleared by user)
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(makeState([makeBattle(1)]));
-    await gameStore.load(1);
+    await loadGame(1);
 
-    const after = get(gameStore)?.battles;
+    const after = get(battles);
     expect(after).toHaveLength(1);
     expect(after?.[0].dbRowId).toBe(1);
     expect(after?.[0].read).toBe(true);
@@ -606,35 +608,35 @@ describe('battle read state preservation', () => {
 
   it('new battles from endTurn are unread (server deletes all old battles)', async () => {
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(makeState([makeBattle(1)]));
-    await gameStore.load(1);
+    await loadGame(1);
 
-    gameStore.markBattleRead(1);
+    markBattleRead(1);
 
     // endTurn — battle 1 is gone (server clears all), battle 3 is new
     vi.mocked(api.nextTurn).mockResolvedValueOnce(makeState([makeBattle(3, 'Beta')]));
-    await gameStore.endTurn(1);
+    await endTurn(1);
 
-    const after = get(gameStore)?.battles;
+    const after = get(battles);
     expect(after).toHaveLength(1);
     expect(after?.[0].dbRowId).toBe(3);
-    expect(after?.[0].read).toBe(false);
+    expect(after?.[0].read).toBeFalsy();
   });
 
   it('marks all battles as read and preserves across load()', async () => {
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
       makeState([makeBattle(1), makeBattle(2), makeBattle(3)])
     );
-    await gameStore.load(1);
+    await loadGame(1);
 
-    [1, 2, 3].forEach((id) => gameStore.markBattleRead(id));
-    expect(get(gameStore)?.battles?.every((b) => b.read === true)).toBe(true);
+    [1, 2, 3].forEach((id) => markBattleRead(id));
+    expect(get(battles)?.every((b) => b.read === true)).toBe(true);
 
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
       makeState([makeBattle(1), makeBattle(2), makeBattle(3)])
     );
-    await gameStore.load(1);
+    await loadGame(1);
 
-    expect(get(gameStore)?.battles?.every((b) => b.read === true)).toBe(true);
+    expect(get(battles)?.every((b) => b.read === true)).toBe(true);
   });
 
   it('preserves observed and partialObservation flags after load()', async () => {
@@ -644,17 +646,17 @@ describe('battle read state preservation', () => {
         { ...makeBattle(2), observed: true, partialObservation: false },
       ])
     );
-    await gameStore.load(1);
+    await loadGame(1);
 
     // Both observed flags should be present
-    const battles = get(gameStore)?.battles;
-    expect(battles?.[0].observed).toBe(true);
-    expect(battles?.[0].partialObservation).toBe(true);
-    expect(battles?.[1].observed).toBe(true);
-    expect(battles?.[1].partialObservation).toBe(false);
+    const battleList = get(battles);
+    expect(battleList?.[0].observed).toBe(true);
+    expect(battleList?.[0].partialObservation).toBe(true);
+    expect(battleList?.[1].observed).toBe(true);
+    expect(battleList?.[1].partialObservation).toBe(false);
 
     // Mark battle 1 as read
-    gameStore.markBattleRead(1);
+    markBattleRead(1);
 
     // Reload — should preserve both read and observed flags
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(
@@ -663,15 +665,15 @@ describe('battle read state preservation', () => {
         { ...makeBattle(2), observed: true, partialObservation: false },
       ])
     );
-    await gameStore.load(1);
+    await loadGame(1);
 
-    const after = get(gameStore)?.battles;
+    const after = get(battles);
     expect(after?.[0].observed).toBe(true);
     expect(after?.[0].partialObservation).toBe(true);
     expect(after?.[0].read).toBe(true);
     expect(after?.[1].observed).toBe(true);
     expect(after?.[1].partialObservation).toBe(false);
-    expect(after?.[1].read).toBe(false);
+    expect(after?.[1].read).toBeFalsy();
   });
 });
 
@@ -700,14 +702,14 @@ describe('pending treaty offers', () => {
       },
     ];
     vi.mocked(api.nextTurn).mockResolvedValueOnce(paused);
-    await gameStore.endTurn(1);
+    await endTurn(1);
     expect(get(pendingTreatyOffers)).toHaveLength(1);
 
     const resolved = makeGameState({});
     resolved.turn = 1;
     resolved.pendingTreatyOffers = [];
     vi.mocked(api.resolveTreatyOffer).mockResolvedValueOnce(resolved);
-    await gameStore.resolveTreatyOffer(1, 5, 'accept');
+    await resolveTreatyOffer(1, 5, 'accept');
 
     expect(api.resolveTreatyOffer).toHaveBeenCalledWith({
       currentPlayer: 1,
@@ -715,38 +717,7 @@ describe('pending treaty offers', () => {
       action: 'accept',
     });
     expect(get(pendingTreatyOffers)).toEqual([]);
-    expect(get(gameStore)?.turn).toBe(1);
-  });
-});
-
-describe('trade technology research state', () => {
-  it('records accepted technologies, but not rejected ones', async () => {
-    const state = makeGameState({});
-    state.diplomaticStates = [
-      { opponentId: 2, standing: 0, state: 'peace', techsShared: [], opponentTechIds: [42] },
-    ] as GameStateResponse['diplomaticStates'];
-    state.research.researchedTechIds = [1];
-    state.research.researchedTechNames = ['Existing'];
-    vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(state);
-    await gameStore.load(1);
-
-    const result = {
-      accepted: false,
-      techRequested: 'Computing',
-      techOffered: 'Existing',
-      standingDelta: 0,
-      opponentStandingDelta: 0,
-      creditsSpent: 0,
-    };
-    gameStore.applyTradeResult(2, result, 42, 1);
-    expect(get(researchState).researchedTechIds).toEqual([1]);
-    expect(get(researchState).researchedTechNames).toEqual(['Existing']);
-    gameStore.applyTradeResult(2, { ...result, accepted: true }, 42, 1);
-    expect(get(researchState).researchedTechIds).toEqual([1, 42]);
-    expect(get(researchState).researchedTechNames).toEqual(['Existing', 'Computing']);
-    gameStore.applyTradeResult(2, { ...result, accepted: true }, 42, 1);
-    expect(get(researchState).researchedTechIds).toEqual([1, 42]);
-    expect(get(researchState).researchedTechNames).toEqual(['Existing', 'Computing']);
+    expect(get(gameState)?.turn).toBe(1);
   });
 });
 
@@ -755,7 +726,7 @@ describe('governor tutorial reset on new galaxy', () => {
     localStorage.setItem('mooo_governor_tutorial_v1', 'true');
     vi.mocked(api.newGalaxy).mockResolvedValueOnce(makeGameState({}));
 
-    await gameStore.newGalaxy(10, 2, 1);
+    await newGalaxy(10, 2, 1);
 
     expect(localStorage.getItem('mooo_governor_tutorial_v1')).toBe('false');
   });

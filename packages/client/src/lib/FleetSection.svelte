@@ -5,7 +5,7 @@
   import Icon from './Icon.svelte';
   import InlineRename from './InlineRename.svelte';
   import ShipRow from './ShipRow.svelte';
-  import { currentPlayerId } from '../stores/gameStore.js';
+  import { currentPlayerId } from '../stores/sessionState.js';
   import { startShipMove } from '../stores/shipMoveState.js';
 
   let {

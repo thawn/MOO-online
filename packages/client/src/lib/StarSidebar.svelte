@@ -17,6 +17,8 @@
   import PlanetEntry from './PlanetEntry.svelte';
   import ShipPanel from './ShipPanel.svelte';
   import { isDefendOnlyOwner } from './diplomacy.js';
+  import type { GameViewContext } from './viewModel/gameContext.js';
+  import { selectStarProduction } from './viewModel/production.js';
   import { EMPIRE_FOCUS_OPTIONS } from './uiConstants.js';
   import { setSystemDefenseTarget, setSystemFocusOrGovernor } from './governorActions.js';
   import {
@@ -54,7 +56,7 @@
     playerColors: Record<number, string>;
     stars: Star[];
     gameConfig: GameStateResponse['config'];
-    livePlanetSliders: Record<number, Record<SliderKey, number>>;
+    viewContext: GameViewContext;
     planetAllocations: Record<number, EffectivePlanetAllocation>;
     selectedShipId: number | null;
     reachableStarIds: Set<number>;
@@ -119,7 +121,7 @@
     playerColors,
     stars,
     gameConfig,
-    livePlanetSliders,
+    viewContext,
     planetAllocations,
     selectedShipId,
     reachableStarIds,
@@ -158,6 +160,10 @@
   }: Props = $props();
 
   const governorsEnabled = $derived((currentPlayerData?.governors_enabled ?? 0) > 0);
+  const emergencyFundingPp = $derived(emergencyFundingPpByStar.get(sidebarStar ?? -1) ?? 0);
+  const productionView = $derived(
+    selectStarProduction(viewContext, sidebarStar ?? -1, emergencyFundingPp)
+  );
   async function changeSystemChoice(starId: number, value: string) {
     try {
       await setSystemFocusOrGovernor(currentPlayerId, starId, value);
@@ -355,12 +361,12 @@
     {movingShipId}
     player={currentPlayerData}
     {selectedShipId}
-    {livePlanetSliders}
     hullSizes={gameConfig.hullSizes}
     shipComponents={gameConfig.shipComponents}
     {fleets}
     {reachableStarIds}
-    emergencyFundingPp={emergencyFundingPpByStar.get(sidebarStar ?? -1) ?? 0}
+    {emergencyFundingPp}
+    {productionView}
     onmovecancel={onMoveCancel}
     {onInterceptStart}
     warnShipWaste={sidebarStar ? (shipWaste.get(sidebarStar) ?? false) : false}

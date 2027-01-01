@@ -51,8 +51,15 @@ planetTurnCore -> terraforming` cycle.
 - 3.5 Orchestrator splits: AI state builder separated, seed scenario
   construction moved to `seedScenarios.ts`, and ship-production resource
   deduction split into `shipProductionResources.ts`.
+- 4.1–4.3 Client boundaries: canonical view-model context/selectors for
+  allocations, finance, research, production, selection and fleets; client
+  mechanics copy cleanup; split game/pending/local/replay stores; serialized
+  full-reload mutations; replay request sequencing and pause semantics; App
+  session adapter extracted. Regression tests cover stale trades, production
+  projection parity, non-unit tech bonuses, pending reconciliation and replay
+  races.
 
-Remaining: E2E local row-type cleanup from 2.4 and Phases 4-6 (not started by request).
+Remaining: E2E local row-type cleanup from 2.4 and Phases 5-6.
 
 ## Objective
 

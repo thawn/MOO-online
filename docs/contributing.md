@@ -133,7 +133,21 @@ function handleSliderChange(key: SliderKey, newValue: number) {
 **Files using this pattern:** `ResearchModal.svelte`
 
 `PlanetPanel.svelte` instead derives its editable values from the reactive pending-planet
-updates in `gameStore.ts`, so multiple panels for the same planet stay synchronized.
+updates in `stores/pendingInput.ts`, so multiple panels for the same planet stay synchronized.
+
+### Client view models and store boundaries
+
+- `stores/gameState.ts` stores only the displayed server response and guards commits by request token and source.
+- `stores/pendingInput.ts` owns queued edits and their `localStorage` reconciliation.
+- `stores/localViewState.ts` owns local UI state such as selected planets and battle read markers.
+- `stores/replayState.ts` owns replay position and playback state.
+- `lib/viewModel/gameContext.ts` builds the canonical effective allocations, tech bonuses and projected planets once.
+- `lib/viewModel/*.ts` are pure selectors consumed by components for finance, research, production, selection and fleets.
+- `lib/app/gameController.ts` serializes mutations, reloads the full game response after success, and ignores stale requests.
+- `lib/app/replayController.ts` sequences replay snapshot loads and separates automatic playback from explicit user pause.
+
+Presentational components render selector output and emit intents; they must not calculate game rules
+or patch game state. Add a pure selector or controller function instead.
 
 ## Adding a new game mechanic
 
@@ -514,7 +528,14 @@ Validation functions live in `packages/shared/` and are reused in both server an
 | `lib/TreatyBreakToast.svelte`     | Treaty-break notification toast                                                                  |
 | `stores/shipMoveState.ts`         | Ship movement selection state                                                                    |
 | `lib/mapView.ts`                  | Pan/zoom state machine for SVG galaxy map                                                        |
-| `stores/gameStore.ts`             | Svelte stores + pending-input queue (localStorage persistence)                                   |
+| `stores/gameState.ts`             | Server game-state storage, request guards, derived game queries                                  |
+| `stores/pendingInput.ts`          | Pending-input queue and `localStorage` persistence                                               |
+| `stores/localViewState.ts`        | Selected planets and battle read state                                                           |
+| `stores/replayState.ts`           | Replay snapshots, playback and view state                                                        |
+| `lib/viewModel/*.ts`              | Pure client selectors for allocations, economy, research, production, selection and fleets       |
+| `lib/app/gameController.ts`       | Serialized mutation, full-reload and replay-aware state commits                                  |
+| `lib/app/replayController.ts`     | Replay navigation sequencing and pause semantics                                                 |
+| `lib/app/session.ts`              | Session adapter composing UI state, selectors and actions                                        |
 
 ### `packages/ai/src/`
 

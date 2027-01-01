@@ -2,8 +2,6 @@ import type {
   PlanetWithStats,
   Player,
   PlanetSpecialBonus,
-  ApiResearchState,
-  SliderKey,
   Ship,
   ShipHullSize,
   ShipComponent,
@@ -12,16 +10,12 @@ import type {
 } from '@mooo/shared';
 import {
   isEnvironmentColonizable,
-  computeTechBonuses,
-  computeTotalCreditGeneration,
-  computeTotalUpkeep,
   computeShipUpkeep,
   computeShipUpkeepFactor,
   computeEmergencyFunding,
   computeStarShipOutputs,
   computePpBreakdown,
   applyShipRepairs,
-  computeEmpireResearchBreakdown,
 } from '@mooo/shared';
 
 /** Check if planet environment is colonizable by the current player. */
@@ -32,78 +26,6 @@ export function computeIsColonizable(
   return selectedPlanet !== null && currentPlayerData !== null
     ? isEnvironmentColonizable(selectedPlanet.environment, currentPlayerData)
     : false;
-}
-
-/** Compute net credits per turn (income - upkeep). */
-export function computeCreditsIncomePerTurn(
-  currentPlayerData: Player | null,
-  ownedPlanets: PlanetWithStats[],
-  allPlanets: PlanetWithStats[],
-  ownShips: Ship[],
-  planetSpecials: PlanetSpecialBonus[],
-  hullSizes: ShipHullSize[],
-  shipComponents: ShipComponent[],
-  researchState: ApiResearchState
-): number {
-  if (!currentPlayerData) return 0;
-  const studiedTechs = researchState.visibleTechs.filter((t) =>
-    researchState.researchedTechIds.includes(t.id)
-  );
-  const techBonuses = computeTechBonuses(studiedTechs);
-  const creditIncome = computeTotalCreditGeneration(
-    ownedPlanets,
-    currentPlayerData,
-    planetSpecials,
-    techBonuses
-  );
-  const ownedPlanetIds = new Set(ownedPlanets.map((p) => p.id));
-  const ownedStarIds = new Set(ownedPlanets.map((p) => p.star_id));
-  const opponentStarIds = new Set(
-    allPlanets
-      .filter((p) => p.owner_id !== null && p.owner_id !== currentPlayerData.id)
-      .map((p) => p.star_id)
-  );
-  const upkeep = computeTotalUpkeep(
-    ownShips.map((s) => ({ ...s, design: s.design })),
-    ownedPlanetIds,
-    ownedStarIds,
-    opponentStarIds,
-    hullSizes,
-    shipComponents
-  );
-  return creditIncome - upkeep;
-}
-
-/** Compute trade goods income from ship build queues across owned stars. */
-export function computeTradeGoodsIncome(
-  currentPlayerData: Player | null,
-  ownedPlanets: PlanetWithStats[],
-  ownShips: Ship[],
-  shipBuildQueues: Record<string, ShipBuildQueueItem[]>,
-  planetSpecials: PlanetSpecialBonus[],
-  hullSizes: ShipHullSize[],
-  shipComponents: ShipComponent[],
-  researchState: ApiResearchState,
-  emergencyFundingPpByStar: Map<number, number>
-): number {
-  return computeTradeGoodsBreakdown(
-    currentPlayerData,
-    ownedPlanets,
-    ownShips,
-    shipBuildQueues,
-    planetSpecials,
-    hullSizes,
-    shipComponents,
-    techBonusesFromResearch(researchState),
-    emergencyFundingPpByStar
-  ).reduce((sum, row) => sum + row.credits, 0);
-}
-
-function techBonusesFromResearch(researchState: ApiResearchState): Record<string, number> {
-  const studiedTechs = researchState.visibleTechs.filter((t) =>
-    researchState.researchedTechIds.includes(t.id)
-  );
-  return computeTechBonuses(studiedTechs);
 }
 
 export interface EmergencyFundingDetails {
@@ -136,23 +58,6 @@ export function computeEmergencyFundingDetails(
     planetSpecials
   );
   return computeEmergencyFunding(-postNetBalance, starOutputs);
-}
-
-/** Compute per-star PP consumed by emergency funding. */
-export function computeEmergencyFundingPpByStarMap(
-  currentPlayerData: Player | null,
-  creditsIncomePerTurn: number,
-  ownedPlanets: PlanetWithStats[],
-  planetSpecials: PlanetSpecialBonus[],
-  researchState: ApiResearchState
-): Map<number, number> {
-  return computeEmergencyFundingDetails(
-    currentPlayerData,
-    creditsIncomePerTurn,
-    ownedPlanets,
-    planetSpecials,
-    techBonusesFromResearch(researchState)
-  ).starPpConsumed;
 }
 
 export interface TradeGoodsStarBreakdown {
@@ -226,55 +131,6 @@ export function computeTradeGoodsBreakdown(
     }
   }
   return result;
-}
-
-export interface LiveResearchBreakdown {
-  base: number;
-  joint: number;
-  total: number;
-}
-
-/** Compute live research output incorporating local slider overrides. */
-export function computeLiveResearchBreakdown(
-  currentPlayerData: Player | null,
-  ownedPlanets: PlanetWithStats[],
-  livePlanetSliders: Record<number, Record<SliderKey, number>>,
-  planetSpecials: PlanetSpecialBonus[],
-  researchState: ApiResearchState
-): LiveResearchBreakdown {
-  if (!currentPlayerData) return { base: 0, joint: 0, total: 0 };
-  const studiedTechs = researchState.visibleTechs.filter((t) =>
-    researchState.researchedTechIds.includes(t.id)
-  );
-  const techBonuses = computeTechBonuses(studiedTechs);
-  const factors = researchState.jointResearchFactorsByPlanet ?? {};
-  const effectivePlanets = ownedPlanets.map((planet) => {
-    const overrides = livePlanetSliders[planet.id];
-    return overrides ? { ...planet, researchResources: overrides.researchResources } : planet;
-  });
-  return computeEmpireResearchBreakdown(
-    effectivePlanets,
-    currentPlayerData,
-    planetSpecials,
-    techBonuses,
-    factors
-  );
-}
-
-export function computeLiveResearchPerTurn(
-  currentPlayerData: Player | null,
-  ownedPlanets: PlanetWithStats[],
-  livePlanetSliders: Record<number, Record<SliderKey, number>>,
-  planetSpecials: PlanetSpecialBonus[],
-  researchState: ApiResearchState
-): number {
-  return computeLiveResearchBreakdown(
-    currentPlayerData,
-    ownedPlanets,
-    livePlanetSliders,
-    planetSpecials,
-    researchState
-  ).total;
 }
 
 export interface ShipUpkeepLocationContext {

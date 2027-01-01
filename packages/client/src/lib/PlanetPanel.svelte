@@ -34,7 +34,7 @@
     calculateTroopCap,
   } from '@mooo/shared';
   import type { EffectivePlanetAllocation, SliderKey } from '@mooo/shared';
-  import { queuePlanetUpdate, pendingPlanetUpdates } from '../stores/gameStore.js';
+  import { queuePlanetUpdate, pendingPlanetUpdates } from '../stores/pendingInput.js';
   import { applyEcoSliderFix } from './wasteWarnings.js';
 
   let {

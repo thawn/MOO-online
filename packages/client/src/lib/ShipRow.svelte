@@ -4,7 +4,7 @@
   import { GripVertical } from '@lucide/svelte';
   import Icon from './Icon.svelte';
   import InlineRename from './InlineRename.svelte';
-  import { queueShipUpdate } from '../stores/gameStore.js';
+  import { queueShipUpdate } from '../stores/pendingInput.js';
   import { startShipMove } from '../stores/shipMoveState.js';
 
   let {

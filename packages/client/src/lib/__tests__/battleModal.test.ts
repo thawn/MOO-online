@@ -10,11 +10,13 @@ vi.mock('../../api/client.js', () => ({
   },
 }));
 
-import { gameStore } from '../../stores/gameStore.js';
+import { battles } from '../../stores/gameState.js';
+import { markBattleRead } from '../../stores/localViewState.js';
+import { loadGame } from '../app/gameController.js';
 import { api } from '../../api/client.js';
 import type { GameStateResponse } from '@mooo/shared';
 
-describe('gameStore.markBattleRead', () => {
+describe('markBattleRead', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -196,15 +198,15 @@ describe('gameStore.markBattleRead', () => {
 
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(makeState([battle1, battle2]));
 
-    await gameStore.load(1);
-    expect(get(gameStore)?.battles).toHaveLength(2);
-    expect(get(gameStore)?.battles[0].read).toBe(undefined);
-    expect(get(gameStore)?.battles[1].read).toBe(undefined);
+    await loadGame(1);
+    expect(get(battles)).toHaveLength(2);
+    expect(get(battles)[0].read).toBe(undefined);
+    expect(get(battles)[1].read).toBe(undefined);
 
-    gameStore.markBattleRead(2);
+    markBattleRead(2);
 
-    expect(get(gameStore)?.battles[0].read).toBe(undefined);
-    expect(get(gameStore)?.battles[1].read).toBe(true);
+    expect(get(battles)[0].read).toBe(undefined);
+    expect(get(battles)[1].read).toBe(true);
   });
 
   it('does not mark battle as read if dbRowId does not match', async () => {
@@ -212,10 +214,10 @@ describe('gameStore.markBattleRead', () => {
 
     vi.mocked(api.getPlayerGameData).mockResolvedValueOnce(makeState([battle1]));
 
-    await gameStore.load(1);
+    await loadGame(1);
 
-    gameStore.markBattleRead(999);
+    markBattleRead(999);
 
-    expect(get(gameStore)?.battles[0].read).toBe(false);
+    expect(get(battles)[0].read).toBeFalsy();
   });
 });

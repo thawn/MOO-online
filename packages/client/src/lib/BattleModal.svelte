@@ -2,7 +2,7 @@
   import type { BattleResult, BattleReport, BattleRoundLog } from '@mooo/shared';
   import { ArrowRight, ChevronLeft, ChevronRight, X } from '@lucide/svelte';
   import Icon from './Icon.svelte';
-  import { gameStore } from '../stores/gameStore.js';
+  import { markBattleRead } from '../stores/localViewState.js';
 
   let {
     battle,
@@ -41,7 +41,7 @@
   }
 
   function markRead() {
-    gameStore.markBattleRead(battle.dbRowId ?? 0);
+    markBattleRead(battle.dbRowId ?? 0);
   }
 
   const showNav = $derived(battles.length > 1);

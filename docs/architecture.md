@@ -124,7 +124,13 @@ input buffering with turn/selection sentinel validation.
 | `lib/Toast.svelte`                | Toast notification component                                                                     |
 | `lib/mapView.ts`                  | Pan/zoom state machine for SVG galaxy map                                                        |
 | `api/client.ts`                   | HTTP client wrapping all REST endpoints                                                          |
-| `stores/gameStore.ts`             | Svelte stores + pending-input queue (`localStorage` persistence)                                 |
+| `stores/gameState.ts`             | Server game-state storage and request guards                                                     |
+| `stores/pendingInput.ts`          | Pending-input queue and `localStorage` persistence                                               |
+| `stores/localViewState.ts`        | Local selection and battle read state                                                            |
+| `stores/replayState.ts`           | Replay state                                                                                     |
+| `lib/viewModel/`                  | Pure client selectors and canonical game view context                                            |
+| `lib/app/gameController.ts`       | Serialized mutations, full reloads and request sequencing                                        |
+| `lib/app/replayController.ts`     | Replay navigation sequencing and playback semantics                                              |
 
 ### `@mooo/ai`
 
