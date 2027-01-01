@@ -1070,15 +1070,22 @@ uses effective standing `clampStanding(standing + sweetener_value)` with the
 player's Sociology treaty threshold factor; on acceptance the compensation is
 transferred with the treaty.
 
-If a non-war player offer is rejected, the AI responds with a counter-offer
-sized for a 95% acceptance chance (`treaty_counter_target_probability`). It
-prefers the requested treaty and extends the player's existing offer with the
-cheapest additional assets until the target chance is met. If the player's
-available assets cannot reach the target for that treaty even if everything is
-offered, the AI counters with the highest valid lower treaty tier that can
-reach the target; the counter includes the total compensation required for the
-counter treaty. If no valid treaty tier can reach the target, the AI declines
-and reports the best achievable acceptance chance with all player assets.
+If a non-war player offer is rejected, the AI first rolls whether to make a
+counter-offer at all. The counter-offer probability uses the same sigmoid and
+threshold factor as treaty acceptance, with the threshold lowered by
+`treaty_counter_offer_threshold_offset` (default `2.124`): an offer at the 50%
+acceptance threshold has a ~95% chance of receiving a counter-offer, and an
+offer that is offset below the threshold has a 50% chance. The chance is clamped
+to 1–99%, so counter-offers are never automatic.
+
+When the roll succeeds, the AI responds with a counter-offer sized for a 95%
+acceptance chance (`treaty_counter_target_probability`). It prefers the
+requested treaty and extends the player's existing offer with the cheapest
+additional assets until the target chance is met. If the player's available
+assets cannot reach the target for that treaty even if everything is offered,
+the AI counters with the highest valid lower treaty tier that can reach the
+target; the counter includes the total compensation required for the counter
+treaty. If no valid treaty tier can reach the target, the AI declines.
 
 Taking an AI counter-offer re-validates the assets and the 95% target chance,
 then applies the treaty deterministically (100% acceptance). The negotiated

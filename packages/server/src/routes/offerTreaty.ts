@@ -42,13 +42,7 @@ export async function offerTreatyRoute(app: FastifyInstance) {
       return reply.status(result.status).send({ message: result.message });
     }
 
-    const {
-      accepted,
-      treatyType: tt,
-      standingDelta,
-      counterOffer,
-      maxAcceptanceChance,
-    } = result.data;
+    const { accepted, treatyType: tt, standingDelta, counterOffer } = result.data;
     const treatyLabels: Record<TreatyType, string> = {
       war: 'War',
       ceasefire: 'Ceasefire',
@@ -68,7 +62,6 @@ export async function offerTreatyRoute(app: FastifyInstance) {
       treatyType: tt,
       standingDelta,
       counterOffer,
-      maxAcceptanceChance,
     };
     return reply.send(response);
   });

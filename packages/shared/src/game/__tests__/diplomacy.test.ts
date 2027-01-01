@@ -36,7 +36,10 @@ import {
   treatyAcceptanceWithSweeteners,
   treatyStandingForProbability,
   treatyProposalCooldownRemaining,
+  aiCounterOfferProbability,
+  aiCounterOfferOffered,
   TREATY_COUNTER_TARGET_PROBABILITY,
+  TREATY_COUNTER_OFFER_THRESHOLD_OFFSET,
   getPlanetSpecialMultiplier,
   planetCompensationValue,
   creditsForStandingDelta,
@@ -883,6 +886,28 @@ describe('treaty compensation valuation', () => {
     expect(counterOfferAccepted('peace', 'non_aggression', 7, 0, 10)).toBe(true);
     spy.mockReturnValue(0.51);
     expect(counterOfferAccepted('peace', 'non_aggression', 7, 0, 10)).toBe(false);
+    spy.mockRestore();
+  });
+
+  it('computes AI counter-offer probability with a lowered threshold', () => {
+    for (const treatyType of ['non_aggression', 'alliance'] as TreatyType[]) {
+      const threshold = getTreatyThreshold(treatyType);
+      expect(aiCounterOfferProbability(threshold, treatyType)).toBeCloseTo(0.95, 2);
+      expect(
+        aiCounterOfferProbability(threshold - TREATY_COUNTER_OFFER_THRESHOLD_OFFSET, treatyType)
+      ).toBeCloseTo(0.5, 2);
+      expect(aiCounterOfferProbability(threshold - 5, treatyType)).toBeLessThan(0.05);
+    }
+    expect(aiCounterOfferProbability(100, 'non_aggression')).toBe(0.99);
+    expect(aiCounterOfferProbability(-100, 'non_aggression')).toBe(0.01);
+    expect(aiCounterOfferProbability(25, 'alliance', 0.5)).toBeCloseTo(0.95, 2);
+  });
+
+  it('rolls AI counter-offer willingness using Math.random', () => {
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.94);
+    expect(aiCounterOfferOffered(10, 'non_aggression')).toBe(true);
+    spy.mockReturnValue(0.96);
+    expect(aiCounterOfferOffered(10, 'non_aggression')).toBe(false);
     spy.mockRestore();
   });
 

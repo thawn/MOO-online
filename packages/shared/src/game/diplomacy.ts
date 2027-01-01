@@ -20,6 +20,7 @@ import {
   TREATY_FORMATION_BONUS,
   TREATY_SIGMOID_STEEPNESS,
   TREATY_COUNTER_TARGET_PROBABILITY,
+  TREATY_COUNTER_OFFER_THRESHOLD_OFFSET,
   TREATY_COOLDOWN_TURNS,
   DIPLOMACY_STANDING_MIN,
   DIPLOMACY_STANDING_MAX,
@@ -346,7 +347,11 @@ export function isIndependentAgreement(
 
 /** Cooldown turns between treaty proposals for the same player pair. */
 export { TREATY_GOODWILL_TURNS } from '../config/generatedConstants.js';
-export { TREATY_COOLDOWN_TURNS, TREATY_COUNTER_TARGET_PROBABILITY };
+export {
+  TREATY_COOLDOWN_TURNS,
+  TREATY_COUNTER_TARGET_PROBABILITY,
+  TREATY_COUNTER_OFFER_THRESHOLD_OFFSET,
+};
 
 /** Treaty acceptance threshold per treaty type. */
 export { TREATY_THRESHOLDS } from '../config/generatedConstants.js';
@@ -460,6 +465,33 @@ export function treatyOfferAccepted(
 ): boolean {
   const prob = treatyAcceptanceProbability(standing, treatyType, thresholdFactor);
   return Math.random() < prob;
+}
+
+/**
+ * Probability that the AI offers a counter-proposal after rejecting a player
+ * treaty offer. Uses the same sigmoid as acceptance but lowers the threshold
+ * by TREATY_COUNTER_OFFER_THRESHOLD_OFFSET, so an offer at the acceptance
+ * threshold has a ~95% chance of receiving a counter-offer.
+ */
+export function aiCounterOfferProbability(
+  standing: number,
+  treatyType: TreatyType,
+  thresholdFactor = 1
+): number {
+  return treatyAcceptanceProbability(
+    clampStanding(standing + TREATY_COUNTER_OFFER_THRESHOLD_OFFSET),
+    treatyType,
+    thresholdFactor
+  );
+}
+
+/** Roll whether the AI offers a counter-proposal after rejecting a player offer. */
+export function aiCounterOfferOffered(
+  standing: number,
+  treatyType: TreatyType,
+  thresholdFactor = 1
+): boolean {
+  return Math.random() < aiCounterOfferProbability(standing, treatyType, thresholdFactor);
 }
 
 /**

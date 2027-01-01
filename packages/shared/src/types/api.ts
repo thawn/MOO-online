@@ -726,8 +726,6 @@ export interface OfferTreatyResponse {
   standingDelta: number;
   /** AI counter-offer when a non-war player offer is rejected. */
   counterOffer?: TreatyCounterOffer;
-  /** Best acceptance chance with all available assets when no counter is achievable. */
-  maxAcceptanceChance?: number;
 }
 
 /** AI counter-offer to a player-initiated treaty proposal. */

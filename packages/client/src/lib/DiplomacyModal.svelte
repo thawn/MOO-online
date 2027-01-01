@@ -436,10 +436,6 @@
         aiCounterOffer = res.counterOffer;
         statusType = 'error';
         statusMessage = `${label} offer declined. ${opponent.name} made a counter-offer.`;
-      } else if (res.maxAcceptanceChance !== undefined) {
-        aiCounterOffer = null;
-        statusType = 'error';
-        statusMessage = `${label} offer declined. Best possible acceptance chance with all your assets: ${toPercent(res.maxAcceptanceChance)}%.`;
       } else {
         statusType = 'error';
         statusMessage = `${label} offer declined.`;
