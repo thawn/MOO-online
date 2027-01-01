@@ -90,10 +90,13 @@ export function getBuildActions(
   const colonyShipDesigns = colonyDesigns.filter((d) =>
     d.components.some((c) => c === 'ftl_drive')
   );
-  const scoutDesigns = availableDesigns.filter((d) => isScoutDesign(d));
+  const scoutDesigns = availableDesigns.filter((d) => isScoutDesign(d, state.shipComponents));
   const bestWeapon = getBestAvailableWeapon(state);
   const warDesigns = availableDesigns
-    .filter((d) => isWarshipDesign(d) && designUsesOnlyWeapon(state, d, bestWeapon.name))
+    .filter(
+      (d) =>
+        isWarshipDesign(d, state.shipComponents) && designUsesOnlyWeapon(state, d, bestWeapon.name)
+    )
     .sort((a, b) => {
       const aStrength = getDesignWeaponStrength(state, a);
       const bStrength = getDesignWeaponStrength(state, b);
@@ -250,7 +253,7 @@ export function getBuildActions(
 
     const activeScouts = state.ships.filter((s) => {
       if (s.owner_id !== state.player.id) return false;
-      return isScoutDesign(s.design as { components: string[] } | undefined);
+      return isScoutDesign(s.design as { components: string[] } | undefined, state.shipComponents);
     }).length;
 
     const scoutDesignIds = new Set(scoutDesigns.map((d) => d.id));

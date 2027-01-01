@@ -17,9 +17,25 @@ In progress. Completed slices:
   `executeNextTurn`.
 - 1.6 Partial: shared star presence guard, defend-only moved to a service, and
   owner-scoped star queries for treaty attack cancellation.
+- 1.7 Replay metadata: canonical `RUNTIME_TABLES` tuple shared by replay,
+  export, import, and validation; schema-derived column value kinds; reverse
+  completeness test; import workflow moved to `exportGame` service; replay
+  version bumped to 8.
+- 2.1 Shared mechanics: planet formulas, troop cap/multiplier, armed/blockade
+  predicates, weapon-name lookup, queue/credit/ship-output helpers,
+  planetary-defense reference stats derived from the schema Battleship design +
+  config, and a single defense-ship type/guard.
+- 2.3 Terraforming cycle: `estimateTerraformingTurns` moved to
+  `terraformingEstimate.ts`, removing the `terraforming -> turnSimulation ->
+planetTurnCore -> terraforming` cycle.
+- 2.4 Partial: `NewGalaxyRequest.mode` added and consumed by the server route;
+  `LandTroopsRequest` reused by server route and client API.
+- 3.4 Partial: shared `registerRoutes()` with explicit test seed-route option;
+  `sendServiceResult()` now preserves `treaty_conflict`; build/move/repeat
+  routes use the shared mapper.
 
 Remaining: 1.5 concurrency/idempotency hardening, 1.6 remaining star mutations,
-1.7 replay metadata, and Phases 2-6.
+2.2 hardcoded constant migration, rest of 2.4, rest of Phase 3, and Phases 4-6.
 
 ## Objective
 

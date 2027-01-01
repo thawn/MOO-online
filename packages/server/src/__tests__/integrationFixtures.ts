@@ -4,13 +4,18 @@
  * Provides:
  * - Repo re-exports (Stars, Planets, Players, Ships, ShipDesigns,
  *   ShipBuildQueue, Fleets, BattleResults, PlayerResearchAllocation)
- * - buildAllRoutes() — registers every route except health
+ * - buildAllRoutes() — registers all production-visible routes + health
  * - buildApp() — full app with all routes + health
  * - buildMinimalApp() — lightweight app with only core routes
  * - Seed variants: seedMinimalGame, seedSinglePlayer, seedCloseStars,
  *   seedFleetGame, seedCombatArenaDb
  */
 import Fastify from 'fastify';
+import { registerRoutes } from '../routes/register.js';
+import { newGalaxyRoute } from '../routes/newGalaxy.js';
+import { gameDataRoute } from '../routes/gameData.js';
+import { userInputRoute } from '../routes/userInput.js';
+import { nextTurnRoute } from '../routes/nextTurn.js';
 
 // ----------------------------------------------------------------
 // Repo imports — needed locally for seed functions, then re-exported
@@ -42,51 +47,6 @@ export {
 // ----------------------------------------------------------------
 // Route imports — all routes used by any integration test
 // ----------------------------------------------------------------
-import { newGalaxyRoute } from '../routes/newGalaxy.js';
-import { gameDataRoute } from '../routes/gameData.js';
-import { userInputRoute } from '../routes/userInput.js';
-import { nextTurnRoute } from '../routes/nextTurn.js';
-import { buildShipRoute } from '../routes/buildShip.js';
-import { moveShipRoute } from '../routes/moveShip.js';
-import { createShipDesignRoute } from '../routes/createShipDesign.js';
-import { colonizeRoute } from '../routes/colonize.js';
-import { removeBuildQueueItemRoute } from '../routes/removeBuildQueueItem.js';
-import { reorderBuildQueueRoute } from '../routes/reorderBuildQueue.js';
-import { cancelShipTransitRoute } from '../routes/cancelShipTransit.js';
-import { cancelDispatchedShipRoute } from '../routes/cancelDispatchedShip.js';
-import { cancelOrbitRoute } from '../routes/cancelOrbit.js';
-import { cancelSendsRoute } from '../routes/cancelSends.js';
-import { landColonistsRoute } from '../routes/landColonists.js';
-import { toggleBlockadeRoute } from '../routes/toggleBlockade.js';
-import { toggleDefendOnlyRoute } from '../routes/toggleStandDown.js';
-import { setAttackTargetsRoute } from '../routes/setAttackTargets.js';
-import { combineShipsRoute } from '../routes/combineShips.js';
-import { assignToFleetRoute } from '../routes/assignToFleet.js';
-import { disbandFleetRoute } from '../routes/disbandFleet.js';
-import { removeFromFleetRoute } from '../routes/removeFromFleet.js';
-import { fleetRenameRoute } from '../routes/fleetRename.js';
-import { mergeFleetsRoute } from '../routes/mergeFleets.js';
-import { clearBattlesRoute } from '../routes/clearBattles.js';
-import { storeResearchRoute } from '../routes/storeResearch.js';
-import { landTroopsRoute } from '../routes/landTroops.js';
-import { transferTroopsRoute } from '../routes/transferTroops.js';
-import { buildTradeGoodsRoute } from '../routes/buildTradeGoods.js';
-import { allocateCreditsRoute } from '../routes/allocateCredits.js';
-import { scrapShipRoute } from '../routes/scrapShip.js';
-import { interceptRoute } from '../routes/intercept.js';
-import { exportGameRoute } from '../routes/exportGame.js';
-import { repeatQueueItemRoute } from '../routes/repeatQueueItem.js';
-import { deleteShipDesignRoute } from '../routes/deleteShipDesign.js';
-import { setDeploymentTargetRoute } from '../routes/setDeploymentTarget.js';
-import { changeAllDeploymentTargetsRoute } from '../routes/changeAllDeploymentTargets.js';
-import { tradeTechRoute } from '../routes/tradeTech.js';
-import { offerTributeRoute } from '../routes/offerTribute.js';
-import { breakTributeRoute } from '../routes/breakTribute.js';
-import { offerTreatyRoute } from '../routes/offerTreaty.js';
-import { sendGiftRoute } from '../routes/sendGift.js';
-import { treatyNegotiationRoute } from '../routes/treatyNegotiation.js';
-import { breakTreatyRoute } from '../routes/breakTreaty.js';
-import { resolveTreatyOfferRoute } from '../routes/resolveTreatyOffer.js';
 import { applyAiAction } from '../ai/applier.js';
 
 // ----------------------------------------------------------------
@@ -102,52 +62,7 @@ export async function buildApp() {
 }
 
 async function buildAllRoutes(app: ReturnType<typeof Fastify>) {
-  await app.register(newGalaxyRoute);
-  await app.register(gameDataRoute);
-  await app.register(userInputRoute);
-  await app.register(nextTurnRoute);
-  await app.register(buildShipRoute);
-  await app.register(moveShipRoute);
-  await app.register(createShipDesignRoute);
-  await app.register(colonizeRoute);
-  await app.register(removeBuildQueueItemRoute);
-  await app.register(reorderBuildQueueRoute);
-  await app.register(cancelShipTransitRoute);
-  await app.register(cancelDispatchedShipRoute);
-  await app.register(cancelOrbitRoute);
-  await app.register(cancelSendsRoute);
-  await app.register(landColonistsRoute);
-  await app.register(toggleBlockadeRoute);
-  await app.register(toggleDefendOnlyRoute);
-  await app.register(setAttackTargetsRoute);
-  await app.register(combineShipsRoute);
-  await app.register(assignToFleetRoute);
-  await app.register(disbandFleetRoute);
-  await app.register(removeFromFleetRoute);
-  await app.register(fleetRenameRoute);
-  await app.register(mergeFleetsRoute);
-  await app.register(clearBattlesRoute);
-  await app.register(storeResearchRoute);
-  await app.register(landTroopsRoute);
-  await app.register(transferTroopsRoute);
-  await app.register(buildTradeGoodsRoute);
-  await app.register(allocateCreditsRoute);
-  await app.register(scrapShipRoute);
-  await app.register(interceptRoute);
-  await app.register(exportGameRoute);
-  await app.register(repeatQueueItemRoute);
-  await app.register(deleteShipDesignRoute);
-  await app.register(setDeploymentTargetRoute);
-  await app.register(changeAllDeploymentTargetsRoute);
-  await app.register(tradeTechRoute);
-  await app.register(offerTributeRoute);
-  await app.register(breakTributeRoute);
-  await app.register(offerTreatyRoute);
-  await app.register(sendGiftRoute);
-  await app.register(treatyNegotiationRoute);
-  await app.register(breakTreatyRoute);
-  await app.register(resolveTreatyOfferRoute);
-  app.get('/api/health', async () => ({ status: 'ok' }));
+  await registerRoutes(app, { includeHealth: true });
   await app.ready();
 }
 

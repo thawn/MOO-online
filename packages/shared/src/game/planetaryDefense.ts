@@ -13,33 +13,10 @@ import type {
   BattleResult,
 } from '../types/ship.js';
 import { buildComponentMap } from '../config/shipComponents.js';
+import { PLANETARY_DEFENSE_REFERENCE } from '../config/generatedConstants.js';
 import { resolveLocationCombatDetailed } from './shipCombat.js';
 
-/** Reference design/fallback values matching the schema default Battleship design. */
-const PLANETARY_DEFENSE_REFERENCE = {
-  hull: 'huge',
-  weaponSlots: 8,
-  armorSlots: 4,
-  shieldSlots: 1,
-  fallbackWeapon: 'weapon_laser',
-  fallbackArmor: 'armor_plating',
-  fallbackHp: 220,
-  fallbackAttack: 16,
-  fallbackShield: 0,
-} as const;
-
-/**
- * Extended Ship type for synthetic planetary defense ships.
- */
-interface DefenseShip extends Ship {
-  _defensePlanetId: number;
-  _defenseScaledAttack: number;
-  _defenseScaledShield: number;
-  _defenseShotDamage: number;
-  _defenseShotCount: number;
-  _defenseOriginalHp: number;
-  _defenseScale: number;
-}
+import { type DefenseShip, isDefenseShip } from './defenseShip.js';
 
 function pickBestComponent(
   componentConfigs: ShipComponent[],
@@ -222,13 +199,6 @@ function createDefenseShip(
     _defenseOriginalHp: hp,
     _defenseScale: scale,
   };
-}
-
-/**
- * Check if a ship is a synthetic planetary defense ship.
- */
-function isDefenseShip(ship: Ship | DefenseShip): ship is DefenseShip {
-  return ship.id < 0;
 }
 
 /** Planet with defense value at a star, for space combat participation. */

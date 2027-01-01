@@ -3,7 +3,8 @@ import { ShipsRepo } from '../../db/repositories/ShipsRepo.js';
 import { ShipBuildQueueRepo } from '../../db/repositories/ShipBuildQueueRepo.js';
 import { PlayersRepo } from '../../db/repositories/PlayersRepo.js';
 import {
-  calculatePlanetStats,
+  computePlanetShipOutput,
+  computeQueueItemProgress,
   calculateTroopCap,
   computeShipHP,
   computeShipCost,
@@ -14,7 +15,6 @@ import {
   computeTradeGoodsPP,
   advanceBuildQueue,
   applyShipRepairs,
-  SHIP_UPKEEP_CONFIG,
   COLONY_PRODUCTION_MIN_POP,
   parseAttackTargets,
   serializeAttackTargets,
@@ -179,13 +179,12 @@ export async function processShipProduction(
       const planetContributions: PlanetContribution[] = [];
       let totalShipOutput = 0;
       for (const planet of starPlanets) {
-        const stats = calculatePlanetStats(
+        const contribution = computePlanetShipOutput(
           planet,
           player,
           sharedConfig.planetSpecials,
           techBonusesProd
         );
-        const contribution = ((planet.shipResources ?? 0) / 100) * stats.current_gdp;
         totalShipOutput += contribution;
         planetContributions.push({
           id: planet.id,
@@ -262,24 +261,18 @@ export async function processShipProduction(
       const enriched = shipQueueAfterCredits.map((item) => {
         const design = item.design ?? sharedConfig.allDesignsById.get(item.design_id);
         if (!design) return item;
-        const totalCost =
-          item.total_cost ??
-          computeShipCost(
-            design.hull_size,
-            design.components,
-            sharedConfig.hullConfigs,
-            sharedConfig.componentConfigs
-          );
-        const boughtPoints = Math.min(
-          item.credits_allocated * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO,
-          Math.max(0, totalCost - item.production_points_invested)
+        const progress = computeQueueItemProgress(
+          item,
+          design,
+          sharedConfig.hullConfigs,
+          sharedConfig.componentConfigs
         );
-        boughtPointsByItem.set(item.id, boughtPoints);
+        boughtPointsByItem.set(item.id, progress.appliedCreditsPp);
         return {
           ...item,
           design,
-          production_points_invested: item.production_points_invested + boughtPoints,
-          total_cost: totalCost,
+          production_points_invested: item.production_points_invested + progress.appliedCreditsPp,
+          total_cost: progress.totalPp,
         };
       });
 

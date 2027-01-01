@@ -336,7 +336,8 @@
       ownedStarIds,
       maxRange,
       $detectedShips,
-      $currentPlayerId
+      $currentPlayerId,
+      $gameConfig.shipComponents
     );
   });
 

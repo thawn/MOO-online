@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   REPLAY_VERSION,
+  RUNTIME_TABLES,
+  REPLAY_TABLES,
   isValidGameSnapshot,
   parseReplayFile,
   type GameSnapshot,
@@ -9,8 +11,13 @@ import {
 import type { ExploredStarsRow, PlayerTechsRow } from '../generated.js';
 
 describe('replay types', () => {
-  it('REPLAY_VERSION equals 7', () => {
-    expect(REPLAY_VERSION).toBe(7);
+  it('REPLAY_VERSION equals 8', () => {
+    expect(REPLAY_VERSION).toBe(8);
+  });
+
+  it('uses one canonical runtime table tuple for replay validation', () => {
+    expect(REPLAY_TABLES).toBe(RUNTIME_TABLES);
+    expect(new Set(RUNTIME_TABLES).size).toBe(RUNTIME_TABLES.length);
   });
 
   it('creates a valid GameSnapshot with all required fields', () => {
@@ -37,7 +44,7 @@ describe('replay types', () => {
       battle_results: [],
     };
 
-    expect(snapshot.version).toBe(7);
+    expect(snapshot.version).toBe(8);
     expect(snapshot.turn).toBe(0);
     expect(Array.isArray(snapshot.stars)).toBe(true);
     expect(Array.isArray(snapshot.planets)).toBe(true);

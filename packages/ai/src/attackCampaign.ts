@@ -279,7 +279,7 @@ export function evaluateAttackCampaign(
     .sort((a, b) => b.rawGain - a.rawGain);
 
   let availableShips = state.ships.filter(
-    (ship) => ship.owner_id === state.player.id && isArmedShip(ship)
+    (ship) => ship.owner_id === state.player.id && isArmedShip(ship, state.shipComponents)
   );
   const selectedSystems: SystemAssaultEstimate[] = [];
 

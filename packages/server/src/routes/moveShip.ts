@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { MoveShipRequest, MoveShipResponse } from '@mooo/shared';
 import { moveShip } from '../services/moveShip.js';
+import { sendServiceResult } from './helpers.js';
 
 export async function moveShipRoute(app: FastifyInstance) {
   app.post<{ Body: MoveShipRequest }>('/api/move_ship', async (request, reply) => {
@@ -33,13 +34,8 @@ export async function moveShipRoute(app: FastifyInstance) {
       detach_from_fleet,
       target_owner_ids
     );
-    if (!result.ok)
-      return reply.status(result.status).send({
-        message: result.message,
-        ...('treaty_conflict' in result ? { treaty_conflict: result.treaty_conflict } : {}),
-      });
-
-    const response: MoveShipResponse = { message: 'Ship move order accepted' };
-    return reply.send(response);
+    return sendServiceResult(reply, result, (): MoveShipResponse => ({
+      message: 'Ship move order accepted',
+    }));
   });
 }

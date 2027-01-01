@@ -10,12 +10,14 @@ import type { Player } from '@mooo/shared';
 import {
   computeFleetCapacity,
   computeFleetTroops,
-  computeThreatLevel as computeSharedThreatLevel,
   estimateInvasionFeasibility,
   projectPlanetDefenseAfterTurn,
+  shipIsArmed,
   DEFAULT_TROOP_ATTACK,
 } from '@mooo/shared';
 import { findPlanetById, getEnemyArmedShipsAtStar } from './scoring.js';
+
+export { computeThreatLevel } from './scoring.js';
 
 // ─── Fleet Strength Assessment ────────────────────────────────────────────
 
@@ -74,10 +76,7 @@ export function assessInvasionFeasibility(
 
   // Enemy armed ships at this star
   const enemyArmed = getEnemyArmedShipsAtStar(state, starId);
-  const aiArmed = aiShipsAtStar.some((s) => {
-    const design = s.design as { components: string[] } | undefined;
-    return design?.components.some((c) => c.includes('weapon'));
-  });
+  const aiArmed = aiShipsAtStar.some((s) => shipIsArmed(s, state.shipComponents));
 
   const isSuicidal = !aiArmed && enemyArmed.length > 0;
   const requiresArmedEscort = enemyArmed.length > 0;
@@ -152,14 +151,4 @@ export function assessInvasionFeasibility(
     requiresArmedEscort,
     isSuicidal,
   };
-}
-
-// ─── Threat Level ─────────────────────────────────────────────────────────
-
-export function computeThreatLevel(state: AiGameState): number {
-  return computeSharedThreatLevel({
-    warState: state.warState,
-    detectedEnemyShips: state.detectedEnemyShips,
-    spottedEnemyShips: state.spottedEnemyShips,
-  });
 }

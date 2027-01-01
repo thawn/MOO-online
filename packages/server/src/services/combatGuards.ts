@@ -1,4 +1,4 @@
-import { computeShipAttack, treatyAllowsCombat } from '@mooo/shared';
+import { designIsArmed, treatyAllowsCombat } from '@mooo/shared';
 import type { Planet, Ship, ShipComponent, ShipDesign } from '@mooo/shared';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { breakTreatyWithOpponent } from './treatyEnforcement.js';
@@ -28,7 +28,7 @@ export function getArmedOpponentShipsAtStar(
     if (s.location_type === 'star' && s.location_id !== planet.star_id) return false;
     if (s.location_type !== 'planet' && s.location_type !== 'star') return false;
     const design = designsById.get(s.design_id);
-    return design != null && computeShipAttack(design.components, componentConfigs) > 0;
+    return design != null && designIsArmed(design, componentConfigs);
   });
 }
 

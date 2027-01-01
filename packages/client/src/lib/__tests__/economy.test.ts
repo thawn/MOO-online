@@ -7,10 +7,12 @@ import {
   computeLiveResearchPerTurn,
   computeLiveResearchBreakdown,
   computeShipUpkeepDetails,
+} from '../economy.js';
+import {
   computeCreditsNeededForQueueItem,
   computeQueueItemProgress,
   computeStarBuildQueueETA,
-} from '../economy.js';
+} from '@mooo/shared';
 import type {
   PlanetWithStats,
   Player,

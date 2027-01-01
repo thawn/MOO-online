@@ -1,4 +1,4 @@
-import { computeFTLDriveSlots, hullAtLeast } from '@mooo/shared';
+import { computeFTLDriveSlots, getWeaponComponentNames, hullAtLeast } from '@mooo/shared';
 import type { ShipDesign } from '@mooo/shared';
 import type { AiGameState, CreateShipDesignAction } from '../types.js';
 import { isOffenseUnlocked } from '../treaties.js';
@@ -77,20 +77,13 @@ export function getBestAvailableWeapon(state: AiGameState): AvailableWeapon {
   return weapons[0] ?? FALLBACK_WEAPON;
 }
 
-function getWeaponComponentNames(state: AiGameState, design: { components: string[] }): string[] {
-  const compMap = new Map(state.shipComponents.map((c) => [c.name, c]));
-  const byEffects = design.components.filter((c) => (compMap.get(c)?.effects?.attack ?? 0) > 0);
-  if (byEffects.length > 0) return byEffects;
-  return design.components.filter((c) => c.includes('weapon'));
-}
-
 /** Check whether a design's weapons are all the given weapon. */
 export function designUsesOnlyWeapon(
   state: AiGameState,
   design: { components: string[] },
   weaponName: string
 ): boolean {
-  const weapons = getWeaponComponentNames(state, design);
+  const weapons = getWeaponComponentNames(design.components, state.shipComponents);
   return weapons.length > 0 && weapons.every((w) => w === weaponName);
 }
 
@@ -103,7 +96,7 @@ export function getDesignWeaponStrength(
   let bestAttack = 0;
   let totalAttack = 0;
   let weaponCount = 0;
-  for (const name of getWeaponComponentNames(state, design)) {
+  for (const name of getWeaponComponentNames(design.components, state.shipComponents)) {
     const attack = compMap.get(name)?.effects?.attack ?? 0;
     weaponCount++;
     totalAttack += attack;

@@ -81,7 +81,7 @@ export function hasOffensiveAdvantage(
     // Orbital defense alone cannot project force through a treaty — the AI
     // needs at least one armed ship before breaking a non-combat treaty.
     const hasArmedShip = state.ships.some(
-      (ship) => ship.owner_id === state.player.id && isArmedShip(ship)
+      (ship) => ship.owner_id === state.player.id && isArmedShip(ship, state.shipComponents)
     );
     if (!hasArmedShip) return false;
   }
@@ -235,7 +235,7 @@ export function getOffensiveWarDeclarationActions(
 ): AiAction[] {
   if (!isOffenseUnlocked(state, config)) return [];
   const hasArmedShip = state.ships.some(
-    (ship) => ship.owner_id === state.player.id && isArmedShip(ship)
+    (ship) => ship.owner_id === state.player.id && isArmedShip(ship, state.shipComponents)
   );
   if (!hasArmedShip) return [];
 

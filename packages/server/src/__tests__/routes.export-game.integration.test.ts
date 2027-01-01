@@ -47,7 +47,7 @@ describe('GET /api/export_game', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json();
 
-    expect(body.version).toBe(7);
+    expect(body.version).toBe(8);
     expect(body.turn).toBeTypeOf('number');
     for (const key of [
       'players',

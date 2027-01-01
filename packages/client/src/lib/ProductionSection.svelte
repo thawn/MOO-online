@@ -7,7 +7,12 @@
     ShipComponent,
     Star,
   } from '@mooo/shared';
-  import { computeShipCost, computePpBreakdown, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
+  import {
+    computeShipCost,
+    computePpBreakdown,
+    SHIP_UPKEEP_CONFIG,
+    computeQueueItemProgress,
+  } from '@mooo/shared';
   import {
     GripVertical,
     Infinity as InfinityIcon,
@@ -16,7 +21,6 @@
     X,
   } from '@lucide/svelte';
   import Icon from './Icon.svelte';
-  import { computeQueueItemProgress } from './economy.js';
 
   let {
     designs,

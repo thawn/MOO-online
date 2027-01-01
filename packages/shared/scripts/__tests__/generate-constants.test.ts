@@ -70,6 +70,21 @@ describe('generateConstants', () => {
     expect(output).toContain('"rich": 2');
   });
 
+  it('derives planetary defense reference stats from the default Battleship', () => {
+    const parsed = parseSchemaForConstants(readSchemaSql());
+    expect(parsed.planetaryDefenseReference).toEqual({
+      hull: 'huge',
+      weaponSlots: 8,
+      armorSlots: 4,
+      shieldSlots: 1,
+      fallbackWeapon: 'weapon_laser',
+      fallbackArmor: 'armor_plating',
+      fallbackHp: 240,
+      fallbackAttack: 16,
+      fallbackShield: 0,
+    });
+  });
+
   it('derives colony ship cost and specials from the real schema', () => {
     const parsed = parseSchemaForConstants(readSchemaSql());
     expect(parsed.colonyShipPpCost).toBe(1800);

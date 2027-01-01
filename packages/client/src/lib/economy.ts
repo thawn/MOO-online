@@ -8,7 +8,6 @@ import type {
   ShipHullSize,
   ShipComponent,
   ShipBuildQueueItem,
-  ShipDesign,
   Star,
 } from '@mooo/shared';
 import {
@@ -18,9 +17,6 @@ import {
   computeTotalUpkeep,
   computeShipUpkeep,
   computeShipUpkeepFactor,
-  computeShipCost,
-  computeCreditsNeededForQueueItem,
-  SHIP_UPKEEP_CONFIG,
   computeEmergencyFunding,
   computeStarShipOutputs,
   computePpBreakdown,
@@ -359,74 +355,4 @@ export function computeShipUpkeepDetails(
     locationType: ship.location_type,
     locationLabel,
   };
-}
-
-export { computeCreditsNeededForQueueItem };
-
-export function computeQueueItemProgress(
-  item: ShipBuildQueueItem,
-  design: ShipDesign | undefined,
-  hullSizes: ShipHullSize[],
-  shipComponents: ShipComponent[]
-): { progressPp: number; totalPp: number } {
-  const totalPp =
-    item.total_cost ??
-    (design ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents) : 0);
-  const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
-  const progressPp = item.production_points_invested + ppFromCredits;
-  return { progressPp, totalPp };
-}
-
-export function computeStarBuildQueueETA(
-  starBuildQueue: ShipBuildQueueItem[],
-  shipPp: number,
-  designsById: Map<number, ShipDesign>,
-  hullSizes: ShipHullSize[],
-  shipComponents: ShipComponent[]
-): number[] {
-  if (starBuildQueue.length === 0) return [];
-  const shipQueue = starBuildQueue.filter((item) => !item.is_trade_goods && !item.is_repeat);
-  if (shipQueue.length === 0) return starBuildQueue.map(() => Infinity);
-  if (!shipPp || shipPp <= 0) return starBuildQueue.map(() => Infinity);
-
-  const shipEtas: number[] = [];
-  let turn = 0;
-  let pointsLeft = 0;
-  for (const item of shipQueue) {
-    const design = item.design ?? designsById.get(item.design_id);
-    const totalCost =
-      item.total_cost ??
-      (design
-        ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents)
-        : 0);
-    const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
-    let remaining = Math.max(0, totalCost - item.production_points_invested - ppFromCredits);
-    remaining = Math.max(0, remaining - pointsLeft);
-    if (remaining === 0) {
-      pointsLeft = pointsLeft - (totalCost - item.production_points_invested - ppFromCredits);
-      shipEtas.push(turn);
-    } else {
-      const additionalTurns = Math.ceil(remaining / shipPp);
-      turn += additionalTurns;
-      const usedInFinalTurn = remaining % shipPp || shipPp;
-      pointsLeft = shipPp - usedInFinalTurn;
-      shipEtas.push(turn);
-    }
-  }
-
-  const result: number[] = [];
-  let shipIdx = 0;
-  let blocked = false;
-  for (const item of starBuildQueue) {
-    if (item.is_trade_goods || item.is_repeat) {
-      blocked = true;
-      result.push(Infinity);
-    } else if (blocked) {
-      result.push(Infinity);
-    } else {
-      result.push(shipEtas[shipIdx] ?? Infinity);
-      shipIdx++;
-    }
-  }
-  return result;
 }

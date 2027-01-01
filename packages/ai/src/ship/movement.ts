@@ -296,7 +296,7 @@ export function getMovementActions(
   // and establish blockades at enemy systems
   const warships = state.ships.filter((s) => {
     if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
-    return isWarshipDesign(s.design as { components: string[] } | undefined);
+    return isWarshipDesign(s.design as { components: string[] } | undefined, state.shipComponents);
   });
 
   // Build set of star IDs where troop transports are headed (escort priority)
@@ -423,7 +423,7 @@ export function getMovementActions(
   // to nearest unowned star with colonizable planets
   const scouts = state.ships.filter((s) => {
     if (usedShipIds.has(s.id) || s.location_type === 'transit') return false;
-    return isScoutDesign(s.design as { components: string[] } | undefined);
+    return isScoutDesign(s.design as { components: string[] } | undefined, state.shipComponents);
   });
 
   for (const ship of scouts) {

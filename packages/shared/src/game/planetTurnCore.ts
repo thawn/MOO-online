@@ -3,9 +3,12 @@ import type { Player } from '../types/player.js';
 import {
   calculatePlanetStats,
   calculateResearchOutput,
+  effectiveMaxPop,
+  rawEffectiveMaxPop,
   type PlanetSpecialBonus,
 } from './planetStats.js';
 import { calculatePopulationGrowth } from './populationGrowth.js';
+import { calculateMaxPop } from '../config/planetSizeClasses.js';
 import {
   ensureSliderSum,
   transferFocusWithMinEco,
@@ -53,15 +56,11 @@ export interface PlanetTurnCoreOptions {
 }
 
 /**
- * Recalculate max_pop for a planet based on its size and environment.
+ * Defense spending multiplier for troop capacity and regeneration:
+ * 0%→1x, 100%→4x.
  */
-function recalculateMaxPop(
-  sizePopulation: number,
-  environment: string,
-  populationFactors: PopulationFactorMap
-): number {
-  const factor = populationFactors[environment] ?? 1;
-  return Math.max(0.1, Math.round(sizePopulation * factor * 10) / 10);
+export function calculateTroopDefenseMultiplier(planet: Planet): number {
+  return 1 + 3 * ((planet.defenseResources ?? 0) / 100);
 }
 
 /**
@@ -69,8 +68,7 @@ function recalculateMaxPop(
  * Applies the defense spending multiplier: 0%→1x, 100%→4x.
  */
 export function calculateTroopCap(planet: Planet, player: Player): number {
-  const troopMultiplier = 1 + 3 * ((planet.defenseResources ?? 0) / 100);
-  return (planet.population ?? 0) * player.troop_factor * troopMultiplier;
+  return (planet.population ?? 0) * player.troop_factor * calculateTroopDefenseMultiplier(planet);
 }
 
 /**
@@ -150,7 +148,7 @@ export function applyPlanetTurnCore(
 
         if (result.advanced) {
           p.environment = result.environment;
-          p.max_pop = recalculateMaxPop(tf.sizePopulation, p.environment, tf.populationFactors);
+          p.max_pop = calculateMaxPop(tf.sizePopulation, tf.populationFactors[p.environment] ?? 1);
           if (result.environment === 'gaia') {
             advancedToGaia = true;
           }
@@ -166,9 +164,8 @@ export function applyPlanetTurnCore(
   }
 
   // Effective max pop is reduced by pollution
-  let effective_max_pop = p.max_pop - p.pollution / 10;
-  if (effective_max_pop < 0.1) {
-    effective_max_pop = 0.1;
+  const effective_max_pop = effectiveMaxPop(p);
+  if (rawEffectiveMaxPop(p) < 0.1) {
     // Force eco priority when planet is critically polluted
     p.shipResources = 0;
     p.defenseResources = 0;
@@ -182,9 +179,8 @@ export function applyPlanetTurnCore(
 
   // Troop production: defense spending boosts both regen rate and capacity cap.
   // Uses post-growth population so cap expands as population grows.
-  // multiplier = 1 + 3 * (defenseResources / 100), so 0%→1x, 100%→4x
-  const troopMultiplier = 1 + 3 * ((p.defenseResources ?? 0) / 100);
-  const troopCap = p.population * player.troop_factor * troopMultiplier;
+  const troopMultiplier = calculateTroopDefenseMultiplier(p);
+  const troopCap = calculateTroopCap(p, player);
   const troopRegen = p.population * player.troop_regeneration * troopMultiplier;
   if (options.skipTroopCap) {
     p.troops = (p.troops ?? 0) + troopRegen;
@@ -254,7 +250,7 @@ export function applyPlanetTurnCore(
   // Moves surplus eco to the planet's production focus. If focus is eco, switches to empire_focus.
   if (
     !governed &&
-    p.population >= 0.95 * p.max_pop &&
+    p.population >= 0.95 * effectiveMaxPop(p) &&
     p.pollution <= 0.001 &&
     !canTerraform(p.environment, tf.terraformLevel)
   ) {

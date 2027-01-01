@@ -7,9 +7,9 @@ import {
   getWorstTerraformableEnv,
   canTerraform,
   applyTerraforming,
-  estimateTerraformingTurns,
   TERRAFORM_POP_THRESHOLD,
 } from '../terraforming.js';
+import { estimateTerraformingTurns } from '../terraformingEstimate.js';
 import { applyTurnToPlanet } from '../turnSimulation.js';
 import { planet, player, DEFAULT_PLANET_SPECIALS } from './fixtures.js';
 

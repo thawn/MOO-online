@@ -285,7 +285,10 @@ describe('computeReachableStarIdsForPlayer', () => {
   it('excludes owned stars with blockading enemy ships', () => {
     const stars = [makeStar(1, 0, 0)];
     const ownedIds = new Set([1]);
-    const blockadingShip = makeShip(1, 'star', 1, 2, { is_blockading: true });
+    const blockadingShip = makeShip(1, 'star', 1, 2, {
+      is_blockading: true,
+      design: { components: ['weapon_laser'] } as any,
+    });
     const result = computeReachableStarIdsForPlayer(stars, ownedIds, 0.1, [blockadingShip], 1);
     expect(result.has(1)).toBe(false);
   });
@@ -293,7 +296,10 @@ describe('computeReachableStarIdsForPlayer', () => {
   it('ignores blockading ships owned by current player', () => {
     const stars = [makeStar(1, 0, 0)];
     const ownedIds = new Set([1]);
-    const blockadingShip = makeShip(1, 'star', 1, 1, { is_blockading: true });
+    const blockadingShip = makeShip(1, 'star', 1, 1, {
+      is_blockading: true,
+      design: { components: ['weapon_laser'] } as any,
+    });
     const result = computeReachableStarIdsForPlayer(stars, ownedIds, 0.1, [blockadingShip], 1);
     expect(result.has(1)).toBe(true);
   });
@@ -301,7 +307,10 @@ describe('computeReachableStarIdsForPlayer', () => {
   it('excludes blockaded stars but keeps non-blockaded', () => {
     const stars = [makeStar(1, 0, 0), makeStar(2, 0, 0)];
     const ownedIds = new Set([1, 2]);
-    const blockadingShip = makeShip(1, 'star', 2, 3, { is_blockading: true });
+    const blockadingShip = makeShip(1, 'star', 2, 3, {
+      is_blockading: true,
+      design: { components: ['weapon_laser'] } as any,
+    });
     const result = computeReachableStarIdsForPlayer(stars, ownedIds, 0.1, [blockadingShip], 2);
     expect(result.has(1)).toBe(true);
     expect(result.has(2)).toBe(false);

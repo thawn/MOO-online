@@ -171,7 +171,8 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('governor_research_pop_threshold', 0.6),
   ('warp_field_disruptor_slow_speed', 0.0125),
   ('warp_field_disruptor_radius', 0.025),
-  ('warp_field_disruptor_min_defense', 1);
+  ('warp_field_disruptor_min_defense', 1),
+  ('planetary_defense_shield_slots', 1);
 
 -- ── Treaty configuration ───────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS treaty_config (

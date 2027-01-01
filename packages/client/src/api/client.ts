@@ -60,6 +60,7 @@ import type {
   SetDeploymentTargetResponse,
   ChangeAllDeploymentTargetsRequest,
   ChangeAllDeploymentTargetsResponse,
+  LandTroopsRequest,
   LandTroopsResponse,
   TransferTroopsRequest,
   TransferTroopsResponse,
@@ -254,12 +255,7 @@ export const api = {
     return post('/merge_fleets', data);
   },
 
-  landTroops(data: {
-    currentPlayer: number;
-    ship_ids: number[];
-    dest_planet_id: number;
-    ignore_treaty?: boolean;
-  }): Promise<LandTroopsResponse> {
+  landTroops(data: LandTroopsRequest): Promise<LandTroopsResponse> {
     return post('/land_troops', data);
   },
 

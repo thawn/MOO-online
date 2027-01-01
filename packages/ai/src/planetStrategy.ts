@@ -1,10 +1,10 @@
 import type { SliderKey } from '@mooo/shared';
 import type { PlanetWithStats, Player } from '@mooo/shared';
-import { computeMinEcoPct, effectiveMaxPop, computeThreatLevel } from '@mooo/shared';
+import { computeMinEcoPct, effectiveMaxPop } from '@mooo/shared';
 import type { AiGameState, SetPlanetSlidersAction } from './types.js';
 import {
+  computeThreatLevel,
   getOwnedStarIds,
-  getStarsById,
   isExpansionPhase,
   hasDetectedTroopShips,
   estimateOwnOffensiveFleetPower,
@@ -15,18 +15,6 @@ import { forEachSliderAllocation, type SliderAllocation } from './gridSearch.js'
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
 import { getTreatyBlockedOpponentIds, hasHostileContact, isUnderAttack } from './treaties.js';
 import { hasReachableAttractiveColony, isInitialExpansionComplete } from './expansion.js';
-
-/** Compute threat level for the current AI state using the shared helper. */
-function computeStateThreatLevel(state: AiGameState): number {
-  return computeThreatLevel({
-    warState: state.warState,
-    detectedEnemyShips: state.detectedEnemyShips,
-    spottedEnemyShips: state.spottedEnemyShips,
-    ownedStarIds: getOwnedStarIds(state),
-    starsById: getStarsById(state),
-    ownShipCount: state.ships.length,
-  });
-}
 
 /**
  * Check if a planet has the inspiring special.
@@ -216,7 +204,7 @@ export function optimizePlanetSliders(
   config: AiConfig = DEFAULT_AI_CONFIG
 ): SliderActionValues {
   const ctx = computePlanetScoreContext(planet);
-  const threatLevel = computeStateThreatLevel(state);
+  const threatLevel = computeThreatLevel(state);
   const invasionThreat = hasDetectedTroopShips(state, getTreatyBlockedOpponentIds(state, config));
   const turn = state.turn;
   const planetMinEco = Math.ceil(ctx.minEco);

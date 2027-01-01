@@ -68,10 +68,16 @@ export const EMIT_TABLES = new Set([
  * @param emitTables Set of table names to include in the output.
  * @returns          TypeScript source string with auto-gen banner prepended.
  */
+export type TableColumnValueType = 'text' | 'number';
+
 export async function generateTypes(
   schemaSql: string,
   emitTables: Set<string> = EMIT_TABLES
-): Promise<{ source: string; tableColumns: Record<string, string[]> }> {
+): Promise<{
+  source: string;
+  tableColumns: Record<string, string[]>;
+  tableColumnTypes: Record<string, Record<string, TableColumnValueType>>;
+}> {
   const statements = translateSchema(schemaSql);
 
   const tmpDb = join(tmpdir(), `mooo-codegen-${Date.now()}.db`);
@@ -116,13 +122,35 @@ export async function generateTypes(
       // Extract column mapping before generating TS output
       const database = await client.toObject();
       const tableColumns: Record<string, string[]> = {};
+      const tableColumnTypes: Record<string, Record<string, TableColumnValueType>> = {};
       for (const schema of database.schemas) {
         for (const table of schema.tables) {
           if (emitTables.has(table.name) && table.columns.length > 0) {
             tableColumns[table.name] = table.columns.map((c) => c.name);
+            tableColumnTypes[table.name] = Object.fromEntries(
+              table.columns.map((column) => {
+                const baseType = String(column.type ?? '')
+                  .toLowerCase()
+                  .replace(/\(.*/, '')
+                  .trim();
+                const isText = /text|char|clob|json/.test(baseType);
+                return [column.name, isText ? 'text' : 'number'] as const;
+              })
+            );
           }
         }
       }
+
+      const tableColumnTypesJson = JSON.stringify(tableColumnTypes, null, 2);
+      const tableColumnTypesLines = tableColumnTypesJson.split('\n').map((l) => '  ' + l);
+      const tableColumnTypesInner = tableColumnTypesLines.slice(1, -1).join('\n');
+      const tableColumnTypesTs = [
+        '/** Auto-generated: table name → column value kind for snapshot normalization. */',
+        "export const TABLE_COLUMN_TYPES: Record<string, Record<string, 'text' | 'number'>> = {",
+        tableColumnTypesInner,
+        '};',
+        '',
+      ].join('\n');
 
       const typescript = await client.toTypescript();
 
@@ -153,8 +181,9 @@ export async function generateTypes(
         .trim();
 
       return {
-        source: banner + tableColumnsTs + cleaned + '\n',
+        source: banner + tableColumnsTs + tableColumnTypesTs + cleaned + '\n',
         tableColumns,
+        tableColumnTypes,
       };
     } finally {
       await db.destroy();

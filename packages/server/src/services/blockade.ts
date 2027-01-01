@@ -1,4 +1,4 @@
-import { computeShipAttack } from '@mooo/shared';
+import { shipIsArmed } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { pool } from '../db/connection.js';
 import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
@@ -26,7 +26,7 @@ export async function toggleBlockade(
     view.planetsById
   );
   const armedIds = shipsAtStar
-    .filter((s) => computeShipAttack(s.design?.components ?? [], config.componentConfigs) > 0)
+    .filter((s) => shipIsArmed(s, config.componentConfigs))
     .map((s) => s.id);
   if (armedIds.length === 0) {
     return fail(400, 'No armed ships found at this star to impose a blockade');

@@ -7,7 +7,9 @@ import type { TechCategory as ResearchCategory } from '../types/tech.js';
 import type { SliderKey } from './sliders.js';
 import { calculatePlanetStats, computeMinEcoPct, effectiveMaxPop } from './planetStats.js';
 import { canTerraform } from './terraforming.js';
-import { computeShipCost } from '../config/shipComponents.js';
+import { computePlanetShipOutput } from './credits.js';
+import { computeQueueItemProgress } from './shipProduction.js';
+import { TECH_CATEGORIES } from '../config/generatedConstants.js';
 
 /**
  * A warning about resources that will be wasted this turn.
@@ -167,8 +169,7 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
 
   for (const planet of planets) {
     if (planet.shipResources <= 0.1) continue;
-    const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
-    const output = (planet.shipResources / 100) * stats.current_gdp;
+    const output = computePlanetShipOutput(planet, player, planetSpecials, techBonuses);
     if (output <= 0) continue;
 
     const entry = starsWithProduction.get(planet.star_id);
@@ -210,12 +211,12 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
       let remainingNeed = 0;
       for (const item of queue) {
         const design = item.design;
-        const totalCost =
-          item.total_cost ??
-          (design
-            ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents)
-            : 0);
-        const remaining = Math.max(0, totalCost - item.production_points_invested);
+        const remaining = computeQueueItemProgress(
+          item,
+          design,
+          hullSizes,
+          shipComponents
+        ).remainingPp;
         remainingNeed += remaining;
         if (totalOutput <= remainingNeed) break;
       }
@@ -233,15 +234,7 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
   }
 
   // Research waste: allocation to a category with no target level (already maxed or nothing selected)
-  const catKeys = [
-    'industry',
-    'research',
-    'defense',
-    'planetology',
-    'propulsion',
-    'sociology',
-  ] as const;
-  for (const cat of catKeys) {
+  for (const cat of TECH_CATEGORIES as readonly ResearchCategory[]) {
     const allocPct = research.allocation[cat] ?? 0;
     if (allocPct <= 0 || research.researchPerTurn <= 0) continue;
     const currentLevel = research.currentLevels[cat] ?? 0;

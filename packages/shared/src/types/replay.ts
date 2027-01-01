@@ -22,36 +22,32 @@ import type {
 /**
  * Schema version for replay/export snapshots.
  */
-export const REPLAY_VERSION = 7;
+export const REPLAY_VERSION = 8;
 
-/**
- * Complete snapshot of all runtime game state at a given turn.
- * Serializable to JSON, importable back into the DB.
- */
-export interface GameSnapshot {
-  version: typeof REPLAY_VERSION;
-  turn: number;
-  players: PlayersRow[];
-  stars: StarsRow[];
-  planets: PlanetsRow[];
-  ship_designs: ShipDesignsRow[];
-  fleets: FleetsRow[];
-  ships: ShipsRow[];
-  explored_stars: ExploredStarsRow[];
-  ship_build_queue: ShipBuildQueueRow[];
-  player_techs: PlayerTechsRow[];
-  player_research_allocation: PlayerResearchAllocationRow[];
-  player_treaties: PlayerTreatiesRow[];
-  player_diplomatic_states: PlayerDiplomaticStatesRow[];
-  player_tributes: PlayerTributesRow[];
-  pending_treaty_offers: PendingTreatyOffersRow[];
-  player_treaty_tracking: PlayerTreatyTrackingRow[];
-  ai_diplomatic_intents: AiDiplomaticIntentsRow[];
-  ai_attack_campaigns: AiAttackCampaignsRow[];
-  battle_results: BattleResultsRow[];
+/** Row type for every table included in a runtime snapshot. */
+export interface RuntimeTableRowMap {
+  players: PlayersRow;
+  stars: StarsRow;
+  planets: PlanetsRow;
+  ship_designs: ShipDesignsRow;
+  fleets: FleetsRow;
+  ships: ShipsRow;
+  explored_stars: ExploredStarsRow;
+  ship_build_queue: ShipBuildQueueRow;
+  player_techs: PlayerTechsRow;
+  player_research_allocation: PlayerResearchAllocationRow;
+  player_treaties: PlayerTreatiesRow;
+  player_diplomatic_states: PlayerDiplomaticStatesRow;
+  player_tributes: PlayerTributesRow;
+  pending_treaty_offers: PendingTreatyOffersRow;
+  player_treaty_tracking: PlayerTreatyTrackingRow;
+  ai_diplomatic_intents: AiDiplomaticIntentsRow;
+  ai_attack_campaigns: AiAttackCampaignsRow;
+  battle_results: BattleResultsRow;
 }
 
-export const REPLAY_TABLES = [
+/** Dependency-safe order for inserts, exports, and replay validation. */
+export const RUNTIME_TABLES = [
   'players',
   'stars',
   'planets',
@@ -70,7 +66,27 @@ export const REPLAY_TABLES = [
   'ai_diplomatic_intents',
   'ai_attack_campaigns',
   'battle_results',
-] as const satisfies readonly (keyof Omit<GameSnapshot, 'version' | 'turn'>)[];
+] as const satisfies readonly (keyof RuntimeTableRowMap)[];
+
+export type RuntimeTable = (typeof RUNTIME_TABLES)[number];
+
+type MissingRuntimeTableRows = Exclude<keyof RuntimeTableRowMap, RuntimeTable>;
+const _runtimeTableRowsComplete: MissingRuntimeTableRows extends never ? true : never = true;
+void _runtimeTableRowsComplete;
+
+/** Backwards-compatible alias for the canonical runtime table tuple. */
+export const REPLAY_TABLES = RUNTIME_TABLES;
+
+/**
+ * Complete snapshot of all runtime game state at a given turn.
+ * Serializable to JSON, importable back into the DB.
+ */
+export type GameSnapshot = {
+  version: typeof REPLAY_VERSION;
+  turn: number;
+} & {
+  [T in RuntimeTable]: RuntimeTableRowMap[T][];
+};
 
 /**
  * A replay file is an array of snapshots, one per turn.
@@ -83,7 +99,7 @@ export function isValidGameSnapshot(value: unknown): value is GameSnapshot {
   const snapshot = value as Record<string, unknown>;
   if (snapshot.version !== REPLAY_VERSION) return false;
   if (typeof snapshot.turn !== 'number' || !Number.isFinite(snapshot.turn)) return false;
-  for (const table of REPLAY_TABLES) {
+  for (const table of RUNTIME_TABLES) {
     if (!Array.isArray(snapshot[table])) return false;
   }
   return true;

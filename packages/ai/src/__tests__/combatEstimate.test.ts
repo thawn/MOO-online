@@ -570,10 +570,12 @@ describe('computeThreatLevel', () => {
   it('boosts threat when enemy ships are armed', () => {
     const unarmedState = buildState({
       warState: 'peace',
+      planets: {},
       detectedEnemyShips: [unarmedEnemyShip('star', 1)],
     });
     const armedState = buildState({
       warState: 'peace',
+      planets: {},
       detectedEnemyShips: [armedEnemyShip('star', 1)],
     });
     expect(computeThreatLevel(armedState)).toBeGreaterThan(computeThreatLevel(unarmedState));

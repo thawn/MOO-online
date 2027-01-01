@@ -114,6 +114,19 @@ export const PLANET_SPECIAL_MULTIPLIERS: Record<string, number> =   {
 /** Production cost of the default Colony Ship design, derived from schema */
 export const COLONY_SHIP_PP_COST = 1800;
 
+/** Planetary defense reference stats derived from the default Battleship design */
+export const PLANETARY_DEFENSE_REFERENCE =   {
+    "hull": "huge",
+    "weaponSlots": 8,
+    "armorSlots": 4,
+    "shieldSlots": 1,
+    "fallbackWeapon": "weapon_laser",
+    "fallbackArmor": "armor_plating",
+    "fallbackHp": 240,
+    "fallbackAttack": 16,
+    "fallbackShield": 0
+  } as const;
+
 /** Galaxy generation and game config derived from game_config table */
 export const GALAXY_SCALE = 100;
 export const MAX_STARS = 200;
@@ -140,6 +153,7 @@ export const GOVERNOR_RESEARCH_POP_THRESHOLD = 0.6;
 export const WARP_FIELD_DISRUPTOR_SLOW_SPEED = 0.0125;
 export const WARP_FIELD_DISRUPTOR_RADIUS = 0.025;
 export const WARP_FIELD_DISRUPTOR_MIN_DEFENSE = 1;
+export const PLANETARY_DEFENSE_SHIELD_SLOTS = 1;
 
 /** Treaty acceptance threshold per treaty type, derived from treaty_config */
 export const TREATY_THRESHOLDS: Record<string, number> =   {

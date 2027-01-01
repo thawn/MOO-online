@@ -26,26 +26,18 @@ import {
   computeShipAttack,
   computeShipShield,
   computeShipCost,
+  designIsArmed,
 } from '../config/shipComponents.js';
 
+import { isDefenseShip } from './defenseShip.js';
+
 const MAX_ROUNDS = 20;
-
-interface DefenseCombatShip extends Ship {
-  _defenseScaledAttack: number;
-  _defenseScaledShield: number;
-  _defenseShotDamage: number;
-  _defenseShotCount: number;
-}
-
-function isDefenseShip(ship: Ship): ship is DefenseCombatShip {
-  return ship.id < 0 && '_defenseScaledAttack' in ship;
-}
 
 /** Returns true if at least one ship in the fleet has a weapon with attack > 0. */
 function isFleetArmed(fleet: Ship[], componentConfigs: ShipComponent[]): boolean {
   return fleet.some((s) => {
     if (isDefenseShip(s)) return s._defenseScaledAttack > 0;
-    return computeShipAttack(s.design?.components ?? [], componentConfigs) > 0;
+    return designIsArmed(s.design, componentConfigs);
   });
 }
 
@@ -56,7 +48,7 @@ function isFleetArmed(fleet: Ship[], componentConfigs: ShipComponent[]): boolean
 function isFleetAggressive(fleet: Ship[], componentConfigs: ShipComponent[]): boolean {
   return fleet.some((s) => {
     if (isDefenseShip(s)) return s._defenseScaledAttack > 0 && !s.is_stand_down;
-    return !s.is_stand_down && computeShipAttack(s.design?.components ?? [], componentConfigs) > 0;
+    return !s.is_stand_down && designIsArmed(s.design, componentConfigs);
   });
 }
 

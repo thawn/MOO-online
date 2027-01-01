@@ -8,7 +8,7 @@
     ShipSpotted,
     ShipComponent,
   } from '@mooo/shared';
-  import { starDistance, estimateEtaTurns } from '@mooo/shared';
+  import { starDistance, estimateEtaTurns, getBlockadingPlayerIds } from '@mooo/shared';
   import { computeEnemyShipEta } from './combat.js';
   import {
     aggregateGroupWarpStatus,
@@ -246,15 +246,11 @@
   const currentPlayerId = $derived(players[0]?.id ?? -1);
   const enemyBlockadedOwnedStarIds = $derived(
     new Set(
-      moveOwnedStarIds.filter((starId) =>
-        detectedShips.some(
-          (s) =>
-            s.owner_id !== currentPlayerId &&
-            s.location_type === 'star' &&
-            s.location_id === starId &&
-            s.is_blockading
-        )
-      )
+      moveOwnedStarIds.filter((starId) => {
+        const blockaders = getBlockadingPlayerIds(detectedShips, starId, [...shipComponents]);
+        blockaders.delete(currentPlayerId);
+        return blockaders.size > 0;
+      })
     )
   );
 

@@ -973,8 +973,9 @@ multiplied by the agreement factor: 75% base, halved for each turn of FTL
 travel to the nearest planet of the partner, with a minimum of 5%. Travel time
 uses the faster partner's researched FTL speed, and the higher Sociology joint
 research factor of either partner applies (`Joint Research I–V`, up to 2.0x).
-The bonus is applied before the global research tech multiplier and is added to
-research points and category progress in the same turn.
+The bonus is based on the planet's fully effective research output (including
+the global research tech multiplier) and is added to research points and
+category progress in the same turn.
 
 The bonus research a player receives also improves their standing toward the
 partner. The conversion uses the same standing value per research point as a

@@ -22,6 +22,8 @@
     computeShipAttack,
     computePpBreakdown,
     SHIP_UPKEEP_CONFIG,
+    computeCreditsNeededForQueueItem,
+    computeStarBuildQueueETA,
   } from '@mooo/shared';
   import { api } from '../api/client.js';
   import { gameStore, queueShipUpdate } from '../stores/gameStore.js';
@@ -32,7 +34,6 @@
     normalizeBattleTargetConflict,
     runGameAction,
   } from './actions.js';
-  import { computeCreditsNeededForQueueItem, computeStarBuildQueueETA } from './economy.js';
   import { Shield, Swords, TriangleExclamationPoint } from '@lucide/svelte';
   import Icon from './Icon.svelte';
   import FleetSection from './FleetSection.svelte';

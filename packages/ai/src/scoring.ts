@@ -1,9 +1,12 @@
-import type { Star, Ship, PlanetWithStats } from '@mooo/shared';
+import type { Star, Ship, PlanetWithStats, ShipComponent } from '@mooo/shared';
 import {
   starDistance as sharedStarDistance,
   computeReachableStars,
+  computeThreatLevel as computeSharedThreatLevel,
+  designIsArmed,
   getBlockadingPlayerIds,
   isEnvironmentColonizable,
+  shipIsArmed,
 } from '@mooo/shared';
 import type { AiGameState } from './types.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
@@ -140,22 +143,38 @@ export function hasDetectedTroopShips(
 }
 
 /** Check if a design contains any weapon component. */
-export function isArmedDesign(design: { components: Array<string> } | undefined): boolean {
-  return design?.components.some((c: string) => c.includes('weapon')) ?? false;
+export function isArmedDesign(
+  design: { components: Array<string> } | undefined,
+  componentConfigs?: readonly ShipComponent[]
+): boolean {
+  return designIsArmed(design, componentConfigs);
 }
 
 /**
  * Check if a ship is armed (has any weapon component).
  */
-export function isArmedShip(ship: Ship): boolean {
-  return isArmedDesign(ship.design as { components: Array<string> } | undefined);
+export function isArmedShip(ship: Ship, componentConfigs?: readonly ShipComponent[]): boolean {
+  return shipIsArmed(ship, componentConfigs);
+}
+
+/** Compute threat level with full AI state context, including proximity and capabilities. */
+export function computeThreatLevel(state: AiGameState): number {
+  return computeSharedThreatLevel({
+    warState: state.warState,
+    detectedEnemyShips: state.detectedEnemyShips,
+    spottedEnemyShips: state.spottedEnemyShips,
+    ownedStarIds: getOwnedStarIds(state),
+    starsById: getStarsById(state),
+    ownShipCount: state.ships.length,
+    componentConfigs: state.shipComponents,
+  });
 }
 
 /** Estimate the AI's own offensive fleet power (owned armed ships, including transit). */
 export function estimateOwnOffensiveFleetPower(state: AiGameState): number {
   let strength = 0;
   for (const ship of state.ships) {
-    if (ship.owner_id === state.player.id && isArmedShip(ship)) strength += 1;
+    if (ship.owner_id === state.player.id && isArmedShip(ship, state.shipComponents)) strength += 1;
   }
   return strength;
 }
@@ -169,7 +188,7 @@ export function estimateVisibleOffensiveFleetByOpponent(state: AiGameState): Map
   };
 
   for (const ship of state.detectedEnemyShips) {
-    if (isArmedShip(ship)) add(ship.owner_id, 1);
+    if (isArmedShip(ship, state.shipComponents)) add(ship.owner_id, 1);
   }
   for (const ship of state.spottedEnemyShips) {
     add(ship.owner_id, 0.5);
@@ -194,7 +213,7 @@ export function getStrongestVisibleOpponentOffensivePower(state: AiGameState): n
 export function countQueuedWarships(state: AiGameState): number {
   const warDesignIds = new Set(
     state.shipDesigns
-      .filter((d) => d.owner_id === state.player.id && isArmedDesign(d))
+      .filter((d) => d.owner_id === state.player.id && isArmedDesign(d, state.shipComponents))
       .map((d) => d.id)
   );
   let count = 0;
@@ -254,7 +273,7 @@ export function estimateVisibleEnemyMilitaryByOpponent(state: AiGameState): Map<
   };
 
   for (const ship of state.detectedEnemyShips) {
-    if (isArmedShip(ship)) add(ship.owner_id, 1);
+    if (isArmedShip(ship, state.shipComponents)) add(ship.owner_id, 1);
   }
   for (const ship of state.spottedEnemyShips) {
     add(ship.owner_id, 0.5);
@@ -335,7 +354,7 @@ export function getWeakerOpponentIds(state: AiGameState, ratio = 1): Set<number>
 export function getEnemyArmedShipsAtStar(state: AiGameState, starId: number): Ship[] {
   const result: Ship[] = [];
   for (const ship of state.detectedEnemyShips) {
-    if (!isArmedShip(ship)) continue;
+    if (!isArmedShip(ship, state.shipComponents)) continue;
     if (ship.location_type === 'star' && ship.location_id === starId) {
       result.push(ship);
     } else if (ship.location_type === 'planet') {
@@ -356,7 +375,7 @@ export function getEnemyArmedStarIds(state: AiGameState): Set<number> {
   const { player } = state;
 
   for (const ship of state.detectedEnemyShips) {
-    if (!isArmedShip(ship)) continue;
+    if (!isArmedShip(ship, state.shipComponents)) continue;
     if (ship.location_type === 'star') {
       ids.add(ship.location_id);
     } else if (ship.location_type === 'planet') {

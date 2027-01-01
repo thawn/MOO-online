@@ -1,6 +1,6 @@
 import type { AiGameState } from './types.js';
-import type { Ship } from '@mooo/shared';
-import { isEnvironmentColonizable } from '@mooo/shared';
+import type { Ship, ShipComponent } from '@mooo/shared';
+import { designIsArmed, isEnvironmentColonizable } from '@mooo/shared';
 import { getReachableStarIds, getOwnedStarIds, findPlanetById } from './scoring.js';
 
 export { findPlanetById } from './scoring.js';
@@ -11,7 +11,10 @@ export function getExploredStarIds(state: AiGameState): Set<number> {
 }
 
 /** True for an unarmed FTL design that is not a colony/troop/colonist ship. */
-export function isScoutDesign(design: { components: string[] } | undefined): boolean {
+export function isScoutDesign(
+  design: { components: string[] } | undefined,
+  componentConfigs?: readonly ShipComponent[]
+): boolean {
   if (!design) return false;
   const components = design.components;
   return (
@@ -19,13 +22,16 @@ export function isScoutDesign(design: { components: string[] } | undefined): boo
     !components.includes('colony_base') &&
     !components.includes('colony_pod') &&
     !components.includes('troop_pod') &&
-    !components.some((c) => c.includes('weapon'))
+    !designIsArmed(design, componentConfigs)
   );
 }
 
 /** True for a design carrying a weapon component. */
-export function isWarshipDesign(design: { components: string[] } | undefined): boolean {
-  return design?.components.some((c) => c.includes('weapon')) ?? false;
+export function isWarshipDesign(
+  design: { components: string[] } | undefined,
+  componentConfigs?: readonly ShipComponent[]
+): boolean {
+  return designIsArmed(design, componentConfigs);
 }
 
 /** True for a design carrying a troop pod component. */

@@ -1,5 +1,6 @@
 import { computeCreditsCostForDesign, computeCreditsNeededForQueueItem } from '@mooo/shared';
 import type { AiGameState, AllocateCreditsAction, BuildShipAction } from '../types.js';
+import type { ShipComponent } from '@mooo/shared';
 import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
 import { isScoutDesign, isTroopTransportDesign, isWarshipDesign } from '../helpers.js';
 
@@ -11,10 +12,13 @@ interface CreditCandidate {
   buildAction?: BuildShipAction;
 }
 
-function designPriority(design: { components: string[] } | undefined): number {
-  if (isWarshipDesign(design) || isTroopTransportDesign(design)) return 0;
+function designPriority(
+  design: { components: string[] } | undefined,
+  componentConfigs?: readonly ShipComponent[]
+): number {
+  if (isWarshipDesign(design, componentConfigs) || isTroopTransportDesign(design)) return 0;
   if (design?.components.some((c) => c === 'colony_base' || c === 'colony_pod')) return 1;
-  if (isScoutDesign(design)) return 2;
+  if (isScoutDesign(design, componentConfigs)) return 2;
   return 3;
 }
 
@@ -53,7 +57,7 @@ export function applyCreditPurchases(
       );
       if (cost <= 0) continue;
       candidates.push({
-        priority: designPriority(design),
+        priority: designPriority(design, state.shipComponents),
         origin: 0,
         cost,
         queueItemId: item.id,
@@ -67,7 +71,7 @@ export function applyCreditPurchases(
     const cost = computeCreditsCostForDesign(design, state.hullSizes, state.shipComponents);
     if (cost <= 0) continue;
     candidates.push({
-      priority: designPriority(design),
+      priority: designPriority(design, state.shipComponents),
       origin: 1,
       cost,
       buildAction: action,

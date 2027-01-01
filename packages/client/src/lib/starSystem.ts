@@ -1,5 +1,10 @@
-import type { PlanetWithStats, Ship, Star } from '@mooo/shared';
-import { starDistance, formatKpc, computeReachableStars } from '@mooo/shared';
+import type { PlanetWithStats, Ship, ShipComponent, Star } from '@mooo/shared';
+import {
+  starDistance,
+  formatKpc,
+  computeReachableStars,
+  getBlockadingPlayerIds,
+} from '@mooo/shared';
 
 /** Compute the set of star IDs that have at least one explored or owned planet. */
 export function computeExploredStarIds(
@@ -45,20 +50,17 @@ export function computeReachableStarIdsForPlayer(
   ownedStarIds: Set<number>,
   maxShipRange: number,
   detectedShips: Ship[],
-  currentPlayerId: number
+  currentPlayerId: number,
+  componentConfigs: readonly ShipComponent[] = []
 ): Set<number> {
   if (!maxShipRange || !stars.length) return new Set<number>();
   const ownedArr = [...ownedStarIds];
   const excluded = new Set(
-    ownedArr.filter((starId) =>
-      detectedShips.some(
-        (s) =>
-          s.owner_id !== currentPlayerId &&
-          s.location_type === 'star' &&
-          s.location_id === starId &&
-          s.is_blockading
-      )
-    )
+    ownedArr.filter((starId) => {
+      const blockaders = getBlockadingPlayerIds(detectedShips, starId, [...componentConfigs]);
+      blockaders.delete(currentPlayerId);
+      return blockaders.size > 0;
+    })
   );
   return computeReachableStars(stars, ownedArr, maxShipRange, excluded);
 }

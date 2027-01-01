@@ -12,7 +12,9 @@ import { HULL_ORDER } from './generatedConstants.js';
 export type { ShipHullSize, ShipComponent };
 
 /** Build a lookup map from component name to component config. */
-export function buildComponentMap(componentConfigs: ShipComponent[]): Map<string, ShipComponent> {
+export function buildComponentMap(
+  componentConfigs: readonly ShipComponent[]
+): Map<string, ShipComponent> {
   return new Map(componentConfigs.map((c) => [c.name, c]));
 }
 
@@ -144,6 +146,42 @@ export function computeShipAttack(components: string[], componentConfigs: ShipCo
     (sum, c) => sum + ((compMap.get(c)?.effects as ComponentEffects)?.attack ?? 0),
     0
   );
+}
+
+/**
+ * Return the weapon component names in `components`. When component configs
+ * are available, weapon capability is determined by `effects.attack > 0`
+ * rather than component naming.
+ */
+export function getWeaponComponentNames(
+  components: readonly string[],
+  componentConfigs?: readonly ShipComponent[]
+): string[] {
+  if (componentConfigs && componentConfigs.length > 0) {
+    const compMap = buildComponentMap(componentConfigs);
+    return components.filter((name) => {
+      const config = compMap.get(name);
+      if (config) return ((config.effects as ComponentEffects)?.attack ?? 0) > 0;
+      return name.includes('weapon');
+    });
+  }
+  return components.filter((name) => name.includes('weapon'));
+}
+
+/** True when a design carries at least one weapon component. */
+export function designIsArmed(
+  design: { components: readonly string[] } | null | undefined,
+  componentConfigs?: readonly ShipComponent[]
+): boolean {
+  return getWeaponComponentNames(design?.components ?? [], componentConfigs).length > 0;
+}
+
+/** True when a ship's design carries at least one weapon component. */
+export function shipIsArmed(
+  ship: { design?: { components: readonly string[] } | null },
+  componentConfigs?: readonly ShipComponent[]
+): boolean {
+  return designIsArmed(ship.design, componentConfigs);
 }
 
 /**

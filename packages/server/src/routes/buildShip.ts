@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { BuildShipRequest, BuildShipResponse } from '@mooo/shared';
 import { buildShip } from '../services/buildShip.js';
+import { sendServiceResult } from './helpers.js';
 
 export async function buildShipRoute(app: FastifyInstance) {
   app.post<{ Body: BuildShipRequest }>('/api/build_ship', async (request, reply) => {
@@ -27,16 +28,9 @@ export async function buildShipRoute(app: FastifyInstance) {
       target_owner_ids,
       treaty_authorization
     );
-    if (!result.ok)
-      return reply.status(result.status).send({
-        message: result.message,
-        ...('treaty_conflict' in result ? { treaty_conflict: result.treaty_conflict } : {}),
-      });
-
-    const response: BuildShipResponse = {
+    return sendServiceResult(reply, result, (data): BuildShipResponse => ({
       message: 'Ship queued for production',
-      queue_item_id: result.data.queue_item_id,
-    };
-    return reply.send(response);
+      queue_item_id: data.queue_item_id,
+    }));
   });
 }

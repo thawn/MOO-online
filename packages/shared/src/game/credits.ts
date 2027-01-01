@@ -9,6 +9,7 @@ import type {
 } from '../types/ship.js';
 import { calculatePlanetStats, type PlanetSpecialBonus } from './planetStats.js';
 import { computeShipUpkeep, SHIP_UPKEEP_CONFIG } from './shipUpkeep.js';
+import { computeQueueItemProgress } from './shipProduction.js';
 import { computeShipCost } from '../config/shipComponents.js';
 import { COLONY_SHIP_PP_COST } from '../config/generatedConstants.js';
 
@@ -107,6 +108,29 @@ export function computeTotalUpkeep(
  * Compute per-star ship output (PP/turn) from owned planets.
  * Used by both emergency funding and trade goods placement.
  */
+export function computePlanetShipOutput(
+  planet: Planet,
+  player: Player,
+  planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+  techBonuses?: Record<string, number>
+): number {
+  const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
+  return ((planet.shipResources ?? 0) / 100) * stats.current_gdp;
+}
+
+export function computeStarShipOutput(
+  planets: ReadonlyArray<Planet>,
+  player: Player,
+  planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+  techBonuses: Record<string, number>
+): number {
+  let pp = 0;
+  for (const planet of planets) {
+    pp += computePlanetShipOutput(planet, player, planetSpecials, techBonuses);
+  }
+  return pp;
+}
+
 export function computeStarShipOutputs(
   planetsByStar: Map<number, Planet[]>,
   player: Player,
@@ -115,11 +139,7 @@ export function computeStarShipOutputs(
 ): Array<{ starId: number; pp: number }> {
   const outputs: Array<{ starId: number; pp: number }> = [];
   for (const [starId, planets] of planetsByStar) {
-    let pp = 0;
-    for (const planet of planets) {
-      const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
-      pp += ((planet.shipResources ?? 0) / 100) * stats.current_gdp;
-    }
+    const pp = computeStarShipOutput(planets, player, planetSpecials, techBonuses);
     if (pp > 0) {
       outputs.push({ starId, pp });
     }
@@ -229,14 +249,7 @@ export function computeCreditsNeededForQueueItem(
   hullConfigs: ShipHullSize[],
   componentConfigs: ShipComponent[]
 ): number {
-  const totalPp =
-    item.total_cost ??
-    (design
-      ? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs)
-      : 0);
-  const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
-  const remaining = Math.max(0, totalPp - item.production_points_invested - ppFromCredits);
-  return Math.ceil(ppToCredits(remaining));
+  return computeQueueItemProgress(item, design, hullConfigs, componentConfigs).creditsNeeded;
 }
 
 /**

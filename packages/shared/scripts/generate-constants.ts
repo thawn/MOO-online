@@ -195,6 +195,17 @@ interface ParsedSchema {
     formation_bonus: number;
   }>;
   colonyShipPpCost: number;
+  planetaryDefenseReference: {
+    hull: string;
+    weaponSlots: number;
+    armorSlots: number;
+    shieldSlots: number;
+    fallbackWeapon: string;
+    fallbackArmor: string;
+    fallbackHp: number;
+    fallbackAttack: number;
+    fallbackShield: number;
+  };
 }
 
 export function parseSchemaForConstants(sql: string): ParsedSchema {
@@ -208,6 +219,17 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
     terraformLevels: [],
     treatyConfig: [],
     colonyShipPpCost: 0,
+    planetaryDefenseReference: {
+      hull: 'huge',
+      weaponSlots: 0,
+      armorSlots: 0,
+      shieldSlots: 0,
+      fallbackWeapon: 'weapon_laser',
+      fallbackArmor: 'armor_plating',
+      fallbackHp: 0,
+      fallbackAttack: 0,
+      fallbackShield: 0,
+    },
   };
 
   let pos = 0;
@@ -270,8 +292,18 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
 
   // ── colony ship production cost from default_ship_designs ──
   const componentCosts = new Map<string, number>();
+  const componentEffects = new Map<string, Record<string, unknown>>();
   for (const row of tableRows.get('ship_components') ?? []) {
-    componentCosts.set(unquote(row.name), parseFloat(unquote(row.production_cost ?? '0')));
+    const name = unquote(row.name);
+    componentCosts.set(name, parseFloat(unquote(row.production_cost ?? '0')));
+    try {
+      componentEffects.set(
+        name,
+        JSON.parse(unquote(row.effects ?? '{}')) as Record<string, unknown>
+      );
+    } catch {
+      componentEffects.set(name, {});
+    }
   }
   const colonyDesign = (tableRows.get('default_ship_designs') ?? []).find(
     (row) => unquote(row.name) === 'Colony Ship'
@@ -295,6 +327,48 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
       }
     }
     result.colonyShipPpCost = ppCost;
+  }
+
+  // ── planetary defense reference derived from the default Battleship design ──
+  const battleshipDesign = (tableRows.get('default_ship_designs') ?? []).find(
+    (row) => unquote(row.name) === 'Battleship'
+  );
+  if (battleshipDesign) {
+    const hull = unquote(battleshipDesign.hull_size);
+    let components: string[] = [];
+    try {
+      components = JSON.parse(unquote(battleshipDesign.components)) as string[];
+    } catch {
+      components = [];
+    }
+    const hullRow = (tableRows.get('ship_hull_sizes') ?? []).find(
+      (row) => unquote(row.name) === hull
+    );
+    const weaponComponents = components.filter((name) => name.startsWith('weapon_'));
+    const armorComponents = components.filter((name) => name.startsWith('armor_'));
+    const shieldComponents = components.filter((name) => name.startsWith('shield_'));
+    const fallbackWeapon = weaponComponents[0] ?? 'weapon_laser';
+    const fallbackArmor = armorComponents[0] ?? 'armor_plating';
+    const weaponAttack = Number(componentEffects.get(fallbackWeapon)?.attack ?? 0);
+    const armorHp = Number(componentEffects.get(fallbackArmor)?.hp_bonus ?? 0);
+    const shieldSlots =
+      result.gameConfig.find((gc) => gc.key === 'planetary_defense_shield_slots')?.value ??
+      shieldComponents.length;
+    const shieldValue =
+      shieldComponents.length > 0
+        ? Number(componentEffects.get(shieldComponents[0])?.shield ?? 0)
+        : 0;
+    result.planetaryDefenseReference = {
+      hull,
+      weaponSlots: weaponComponents.length,
+      armorSlots: armorComponents.length,
+      shieldSlots,
+      fallbackWeapon,
+      fallbackArmor,
+      fallbackHp: parseFloat(unquote(hullRow?.base_hp ?? '0')) + armorComponents.length * armorHp,
+      fallbackAttack: weaponComponents.length * weaponAttack,
+      fallbackShield: shieldSlots * shieldValue,
+    };
   }
 
   // ── planet_sizes (ordered by schema insertion order) ──
@@ -487,6 +561,18 @@ export function generateConstants(schema: ParsedSchema): string {
   lines.push(
     '/** Production cost of the default Colony Ship design, derived from schema */',
     `export const COLONY_SHIP_PP_COST = ${schema.colonyShipPpCost};`,
+    ''
+  );
+
+  // ── PLANETARY_DEFENSE_REFERENCE ──
+  lines.push(
+    '/** Planetary defense reference stats derived from the default Battleship design */',
+    'export const PLANETARY_DEFENSE_REFERENCE = ' +
+      JSON.stringify(schema.planetaryDefenseReference, null, 2)
+        .split('\n')
+        .map((l) => '  ' + l)
+        .join('\n') +
+      ' as const;',
     ''
   );
 
