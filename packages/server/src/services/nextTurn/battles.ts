@@ -100,47 +100,37 @@ async function persistBattleForPlayers(
   const jsonStr = JSON.stringify;
   const results: (BattleResult | GroundBattleResult)[] = [];
 
-  await withTransaction(pool as unknown as PoolWithTransactions, async () => {
-    const atkId = await BattleResultsRepo.insert(
-      turnNumber,
-      battle.attackerOwnerId,
-      jsonStr(battle)
-    );
-    const defId = await BattleResultsRepo.insert(
-      turnNumber,
-      battle.defenderOwnerId,
-      jsonStr(battle)
-    );
-    const rowId =
-      battle.attackerOwnerId === currentPlayer
-        ? atkId
-        : battle.defenderOwnerId === currentPlayer
-          ? defId
-          : null;
-    if (rowId !== null) {
-      results.push({ ...battle, dbRowId: rowId } as BattleResult | GroundBattleResult);
-    }
+  const atkId = await BattleResultsRepo.insert(turnNumber, battle.attackerOwnerId, jsonStr(battle));
+  const defId = await BattleResultsRepo.insert(turnNumber, battle.defenderOwnerId, jsonStr(battle));
+  const rowId =
+    battle.attackerOwnerId === currentPlayer
+      ? atkId
+      : battle.defenderOwnerId === currentPlayer
+        ? defId
+        : null;
+  if (rowId !== null) {
+    results.push({ ...battle, dbRowId: rowId } as BattleResult | GroundBattleResult);
+  }
 
-    if (battle.attackerOwnerId !== currentPlayer && battle.defenderOwnerId !== currentPlayer) {
-      const observation = detectObserver(
-        battle,
+  if (battle.attackerOwnerId !== currentPlayer && battle.defenderOwnerId !== currentPlayer) {
+    const observation = detectObserver(
+      battle,
+      currentPlayer,
+      players,
+      allPlanets,
+      shipsAfterMovement,
+      sharedConfig
+    );
+    if (observation) {
+      const observedBattle = { ...battle, ...observation };
+      const obsId = await BattleResultsRepo.insert(
+        turnNumber,
         currentPlayer,
-        players,
-        allPlanets,
-        shipsAfterMovement,
-        sharedConfig
+        jsonStr(observedBattle)
       );
-      if (observation) {
-        const observedBattle = { ...battle, ...observation };
-        const obsId = await BattleResultsRepo.insert(
-          turnNumber,
-          currentPlayer,
-          jsonStr(observedBattle)
-        );
-        results.push({ ...observedBattle, dbRowId: obsId } as BattleResult | GroundBattleResult);
-      }
+      results.push({ ...observedBattle, dbRowId: obsId } as BattleResult | GroundBattleResult);
     }
-  });
+  }
 
   return results;
 }
@@ -164,12 +154,12 @@ export async function resolveAndPersistBattles(
   battlesWithRowId: (BattleResult | GroundBattleResult)[];
   allBattles: (BattleResult | GroundBattleResult)[];
 }> {
-  const treatyMap = await loadTreatyMap();
-  const playersById = new Map(players.map((p) => [p.id, p]));
-  const allBattles: (BattleResult | GroundBattleResult)[] = [];
+  return withTransaction(pool as unknown as PoolWithTransactions, async () => {
+    const treatyMap = await loadTreatyMap();
+    const playersById = new Map(players.map((p) => [p.id, p]));
+    const allBattles: (BattleResult | GroundBattleResult)[] = [];
 
-  const spaceBattles = await withTransaction(pool as unknown as PoolWithTransactions, () =>
-    resolveSpaceCombat(
+    const spaceBattles = await resolveSpaceCombat(
       shipsAfterMovement,
       allPlanets,
       sharedConfig.stars,
@@ -180,12 +170,10 @@ export async function resolveAndPersistBattles(
       sharedConfig.allDesignsById,
       new Map([...playerTechData].map(([k, v]) => [k, v.techNames])),
       treatyMap
-    )
-  );
-  allBattles.push(...spaceBattles);
+    );
+    allBattles.push(...spaceBattles);
 
-  const groundBattles = await withTransaction(pool as unknown as PoolWithTransactions, () =>
-    resolveInvasion(
+    const groundBattles = await resolveInvasion(
       allPlanets,
       players,
       playersById,
@@ -195,21 +183,17 @@ export async function resolveAndPersistBattles(
       sharedConfig.componentConfigs,
       new Map([...playerTechData].map(([k, v]) => [k, v.techBonuses])),
       treatyMap
-    )
-  );
-  allBattles.push(...groundBattles);
+    );
+    allBattles.push(...groundBattles);
 
-  await withTransaction(pool as unknown as PoolWithTransactions, () =>
-    returnNonInvadingOrbitShips(
+    await returnNonInvadingOrbitShips(
       allPlanets,
       sharedConfig.allDesignsById,
       sharedConfig.componentConfigs,
       { emptyTroopShipsOnly: true }
-    )
-  );
+    );
 
-  const orphanBattles = await withTransaction(pool as unknown as PoolWithTransactions, () =>
-    resolveOrphanCleanup(
+    const orphanBattles = await resolveOrphanCleanup(
       allPlanets,
       sharedConfig.stars,
       sharedConfig.allDesignsById,
@@ -217,36 +201,34 @@ export async function resolveAndPersistBattles(
       sharedConfig.hullConfigs,
       players,
       treatyMap
-    )
-  );
-  mergeOrphanBattles(allBattles, orphanBattles);
+    );
+    mergeOrphanBattles(allBattles, orphanBattles);
 
-  await withTransaction(pool as unknown as PoolWithTransactions, () =>
-    returnNonInvadingOrbitShips(
+    await returnNonInvadingOrbitShips(
       allPlanets,
       sharedConfig.allDesignsById,
       sharedConfig.componentConfigs
-    )
-  );
-
-  const filteredBattles = allBattles.filter(isMeaningfulBattle);
-  const battlesWithRowId: (BattleResult | GroundBattleResult)[] = [];
-  const currentPlayerObj = players.find((p) => p.id === currentPlayer);
-  const turnNumber = currentPlayerObj?.turn ?? 1;
-
-  for (const battle of filteredBattles) {
-    battlesWithRowId.push(
-      ...(await persistBattleForPlayers(
-        battle,
-        currentPlayer,
-        turnNumber,
-        players,
-        allPlanets,
-        shipsAfterMovement,
-        sharedConfig
-      ))
     );
-  }
 
-  return { battlesWithRowId, allBattles };
+    const filteredBattles = allBattles.filter(isMeaningfulBattle);
+    const battlesWithRowId: (BattleResult | GroundBattleResult)[] = [];
+    const currentPlayerObj = players.find((p) => p.id === currentPlayer);
+    const turnNumber = currentPlayerObj?.turn ?? 1;
+
+    for (const battle of filteredBattles) {
+      battlesWithRowId.push(
+        ...(await persistBattleForPlayers(
+          battle,
+          currentPlayer,
+          turnNumber,
+          players,
+          allPlanets,
+          shipsAfterMovement,
+          sharedConfig
+        ))
+      );
+    }
+
+    return { battlesWithRowId, allBattles };
+  });
 }

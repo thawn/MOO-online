@@ -14,7 +14,7 @@ import {
 } from '@mooo/shared';
 import type { PlanetWithStats, Ship } from '@mooo/shared';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
-import { getReachableStarIds, isArmedShip } from './scoring.js';
+import { isArmedShip, resolveStateView, type AiStateView } from './stateView.js';
 import type { AiDiplomaticState, AiGameState, AiOpponent } from './types.js';
 
 export interface PlanetAssaultEstimate {
@@ -148,17 +148,10 @@ function computeFixedCampaignCosts(
   };
 }
 
-function collectKnownPlanets(state: AiGameState): Map<number, PlanetWithStats> {
-  const byId = new Map<number, PlanetWithStats>();
-  for (const planet of Object.values(state.planets)) byId.set(planet.id, planet);
-  for (const planet of Object.values(state.exploredPlanets)) byId.set(planet.id, planet);
-  return byId;
-}
-
 function shipAtStar(
   ship: Pick<Ship, 'location_type' | 'location_id'>,
   starId: number,
-  planetsById: Map<number, PlanetWithStats>
+  planetsById: ReadonlyMap<number, PlanetWithStats>
 ): boolean {
   if (ship.location_type === 'star') return ship.location_id === starId;
   if (ship.location_type === 'planet') {
@@ -171,6 +164,12 @@ function defenderAttackValue(defender: AiOpponent | undefined): number {
   if (!defender) return DEFAULT_TROOP_ATTACK;
   return (
     (defender.troop_attack ?? DEFAULT_TROOP_ATTACK) * (defender.techBonuses?.['troop_attack'] ?? 1)
+  );
+}
+
+function attackerAttackValue(state: AiGameState): number {
+  return (
+    (state.player.troop_attack ?? DEFAULT_TROOP_ATTACK) * (state.techBonuses?.['troop_attack'] ?? 1)
   );
 }
 
@@ -218,7 +217,7 @@ export function estimatePlanetGroundRequirement(
 ): PlanetGroundRequirement | null {
   const defender = evaluateDiplomaticDefender(planet, ownerId, state);
   const ground = estimateMinimumInvasionTroops(
-    state.player.troop_attack ?? DEFAULT_TROOP_ATTACK,
+    attackerAttackValue(state),
     defender.troops,
     defender.troopAttack,
     defender.defense
@@ -233,23 +232,32 @@ export function estimatePlanetGroundRequirement(
   };
 }
 
-/**
- * Evaluate a complete attack campaign against one opponent using expected
- * diplomatic gain versus military, trade and diplomatic costs.
- */
-export function evaluateAttackCampaign(
-  state: AiGameState,
+type CampaignInput = AiGameState | AiStateView;
+
+export type CampaignEvaluator = (
   opponentId: number,
-  config: AiConfig = DEFAULT_AI_CONFIG,
-  options: AttackCampaignOptions = {}
+  options?: AttackCampaignOptions
+) => AttackCampaign;
+
+function campaignCacheKey(opponentId: number, options: AttackCampaignOptions): string {
+  const ids = options.targetPlanetIds ? [...options.targetPlanetIds].sort((a, b) => a - b) : null;
+  return `${opponentId}|${options.requireProfit === false ? 'all' : 'profit'}|${ids ? ids.join(',') : '*'}`;
+}
+
+function evaluateAttackCampaignUncached(
+  view: AiStateView,
+  opponentId: number,
+  config: AiConfig,
+  options: AttackCampaignOptions
 ): AttackCampaign {
+  const state = view.state;
   const income = getCampaignCreditIncome(state);
   const transport = getTroopTransportValue(state);
   const fixed = computeFixedCampaignCosts(state, opponentId, income, config);
-  const planetsById = collectKnownPlanets(state);
-  const reachableStarIds = getReachableStarIds(state);
+  const planetsById = view.planetsById;
+  const reachableStarIds = view.reachableStarIds;
 
-  const enemyPlanets = [...planetsById.values()].filter(
+  const enemyPlanets = view.knownPlanets.filter(
     (p) =>
       p.owner_id === opponentId &&
       p.star_id !== undefined &&
@@ -279,7 +287,7 @@ export function evaluateAttackCampaign(
     .sort((a, b) => b.rawGain - a.rawGain);
 
   let availableShips = state.ships.filter(
-    (ship) => ship.owner_id === state.player.id && isArmedShip(ship)
+    (ship) => ship.owner_id === state.player.id && isArmedShip(ship, state.shipComponents)
   );
   const selectedSystems: SystemAssaultEstimate[] = [];
 
@@ -289,7 +297,7 @@ export function evaluateAttackCampaign(
     for (const planet of system.planets) {
       const defender = evaluateDiplomaticDefender(planet, opponentId, state);
       const ground = estimateMinimumInvasionTroops(
-        state.player.troop_attack ?? DEFAULT_TROOP_ATTACK,
+        attackerAttackValue(state),
         defender.troops,
         defender.troopAttack,
         defender.defense
@@ -329,7 +337,7 @@ export function evaluateAttackCampaign(
 
     // All enemy planets at this star contribute orbital defenses to the same
     // space battle, even planets not selected for ground conquest.
-    const allEnemyPlanetsAtStar = [...planetsById.values()].filter(
+    const allEnemyPlanetsAtStar = view.knownPlanets.filter(
       (p) => p.star_id === system.starId && p.owner_id === opponentId && (p.defense ?? 0) > 0
     );
     const planetDefenses = allEnemyPlanetsAtStar.map((p) => ({
@@ -339,7 +347,7 @@ export function evaluateAttackCampaign(
       defense: p.defense ?? 0,
     }));
 
-    const star = state.stars.find((s) => s.id === system.starId);
+    const star = view.starsById.get(system.starId);
     const techNames = state.techNamesByPlayer?.[String(opponentId)] ?? [];
     const hasCombatConfig = state.shipComponents.length > 0 && state.hullSizes.length > 0;
     let attackerWon = true;
@@ -452,20 +460,59 @@ export function evaluateAttackCampaign(
   };
 }
 
+function knownOpponentIdsForCampaigns(view: AiStateView): Set<number> {
+  const opponents = new Set<number>();
+  const playerId = view.state.player.id;
+  for (const planet of view.knownPlanets) {
+    if (planet.owner_id !== null && planet.owner_id !== playerId) opponents.add(planet.owner_id);
+  }
+  return opponents;
+}
+
+/** Create a per-turn evaluator memoizing campaign evaluations. */
+export function createCampaignEvaluator(
+  input: CampaignInput,
+  config: AiConfig = DEFAULT_AI_CONFIG
+): CampaignEvaluator {
+  const view = resolveStateView(input, config);
+  const cache = new Map<string, AttackCampaign>();
+  return (opponentId, options = {}) => {
+    const key = campaignCacheKey(opponentId, options);
+    const cached = cache.get(key);
+    if (cached) return cached;
+    const campaign = evaluateAttackCampaignUncached(view, opponentId, config, options);
+    cache.set(key, campaign);
+    return campaign;
+  };
+}
+
+/**
+ * Evaluate a complete attack campaign against one opponent using expected
+ * diplomatic gain versus military, trade and diplomatic costs.
+ */
+export function evaluateAttackCampaign(
+  input: CampaignInput,
+  opponentId: number,
+  config: AiConfig = DEFAULT_AI_CONFIG,
+  options: AttackCampaignOptions = {},
+  evaluator?: CampaignEvaluator
+): AttackCampaign {
+  if (evaluator) return evaluator(opponentId, options);
+  const view = resolveStateView(input, config);
+  return evaluateAttackCampaignUncached(view, opponentId, config, options);
+}
+
 /** Evaluate campaigns against every opponent with known planets. */
 export function evaluateAllAttackCampaigns(
-  state: AiGameState,
-  config: AiConfig = DEFAULT_AI_CONFIG
+  input: CampaignInput,
+  config: AiConfig = DEFAULT_AI_CONFIG,
+  evaluator?: CampaignEvaluator
 ): Map<number, AttackCampaign> {
-  const opponents = new Set<number>();
-  for (const planet of collectKnownPlanets(state).values()) {
-    if (planet.owner_id !== null && planet.owner_id !== state.player.id) {
-      opponents.add(planet.owner_id);
-    }
-  }
+  const view = resolveStateView(input, config);
+  const evaluate = evaluator ?? createCampaignEvaluator(view, config);
   const campaigns = new Map<number, AttackCampaign>();
-  for (const opponentId of opponents) {
-    campaigns.set(opponentId, evaluateAttackCampaign(state, opponentId, config));
+  for (const opponentId of knownOpponentIdsForCampaigns(view)) {
+    campaigns.set(opponentId, evaluate(opponentId));
   }
   return campaigns;
 }

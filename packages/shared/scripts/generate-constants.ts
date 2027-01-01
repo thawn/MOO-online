@@ -4,18 +4,20 @@
  * Parses INSERT statements from schema.sql and generates TypeScript constants
  * for game configuration values and game mechanics data.
  *
- * Run via: tsx scripts/generate-constants.ts
+ * Run via: tsx scripts/generate-constants.ts --schema ../server/db/schema.sql
+ *         (or set MOOO_SCHEMA_PATH)
  */
 
-import { writeFileSync } from 'fs';
+import { existsSync, writeFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { readSchemaSql, SCHEMA_PATH } from '../src/schema.js';
-
-export { SCHEMA_PATH };
+import { SLIDER_KEYS } from '../src/config/sliderKeys.js';
+import { computeDesignProductionCost } from '../src/config/shipCost.js';
+import { resolveSchemaPath, readSchemaFile } from './schemaInput.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const OUTPUT_PATH = resolve(__dirname, '../src/config/generatedConstants.ts');
+export const RL_CONFIG_OUTPUT = resolve(__dirname, '../../ai-rl/src/observation_config.json');
 
 // ── SQL Parsers ────────────────────────────────────────────────────────────────
 
@@ -195,6 +197,17 @@ interface ParsedSchema {
     formation_bonus: number;
   }>;
   colonyShipPpCost: number;
+  planetaryDefenseReference: {
+    hull: string;
+    weaponSlots: number;
+    armorSlots: number;
+    shieldSlots: number;
+    fallbackWeapon: string;
+    fallbackArmor: string;
+    fallbackHp: number;
+    fallbackAttack: number;
+    fallbackShield: number;
+  };
 }
 
 export function parseSchemaForConstants(sql: string): ParsedSchema {
@@ -208,6 +221,18 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
     terraformLevels: [],
     treatyConfig: [],
     colonyShipPpCost: 0,
+    // Documented fallback when the reference Battleship design is absent.
+    planetaryDefenseReference: {
+      hull: 'huge',
+      weaponSlots: 0,
+      armorSlots: 0,
+      shieldSlots: 0,
+      fallbackWeapon: 'weapon_laser',
+      fallbackArmor: 'armor_plating',
+      fallbackHp: 0,
+      fallbackAttack: 0,
+      fallbackShield: 0,
+    },
   };
 
   let pos = 0;
@@ -270,31 +295,84 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
 
   // ── colony ship production cost from default_ship_designs ──
   const componentCosts = new Map<string, number>();
+  const componentEffects = new Map<string, Record<string, unknown>>();
   for (const row of tableRows.get('ship_components') ?? []) {
-    componentCosts.set(unquote(row.name), parseFloat(unquote(row.production_cost ?? '0')));
+    const name = unquote(row.name);
+    componentCosts.set(name, parseFloat(unquote(row.production_cost ?? '0')));
+    try {
+      componentEffects.set(
+        name,
+        JSON.parse(unquote(row.effects ?? '{}')) as Record<string, unknown>
+      );
+    } catch {
+      componentEffects.set(name, {});
+    }
   }
   const colonyDesign = (tableRows.get('default_ship_designs') ?? []).find(
     (row) => unquote(row.name) === 'Colony Ship'
   );
   if (colonyDesign && hullCosts.has(unquote(colonyDesign.hull_size))) {
     const hullSize = unquote(colonyDesign.hull_size);
-    let ppCost = hullCosts.get(hullSize)!;
     let components: string[] = [];
     try {
       components = JSON.parse(unquote(colonyDesign.components)) as string[];
     } catch {
       components = [];
     }
-    const ftlBaseCost = componentCosts.get('ftl_drive') ?? 0;
-    for (const component of components) {
-      if (component === 'ftl_drive') {
-        const rank = hullOrder.get(hullSize) ?? 0;
-        ppCost += rank <= 0 ? ftlBaseCost : ftlBaseCost * rank * rank;
-      } else {
-        ppCost += componentCosts.get(component) ?? 0;
-      }
+    result.colonyShipPpCost = computeDesignProductionCost({
+      hullBaseCost: hullCosts.get(hullSize)!,
+      hullRank: hullOrder.get(hullSize) ?? 0,
+      components,
+      componentCost: (component) => componentCosts.get(component) ?? 0,
+    });
+  }
+
+  // ── planetary defense reference derived from the default Battleship design ──
+  const battleshipDesign = (tableRows.get('default_ship_designs') ?? []).find(
+    (row) => unquote(row.name) === 'Battleship'
+  );
+  if (battleshipDesign) {
+    const hull = unquote(battleshipDesign.hull_size);
+    let components: string[] = [];
+    try {
+      components = JSON.parse(unquote(battleshipDesign.components)) as string[];
+    } catch {
+      components = [];
     }
-    result.colonyShipPpCost = ppCost;
+    const hullRow = (tableRows.get('ship_hull_sizes') ?? []).find(
+      (row) => unquote(row.name) === hull
+    );
+    const weaponComponents = components.filter((name) => name.startsWith('weapon_'));
+    const armorComponents = components.filter((name) => name.startsWith('armor_'));
+    const shieldComponents = components.filter((name) => name.startsWith('shield_'));
+    const fallbackWeapon = weaponComponents[0] ?? 'weapon_laser';
+    const fallbackArmor = armorComponents[0] ?? 'armor_plating';
+    const weaponAttack = weaponComponents.reduce(
+      (sum, name) => sum + Number(componentEffects.get(name)?.attack ?? 0),
+      0
+    );
+    const armorHp = armorComponents.reduce(
+      (sum, name) => sum + Number(componentEffects.get(name)?.hp_bonus ?? 0),
+      0
+    );
+    const shieldSlots =
+      result.gameConfig.find((gc) => gc.key === 'planetary_defense_shield_slots')?.value ??
+      shieldComponents.length;
+    const shieldValue = shieldComponents.reduce(
+      (sum, name) => sum + Number(componentEffects.get(name)?.shield ?? 0),
+      0
+    );
+    result.planetaryDefenseReference = {
+      hull,
+      weaponSlots: weaponComponents.length,
+      armorSlots: armorComponents.length,
+      shieldSlots,
+      fallbackWeapon,
+      fallbackArmor,
+      fallbackHp: parseFloat(unquote(hullRow?.base_hp ?? '0')) + armorHp,
+      fallbackAttack: weaponAttack,
+      fallbackShield: shieldValue,
+    };
   }
 
   // ── planet_sizes (ordered by schema insertion order) ──
@@ -351,6 +429,33 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
 }
 
 // ── TypeScript emitter ──────────────────────────────────────────────────────────
+
+/** Generate the shared Python RL observation configuration JSON. */
+export function generateRlObservationConfig(schema: ParsedSchema): string {
+  return (
+    JSON.stringify(
+      {
+        sliderKeys: SLIDER_KEYS,
+        planetEnvironments: schema.planetEnvironments.map((row) => row.environment),
+        planetSizes: schema.planetSizes,
+        planetSpecials: schema.planetSpecials.map((row) => row.special),
+      },
+      null,
+      2
+    ) + '\n'
+  );
+}
+
+export function writeRlObservationConfig(schema: ParsedSchema): boolean {
+  // The RL package can be excluded from container build contexts; only write
+  // the JSON config when the target package is present.
+  // Formatting is owned by this generator; the file is listed in .prettierignore
+  // so Prettier doesn't rewrite it back to a different layout.
+  if (!existsSync(resolve(RL_CONFIG_OUTPUT, '..'))) return false;
+  const output = generateRlObservationConfig(schema);
+  writeFileSync(RL_CONFIG_OUTPUT, output, 'utf8');
+  return true;
+}
 
 export function generateConstants(schema: ParsedSchema): string {
   const lines: string[] = [
@@ -490,6 +595,18 @@ export function generateConstants(schema: ParsedSchema): string {
     ''
   );
 
+  // ── PLANETARY_DEFENSE_REFERENCE ──
+  lines.push(
+    '/** Planetary defense reference stats derived from the default Battleship design */',
+    'export const PLANETARY_DEFENSE_REFERENCE = ' +
+      JSON.stringify(schema.planetaryDefenseReference, null, 2)
+        .split('\n')
+        .map((l) => '  ' + l)
+        .join('\n') +
+      ' as const;',
+    ''
+  );
+
   // ── GAME CONFIG constants ──
   lines.push('/** Galaxy generation and game config derived from game_config table */');
   for (const gc of schema.gameConfig) {
@@ -560,12 +677,15 @@ export function generateConstants(schema: ParsedSchema): string {
 // ── CLI entry point ────────────────────────────────────────────────────────────
 
 if (import.meta.url === new URL(process.argv[1], 'file://').href) {
-  const schemaSql = readSchemaSql();
+  const { schemaPath } = resolveSchemaPath();
+  const schemaSql = readSchemaFile(schemaPath);
   const parsed = parseSchemaForConstants(schemaSql);
   const output = generateConstants(parsed);
   writeFileSync(OUTPUT_PATH, output, 'utf8');
+  const wroteRlConfig = writeRlObservationConfig(parsed);
 
   console.log(`Generated ${OUTPUT_PATH}`);
+  if (wroteRlConfig) console.log(`Generated ${RL_CONFIG_OUTPUT}`);
   console.log(`  environments: ${parsed.planetEnvironments.length}`);
   console.log(`  game_config: ${parsed.gameConfig.length}`);
   console.log(`  tech_categories: ${parsed.techCategories.length}`);

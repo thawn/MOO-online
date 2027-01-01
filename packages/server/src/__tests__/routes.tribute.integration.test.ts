@@ -1,24 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame, PlayersRepo } from './integrationFixtures.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TributesRepo } from '../db/repositories/TributesRepo.js';
+import { processTributePhase } from '../services/nextTurn/diplomacy/tributes.js';
 import type { FastifyInstance } from 'fastify';
 
 // ----------------------------------------------------------------
 // Shared mutable pool
 // ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
 }));
@@ -62,7 +51,6 @@ describe('POST /api/offer_tribute', () => {
   let app: Awaited<ReturnType<typeof setupApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await setupApp();
     await seedMinimalGame();
     // Set player 1's credits high enough for tributes
@@ -72,7 +60,6 @@ describe('POST /api/offer_tribute', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('accepts tribute during war', async () => {
@@ -196,7 +183,6 @@ describe('tribute processing in nextTurn', () => {
   let app: Awaited<ReturnType<typeof setupApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await setupApp();
     await seedMinimalGame();
     await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 10000);
@@ -205,7 +191,6 @@ describe('tribute processing in nextTurn', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('processes per-turn credit transfer and standing', async () => {
@@ -240,6 +225,27 @@ describe('tribute processing in nextTurn', () => {
     expect(tribute!.turnsRemaining).toBe(4);
   });
 
+  it('releases only funded installments and never debits the payer twice', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/offer_tribute',
+      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 5, duration: 3 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    expect((await PlayersRepo.getById(1))!.credits).toBeCloseTo(10000 - 15);
+    expect((await PlayersRepo.getById(2))!.credits).toBeCloseTo(1000 + 5);
+    expect((await TributesRepo.get(1, 2))!.remainingPayments).toBe(2);
+
+    for (let turn = 2; turn <= 4; turn++) {
+      await processTributePhase(await PlayersRepo.getAll(), turn);
+    }
+
+    expect((await PlayersRepo.getById(1))!.credits).toBeCloseTo(10000 - 15);
+    expect((await PlayersRepo.getById(2))!.credits).toBeCloseTo(1000 + 15);
+    expect(await TributesRepo.get(1, 2)).toBeNull();
+  });
+
   it('expires tribute when turns run out', async () => {
     await DiplomaticStatesRepo.modifyStanding(1, 2, 30);
     await app.inject({
@@ -262,7 +268,6 @@ describe('POST /api/break_tribute', () => {
   let app: Awaited<ReturnType<typeof setupApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await setupApp();
     await seedMinimalGame();
     await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 10000);
@@ -271,7 +276,6 @@ describe('POST /api/break_tribute', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('breaks tribute and applies penalty', async () => {
@@ -316,7 +320,6 @@ describe('diplomatic state includes active tribute', () => {
   let app: Awaited<ReturnType<typeof setupApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await setupApp();
     await seedMinimalGame();
     await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 10000);
@@ -325,7 +328,6 @@ describe('diplomatic state includes active tribute', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('shows activeTribute in game state after offer', async () => {

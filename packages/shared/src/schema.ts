@@ -1,15 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-
-export const SCHEMA_PATH = resolve(__dirname, '../../server/db/schema.sql');
-
-export function readSchemaSql(): string {
-  return readFileSync(SCHEMA_PATH, 'utf8');
-}
-
 const DB_MANAGEMENT_RE =
   /^\s*(DROP\s+DATABASE|CREATE\s+DATABASE|CREATE\s+USER|GRANT\s+ALL|USE\s+\w)/i;
 

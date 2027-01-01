@@ -22,9 +22,19 @@
     getTreatyBreakingPenalty,
     TREATY_BREAKING_PENALTY,
     treatyProposalCooldownRemaining,
+    stateFromStanding,
+    createTechCategoryNumberMap,
   } from '@mooo/shared';
   import { api } from '../api/client.js';
-  import { gameStore } from '../stores/gameStore.js';
+  import {
+    sendGift,
+    offerTreaty,
+    tradeTech,
+    offerTribute,
+    breakTribute,
+    acceptTreatyCounterOffer,
+    breakTreaty,
+  } from './app/gameController.js';
   import { getDiplomaticStatus, TREATY_STATUS_LABELS } from './diplomacy.js';
   import { formatSignedStanding, formatStanding } from './format.js';
   import OfferCard from './OfferCard.svelte';
@@ -119,14 +129,7 @@
     const wantedTech = opponentOwnedTechs.find((t) => String(t.id) === String(tradeWanted));
     const offeredTech = unsharedTechs.find((t) => String(t.id) === String(tradeOffered));
     if (!wantedTech || !offeredTech || !researchedTechs.length) return null;
-    const maxLevels: PlayerMaxTechLevels = {
-      industry: 0,
-      research: 0,
-      defense: 0,
-      planetology: 0,
-      propulsion: 0,
-      sociology: 0,
-    };
+    const maxLevels: PlayerMaxTechLevels = createTechCategoryNumberMap();
     for (const t of researchedTechs) {
       maxLevels[t.category] = Math.max(maxLevels[t.category] ?? 0, t.level);
     }
@@ -141,7 +144,7 @@
     };
   });
 
-  const atWar = $derived(stand < -30);
+  const atWar = $derived(stateFromStanding(stand) === 'war');
   const canTrade = $derived(!!tradePreview && !atWar && !trading && !gameOver);
 
   // Tribute state
@@ -168,14 +171,12 @@
     trading = true;
     statusMessage = '';
     try {
-      const res = await api.tradeTech({
-        currentPlayer: player.id,
+      const res = await tradeTech(player.id, {
         opponentId: opponent.id,
         techIdWanted: parseInt(tradeWanted),
         techIdOffered: parseInt(tradeOffered),
         creditAmount: tradeCreditAmount ?? 0,
       });
-      gameStore.applyTradeResult(opponent.id, res, parseInt(tradeWanted), parseInt(tradeOffered));
       void loadNegotiationContext(player.id, opponent.id);
       if (res.accepted) {
         statusType = 'success';
@@ -200,20 +201,11 @@
     tributing = true;
     statusMessage = '';
     try {
-      const res = await api.offerTribute({
-        currentPlayer: player.id,
+      const res = await offerTribute(player.id, {
         opponentId: opponent.id,
         amountPerTurn: tributeAmount,
         duration: tributeDuration,
       });
-      const tribute: import('@mooo/shared').ActiveTribute = {
-        payerId: player.id,
-        recipientId: opponent.id,
-        amountPerTurn: res.perTurnCredits,
-        turnsRemaining: res.duration,
-      };
-      gameStore.updateCredits((player.credits ?? 0) - tributeTotalCost);
-      gameStore.applyTributeResult(opponent.id, res.immediateStandingDelta, tribute);
       void loadNegotiationContext(player.id, opponent.id);
       statusType = 'success';
       statusMessage = `Tribute established! Standing ${formatSignedStanding(res.immediateStandingDelta)} now. ${res.perTurnCredits} credits/turn for ${res.duration} turns.`;
@@ -233,11 +225,9 @@
     breakingTribute = true;
     statusMessage = '';
     try {
-      const res = await api.breakTribute({
-        currentPlayer: player.id,
+      const res = await breakTribute(player.id, {
         opponentId: opponent.id,
       });
-      gameStore.applyBreakTribute(opponent.id);
       statusType = res.penalty < 0 ? 'error' : 'success';
       statusMessage = `Tribute broken. Standing ${formatSignedStanding(res.penalty)}.`;
     } catch (err) {
@@ -400,23 +390,10 @@
     statusMessage = '';
     const sweeteners = clampSweetenersToAssets(playerAssets, treatyDraft);
     try {
-      const res = await api.sendGift({
-        currentPlayer: player.id,
+      const res = await sendGift(player.id, {
         opponentId: opponent.id,
         sweeteners,
       });
-      if (sweeteners.credits > 0) {
-        gameStore.updateCredits((player.credits ?? 0) - sweeteners.credits);
-      }
-      for (const techId of sweeteners.techIds) {
-        gameStore.addSharedTech(opponent.id, techId);
-      }
-      if (res.standingDelta !== 0) {
-        gameStore.updateStanding(opponent.id, res.standingDelta);
-      }
-      if (sweeteners.planetIds.length > 0) {
-        await gameStore.load(player.id);
-      }
       void loadNegotiationContext(player.id, opponent.id);
       treatyDraft = emptySweeteners();
       statusType = 'success';
@@ -443,28 +420,13 @@
         requestedTreaty === 'war'
           ? emptySweeteners()
           : clampSweetenersToAssets(playerAssets, treatyDraft);
-      const res = await api.offerTreaty({
-        currentPlayer: player.id,
+      const res = await offerTreaty(player.id, {
         opponentId: opponent.id,
         treatyType: requestedTreaty,
         sweeteners,
       });
-      gameStore.applyOfferTreaty(
-        opponent.id,
-        res.accepted,
-        res.treatyType,
-        res.standingDelta,
-        currentTurn + 1
-      );
       if (res.accepted) {
-        if (
-          sweeteners.credits > 0 ||
-          sweeteners.techIds.length > 0 ||
-          sweeteners.planetIds.length > 0
-        ) {
-          await gameStore.load(player.id);
-          await loadNegotiationContext(player.id, opponent.id);
-        }
+        await loadNegotiationContext(player.id, opponent.id);
         aiCounterOffer = null;
         selectedAction = 'gift';
         treatyDraft = emptySweeteners();
@@ -499,20 +461,11 @@
     acceptingCounter = true;
     statusMessage = '';
     try {
-      const res = await api.acceptTreatyCounterOffer({
-        currentPlayer: player.id,
+      const res = await acceptTreatyCounterOffer(player.id, {
         opponentId: opponent.id,
         treatyType: counter.treatyType,
         sweeteners: counter.sweeteners,
       });
-      gameStore.applyOfferTreaty(
-        opponent.id,
-        res.accepted,
-        res.treatyType,
-        res.standingDelta,
-        currentTurn + 1
-      );
-      await gameStore.load(player.id);
       await loadNegotiationContext(player.id, opponent.id);
       aiCounterOffer = null;
       selectedAction = 'gift';
@@ -549,12 +502,10 @@
     breakingTreaty = true;
     statusMessage = '';
     try {
-      const res = await api.breakTreaty({
-        currentPlayer: player.id,
+      const res = await breakTreaty(player.id, {
         opponentId: opponent.id,
         treatyType,
       });
-      gameStore.applyBreakTreaty(opponent.id, treatyType);
       statusType = 'error';
       statusMessage = `Treaty broken. Standing ${formatSignedStanding(res.penalty)}.`;
     } catch (err) {
@@ -571,7 +522,7 @@
   function getStateColor(s: number) {
     if (s >= 30) return '#3fb950';
     if (s >= 0) return '#58a6ff';
-    if (s >= -30) return '#d29922';
+    if (stateFromStanding(s) !== 'war') return '#d29922';
     return '#f85149';
   }
 </script>

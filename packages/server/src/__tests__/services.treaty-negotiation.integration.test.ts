@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame, PlayersRepo, PlanetsRepo } from './integrationFixtures.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
@@ -17,22 +16,10 @@ import {
 } from '../services/treatyNegotiation.js';
 import { applyTreatyGoodwill } from '../services/nextTurn/diplomacy/goodwill.js';
 
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 describe('treaty negotiation services', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
   });
@@ -40,7 +27,6 @@ describe('treaty negotiation services', () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     await app.close();
-    await currentPool.close();
   });
 
   it('does not create a fake peace treaty when tracking standing improvements', async () => {

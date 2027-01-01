@@ -4,7 +4,8 @@
  * Uses @rmp135/sql-ts (node API) to introspect a temporary in-memory SQLite
  * database seeded from schema.sql, then writes TypeScript interfaces.
  *
- * Run via: tsx scripts/generate-types.ts
+ * Run via: tsx scripts/generate-types.ts --schema ../server/db/schema.sql
+ *         (or set MOOO_SCHEMA_PATH)
  */
 
 import { writeFileSync, unlinkSync } from 'fs';
@@ -15,16 +16,18 @@ import { join } from 'path';
 import Database from 'better-sqlite3';
 import { Client, type Config } from '@rmp135/sql-ts';
 import knex from 'knex';
-import { readSchemaSql, SCHEMA_PATH, translateSchema } from '../src/schema.js';
+import { translateSchema } from '../src/schema.js';
 import {
   parseSchemaForConstants,
   generateConstants,
+  writeRlObservationConfig,
   OUTPUT_PATH as CONSTANTS_OUTPUT,
+  RL_CONFIG_OUTPUT,
 } from './generate-constants.js';
+import { resolveSchemaPath, readSchemaFile } from './schemaInput.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-export { SCHEMA_PATH };
 export const OUTPUT_PATH = resolve(__dirname, '../src/types/generated.ts');
 
 // Tables to emit — skip pure lookup/seed tables
@@ -68,10 +71,16 @@ export const EMIT_TABLES = new Set([
  * @param emitTables Set of table names to include in the output.
  * @returns          TypeScript source string with auto-gen banner prepended.
  */
+export type TableColumnValueType = 'text' | 'number';
+
 export async function generateTypes(
   schemaSql: string,
   emitTables: Set<string> = EMIT_TABLES
-): Promise<{ source: string; tableColumns: Record<string, string[]> }> {
+): Promise<{
+  source: string;
+  tableColumns: Record<string, string[]>;
+  tableColumnTypes: Record<string, Record<string, TableColumnValueType>>;
+}> {
   const statements = translateSchema(schemaSql);
 
   const tmpDb = join(tmpdir(), `mooo-codegen-${Date.now()}.db`);
@@ -116,13 +125,35 @@ export async function generateTypes(
       // Extract column mapping before generating TS output
       const database = await client.toObject();
       const tableColumns: Record<string, string[]> = {};
+      const tableColumnTypes: Record<string, Record<string, TableColumnValueType>> = {};
       for (const schema of database.schemas) {
         for (const table of schema.tables) {
           if (emitTables.has(table.name) && table.columns.length > 0) {
             tableColumns[table.name] = table.columns.map((c) => c.name);
+            tableColumnTypes[table.name] = Object.fromEntries(
+              table.columns.map((column) => {
+                const baseType = String(column.type ?? '')
+                  .toLowerCase()
+                  .replace(/\(.*/, '')
+                  .trim();
+                const isText = /text|char|clob|json/.test(baseType);
+                return [column.name, isText ? 'text' : 'number'] as const;
+              })
+            );
           }
         }
       }
+
+      const tableColumnTypesJson = JSON.stringify(tableColumnTypes, null, 2);
+      const tableColumnTypesLines = tableColumnTypesJson.split('\n').map((l) => '  ' + l);
+      const tableColumnTypesInner = tableColumnTypesLines.slice(1, -1).join('\n');
+      const tableColumnTypesTs = [
+        '/** Auto-generated: table name → column value kind for snapshot normalization. */',
+        "export const TABLE_COLUMN_TYPES: Record<string, Record<string, 'text' | 'number'>> = {",
+        tableColumnTypesInner,
+        '};',
+        '',
+      ].join('\n');
 
       const typescript = await client.toTypescript();
 
@@ -153,8 +184,9 @@ export async function generateTypes(
         .trim();
 
       return {
-        source: banner + tableColumnsTs + cleaned + '\n',
+        source: banner + tableColumnsTs + tableColumnTypesTs + cleaned + '\n',
         tableColumns,
+        tableColumnTypes,
       };
     } finally {
       await db.destroy();
@@ -170,7 +202,8 @@ export async function generateTypes(
 // Only run when executed directly (not when imported by tests).
 
 if (import.meta.url === new URL(process.argv[1], 'file://').href) {
-  const schemaSql = readSchemaSql();
+  const { schemaPath } = resolveSchemaPath();
+  const schemaSql = readSchemaFile(schemaPath);
 
   // Generate TypeScript interfaces from schema DDL
   const { source: typeOutput, tableColumns } = await generateTypes(schemaSql);
@@ -184,7 +217,9 @@ if (import.meta.url === new URL(process.argv[1], 'file://').href) {
   const parsed = parseSchemaForConstants(schemaSql);
   const constantsOutput = generateConstants(parsed);
   writeFileSync(CONSTANTS_OUTPUT, constantsOutput, 'utf8');
+  const wroteRlConfig = writeRlObservationConfig(parsed);
   console.log(`Generated ${CONSTANTS_OUTPUT}`);
+  if (wroteRlConfig) console.log(`Generated ${RL_CONFIG_OUTPUT}`);
   console.log(`  environments: ${parsed.planetEnvironments.length}`);
   console.log(`  game_config: ${parsed.gameConfig.length}`);
 }

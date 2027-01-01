@@ -1,5 +1,5 @@
 import { api } from '../api/client.js';
-import { gameStore } from '../stores/gameStore.js';
+import { reloadGameData } from './app/gameController.js';
 
 export interface ActionStatus {
   loading?: boolean;
@@ -35,7 +35,7 @@ export async function runGameAction<T>(options: RunGameActionOptions<T>): Promis
   try {
     const result = await call();
     if (reload) {
-      await (reloadGame ?? gameStore.load)(currentPlayer());
+      await (reloadGame ?? reloadGameData)(currentPlayer());
     }
     await onSuccess?.(result);
     return result;

@@ -32,7 +32,8 @@ from .config import (
     GAMMA, GAE_LAMBDA, PPO_CLIP, ENTROPY_COEFF, VALUE_COEFF, MAX_GRAD_NORM,
     MODEL_DIR, TRAINING_WORKERS, TRAINING_BASE_PORT,
 )
-from .state_encoder import PLANET_FEAT_DIM
+from .observation import PLANET_FEAT_DIM
+from .action_decoder import sample_action_indices
 from .model import SliderModel
 
 
@@ -177,6 +178,8 @@ def _play_one_game(agent, server_url: str, device: str):
     terminated = False
     truncated = False
 
+    rng = np.random.default_rng()
+
     while not (terminated or truncated):
         episode_states.append(planet_feats.copy())
         episode_num_p.append(num_planets)
@@ -184,24 +187,13 @@ def _play_one_game(agent, server_url: str, device: str):
         logits, value = agent.act(planet_feats, num_planets, device)
         logits_np = logits[0].detach().cpu().numpy()
 
-        actions = []
-        action_log_prob = 0.0
-        for i in range(num_planets):
-            row = logits_np[i]
-            shifted = row - np.max(row)
-            exp = np.exp(shifted)
-            probs = exp / np.sum(exp)
-            actions.append(probs)
-            log_probs = shifted - np.log(np.sum(exp))
-            action_log_prob += float(np.sum(probs * log_probs))
-        actions_np = np.array(actions, dtype=np.float32)
-
-        episode_actions.append(actions_np)
+        action_indices, action_log_prob = sample_action_indices(logits_np, num_planets, rng)
+        episode_actions.append(action_indices)
         episode_values.append(value.item())
-        episode_log_probs.append(action_log_prob)
+        episode_log_probs.append(float(np.sum(action_log_prob)))
 
         try:
-            next_obs, reward, terminated, truncated, info = env.step(actions_np)
+            next_obs, reward, terminated, truncated, info = env.step(action_indices)
         except Exception:
             terminated = True
             truncated = False
@@ -298,16 +290,21 @@ def train_step(agent, states, actions, advantages, returns, num_planets_list,
         for t in range(len(states)):
             planet_feats = states[t]
             n_p = num_planets_list[t]
-            action_probs = actions[t][:n_p]
-            action_t = torch.tensor(action_probs, dtype=torch.float32, device=device)
+            sampled = np.asarray(actions[t], dtype=np.int64)[:n_p]
+            distance = torch.tensor(sampled, dtype=torch.long, device=device)
 
             logits, value = agent.act(planet_feats, n_p, device)
             logits = logits[0, :n_p]
             log_probs = torch.log_softmax(logits, dim=-1)
-            new_log_prob = torch.sum(log_probs * action_t) if n_p > 0 else torch.tensor(0.0, device=device)
+            if n_p > 0:
+                new_log_prob = log_probs.gather(1, distance.unsqueeze(1)).sum()
+                probs = torch.softmax(logits, dim=-1)
+                entropy = -(probs * log_probs).sum(dim=-1).mean()
+            else:
+                new_log_prob = torch.tensor(0.0, device=device)
+                entropy = torch.tensor(0.0, device=device)
             old_log_prob = torch.tensor(old_log_probs[t], dtype=torch.float32, device=device)
             ratio = torch.exp(new_log_prob - old_log_prob)
-            entropy = torch.sum(-torch.softmax(logits, dim=-1) * log_probs, dim=-1).mean() if n_p > 0 else torch.tensor(0.0, device=device)
 
             adv = torch.tensor(advantages[t], dtype=torch.float32, device=device)
             ret = torch.tensor(returns[t], dtype=torch.float32, device=device)

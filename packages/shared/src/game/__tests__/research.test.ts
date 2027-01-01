@@ -33,7 +33,15 @@ function makeTech(overrides: Partial<Tech>): Tech {
 }
 
 function makeMaxLevels(overrides: Partial<PlayerMaxTechLevels>): PlayerMaxTechLevels {
-  return { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1, ...overrides };
+  return {
+    industry: 1,
+    research: 1,
+    defense: 1,
+    planetology: 1,
+    propulsion: 1,
+    sociology: 1,
+    ...overrides,
+  };
 }
 
 describe('isLevelAvailable', () => {
@@ -187,6 +195,7 @@ describe('applyResearchAllocationChange', () => {
     defense: 0,
     planetology: 0,
     propulsion: 0,
+    sociology: 0,
     focus: 'industry',
     lockedCategories: '',
   };
@@ -267,6 +276,7 @@ describe('transferResearchFocus', () => {
       defense: 10,
       planetology: 10,
       propulsion: 10,
+      sociology: 10,
       focus: 'industry',
       lockedCategories: '',
     };
@@ -286,6 +296,7 @@ describe('transferResearchFocus', () => {
       defense: 10,
       planetology: 10,
       propulsion: 10,
+      sociology: 10,
       focus: 'industry',
       lockedCategories: '',
     };
@@ -332,6 +343,7 @@ describe('ensureAllocationSum', () => {
         defense: 10,
         planetology: 10,
         propulsion: 10,
+        sociology: 10,
         focus: 'industry',
         lockedCategories: '',
       })
@@ -346,6 +358,7 @@ describe('ensureAllocationSum', () => {
         defense: 20,
         planetology: 20,
         propulsion: 20,
+        sociology: 0,
         focus: 'industry',
         lockedCategories: '',
       })

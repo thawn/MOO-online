@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { makeShip as makeFixtureShip } from './fixtures.js';
 import { assessInvasionFeasibility, computeThreatLevel } from '../combatEstimate.js';
 import type { AiGameState, AiOpponent } from '../types.js';
 import type { Ship, ShipSpotted, PlanetWithStats } from '@mooo/shared';
@@ -10,26 +11,17 @@ function makeShip(
   locId: number,
   opts: Record<string, any> = {}
 ): Ship {
-  const base: Record<string, any> = {
+  return makeFixtureShip({
     id: 100,
     owner_id: 2,
     name: 'TestShip',
     design_id: 1,
     location_type: locType,
     location_id: locId,
-    dest_star_id: null,
-    transit_progress: 0,
-    is_blockading: false,
-    is_retreating: false,
-    dispatched_this_turn: 0,
-    fleet_id: null,
     hp: 100,
     max_hp: 100,
-    origin_x: null,
-    origin_y: null,
     ...opts,
-  };
-  return base as unknown as Ship;
+  }) as Ship;
 }
 
 function armedEnemyShip(locType: 'star' | 'planet' | 'transit', locId: number): Ship {
@@ -186,16 +178,45 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
         defense: 20,
         planetology: 20,
         propulsion: 20,
+        sociology: 20,
         focus: 'industry',
         lockedCategories: '',
       },
-      progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-      currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-      maxLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      progress: {
+        industry: 0,
+        research: 0,
+        defense: 0,
+        planetology: 0,
+        propulsion: 0,
+        sociology: 0,
+      },
+      currentLevels: {
+        industry: 0,
+        research: 0,
+        defense: 0,
+        planetology: 0,
+        propulsion: 0,
+        sociology: 0,
+      },
+      maxLevels: {
+        industry: 0,
+        research: 0,
+        defense: 0,
+        planetology: 0,
+        propulsion: 0,
+        sociology: 0,
+      },
       researchedTechIds: [],
       researchedTechNames: [],
       visibleTechs: [],
-      categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
+      categoryTechs: {
+        industry: [],
+        research: [],
+        defense: [],
+        planetology: [],
+        propulsion: [],
+        sociology: [],
+      },
       completedTechs: [],
     },
     shipDesigns: [],
@@ -435,6 +456,43 @@ describe('assessInvasionFeasibility', () => {
     expect(assessInvasionFeasibility(makeState(1), 1).viable).toBe(false);
   });
 
+  it('applies the AI own troop_attack tech bonus exactly once', () => {
+    const makeState = (troopAttackTech: number) =>
+      buildState({
+        techBonuses: { troop_attack: troopAttackTech },
+        planets: {
+          '1': planetWithProps({
+            owner_id: 99,
+            population: 5,
+            max_pop: 10,
+            industry: 0,
+            troops: 5,
+          }),
+        },
+        ships: [
+          armedAiShip('star', 1),
+          makeShip('star', 1, {
+            owner_id: 2,
+            design: { components: ['weapon_laser', 'troop_pod', 'troop_pod'] },
+          }),
+        ],
+        opponents: {
+          '99': makeOpponent({ troop_regeneration: 0 }),
+        },
+        shipComponents: [
+          { id: 1, name: 'weapon_laser', effects: { attack: 3 } },
+          { id: 5, name: 'troop_pod', effects: { troops: 2 } },
+        ] as any,
+      });
+
+    expect(assessInvasionFeasibility(makeState(1), 1).viable).toBe(false);
+    const boosted = assessInvasionFeasibility(makeState(2), 1);
+    expect(boosted.viable).toBe(true);
+    // Double-applying the multiplier would give 4x attack and different survivors.
+    const doubled = assessInvasionFeasibility(makeState(4), 1);
+    expect(boosted.attackerSurvivors).not.toBeCloseTo(doubled.attackerSurvivors);
+  });
+
   it('applies defender troop_attack tech bonuses', () => {
     const makeState = (troopAttackTech: number) =>
       buildState({
@@ -570,10 +628,12 @@ describe('computeThreatLevel', () => {
   it('boosts threat when enemy ships are armed', () => {
     const unarmedState = buildState({
       warState: 'peace',
+      planets: {},
       detectedEnemyShips: [unarmedEnemyShip('star', 1)],
     });
     const armedState = buildState({
       warState: 'peace',
+      planets: {},
       detectedEnemyShips: [armedEnemyShip('star', 1)],
     });
     expect(computeThreatLevel(armedState)).toBeGreaterThan(computeThreatLevel(unarmedState));

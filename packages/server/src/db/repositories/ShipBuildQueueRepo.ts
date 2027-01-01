@@ -50,38 +50,12 @@ export const ShipBuildQueueRepo = {
   },
 
   async enqueue(planet_id: number, design_id: number): Promise<ShipBuildQueueItem> {
-    const [posRows] = await pool.execute<RowDataPacket[]>(
-      'SELECT COALESCE(MAX(position) + 1, 0) AS next_pos FROM ship_build_queue WHERE planet_id = ?',
-      [planet_id]
-    );
-    const nextPos = ((posRows[0] as Record<string, unknown>)['next_pos'] as number) ?? 0;
-
-    const [result] = await pool.execute<ResultSetHeader>(
-      `INSERT INTO ship_build_queue (planet_id, design_id, production_points_invested, position)
-       VALUES (?, ?, 0, ?)`,
-      [planet_id, design_id, nextPos]
-    );
-    const item = await ShipBuildQueueRepo.getById(result.insertId);
-    if (!item) throw new Error('Failed to retrieve created queue item');
-    return item;
+    return enqueueAtEnd(planet_id, design_id, false, false);
   },
 
   /** Enqueue trade goods at the given planet (one per star). */
   async enqueueTradeGoods(planet_id: number): Promise<ShipBuildQueueItem> {
-    const [posRows] = await pool.execute<RowDataPacket[]>(
-      'SELECT COALESCE(MAX(position) + 1, 0) AS next_pos FROM ship_build_queue WHERE planet_id = ?',
-      [planet_id]
-    );
-    const nextPos = ((posRows[0] as Record<string, unknown>)['next_pos'] as number) ?? 0;
-
-    const [result] = await pool.execute<ResultSetHeader>(
-      `INSERT INTO ship_build_queue (planet_id, design_id, production_points_invested, position, is_trade_goods)
-       VALUES (?, ?, 0, ?, 1)`,
-      [planet_id, TRADE_GOODS_DESIGN_ID, nextPos]
-    );
-    const item = await ShipBuildQueueRepo.getById(result.insertId);
-    if (!item) throw new Error('Failed to retrieve created trade goods item');
-    return item;
+    return enqueueAtEnd(planet_id, TRADE_GOODS_DESIGN_ID, true, false);
   },
 
   /** Check if a star system already has trade goods for this player. */
@@ -101,20 +75,7 @@ export const ShipBuildQueueRepo = {
    * The repeat item will clone the design of whichever item comes before it.
    */
   async enqueueRepeat(planet_id: number): Promise<ShipBuildQueueItem> {
-    const [posRows] = await pool.execute<RowDataPacket[]>(
-      'SELECT COALESCE(MAX(position) + 1, 0) AS next_pos FROM ship_build_queue WHERE planet_id = ?',
-      [planet_id]
-    );
-    const nextPos = ((posRows[0] as Record<string, unknown>)['next_pos'] as number) ?? 0;
-
-    const [result] = await pool.execute<ResultSetHeader>(
-      `INSERT INTO ship_build_queue (planet_id, design_id, production_points_invested, position, is_repeat)
-       VALUES (?, ?, 0, ?, 1)`,
-      [planet_id, TRADE_GOODS_DESIGN_ID, nextPos]
-    );
-    const item = await ShipBuildQueueRepo.getById(result.insertId);
-    if (!item) throw new Error('Failed to retrieve created repeat item');
-    return item;
+    return enqueueAtEnd(planet_id, TRADE_GOODS_DESIGN_ID, false, true);
   },
 
   /**
@@ -170,6 +131,28 @@ export const ShipBuildQueueRepo = {
     await resetAutoIncrement('ship_build_queue');
   },
 };
+
+async function enqueueAtEnd(
+  planetId: number,
+  designId: number,
+  isTradeGoods: boolean,
+  isRepeat: boolean
+): Promise<ShipBuildQueueItem> {
+  const [posRows] = await pool.execute<RowDataPacket[]>(
+    'SELECT COALESCE(MAX(position) + 1, 0) AS next_pos FROM ship_build_queue WHERE planet_id = ?',
+    [planetId]
+  );
+  const nextPos = Number((posRows[0] as Record<string, unknown>)['next_pos'] ?? 0);
+  const [result] = await pool.execute<ResultSetHeader>(
+    `INSERT INTO ship_build_queue
+       (planet_id, design_id, production_points_invested, position, is_trade_goods, is_repeat)
+     VALUES (?, ?, 0, ?, ?, ?)`,
+    [planetId, designId, nextPos, isTradeGoods ? 1 : 0, isRepeat ? 1 : 0]
+  );
+  const item = await ShipBuildQueueRepo.getById(result.insertId);
+  if (!item) throw new Error('Failed to retrieve created queue item');
+  return item;
+}
 
 function parseQueueItem(row: RowDataPacket): ShipBuildQueueItem {
   const r = row as unknown as Record<string, unknown>;

@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { parseSchemaForConstants, generateConstants } from '../generate-constants.js';
-import { readSchemaSql } from '../../src/schema.js';
+import {
+  parseSchemaForConstants,
+  generateConstants,
+  generateRlObservationConfig,
+} from '../generate-constants.js';
+import { REAL_SCHEMA_SQL } from './schemaFixture.js';
 
 describe('generateConstants', () => {
   it('derives terraform levels from schema tech rows', () => {
@@ -22,7 +26,7 @@ describe('generateConstants', () => {
   });
 
   it('parses real schema terraform mapping', () => {
-    const parsed = parseSchemaForConstants(readSchemaSql());
+    const parsed = parseSchemaForConstants(REAL_SCHEMA_SQL);
     expect(parsed.terraformLevels.map((row) => row.worstEnv)).toEqual([
       '',
       'minimal',
@@ -70,8 +74,58 @@ describe('generateConstants', () => {
     expect(output).toContain('"rich": 2');
   });
 
+  it('derives planetary defense reference stats from the default Battleship', () => {
+    const parsed = parseSchemaForConstants(REAL_SCHEMA_SQL);
+    expect(parsed.planetaryDefenseReference).toEqual({
+      hull: 'huge',
+      weaponSlots: 8,
+      armorSlots: 4,
+      shieldSlots: 1,
+      fallbackWeapon: 'weapon_laser',
+      fallbackArmor: 'armor_plating',
+      fallbackHp: 240,
+      fallbackAttack: 16,
+      fallbackShield: 0,
+    });
+  });
+
+  it('sums mixed weapon, armor, and shield component effects on the reference Battleship', () => {
+    const sql = `
+      CREATE TABLE ship_hull_sizes (name TEXT, slots INT, base_cost INT, base_hp INT);
+      INSERT INTO ship_hull_sizes (name, slots, base_cost, base_hp) VALUES
+        ('huge', 32, 320, 160);
+      CREATE TABLE ship_components (name TEXT, slot_cost INT, production_cost INT, min_hull_size TEXT, effects TEXT);
+      INSERT INTO ship_components (name, slot_cost, production_cost, min_hull_size, effects) VALUES
+        ('ftl_drive', 8, 100, 'small', '{"ftl":true}'),
+        ('weapon_laser', 2, 40, NULL, '{"attack":2}'),
+        ('weapon_missile', 2, 55, NULL, '{"attack":4}'),
+        ('armor_plating', 2, 40, NULL, '{"hp_bonus":20}'),
+        ('armor_improved', 2, 60, NULL, '{"hp_bonus":40}'),
+        ('shield_deflector', 2, 80, NULL, '{"shield":1}'),
+        ('shield_barrier', 2, 140, NULL, '{"shield":4}');
+      CREATE TABLE default_ship_designs (name TEXT, hull_size TEXT, components TEXT);
+      INSERT INTO default_ship_designs (name, hull_size, components) VALUES
+        ('Battleship', 'huge', '["ftl_drive","weapon_laser","weapon_missile","armor_plating","armor_improved","shield_deflector","shield_barrier"]');
+      CREATE TABLE game_config (config_key TEXT, value DOUBLE);
+      INSERT INTO game_config (config_key, value) VALUES ('planetary_defense_shield_slots', 2);
+      CREATE TABLE planet_specials (special TEXT, bonus_factor DOUBLE, applied_to TEXT, prob_cutoff INT, description TEXT);
+    `;
+    const parsed = parseSchemaForConstants(sql);
+    expect(parsed.planetaryDefenseReference).toEqual({
+      hull: 'huge',
+      weaponSlots: 2,
+      armorSlots: 2,
+      shieldSlots: 2,
+      fallbackWeapon: 'weapon_laser',
+      fallbackArmor: 'armor_plating',
+      fallbackHp: 220,
+      fallbackAttack: 6,
+      fallbackShield: 5,
+    });
+  });
+
   it('derives colony ship cost and specials from the real schema', () => {
-    const parsed = parseSchemaForConstants(readSchemaSql());
+    const parsed = parseSchemaForConstants(REAL_SCHEMA_SQL);
     expect(parsed.colonyShipPpCost).toBe(1800);
     const multipliers = Object.fromEntries(
       parsed.planetSpecials.map((row) => [row.special, row.bonus_factor])
@@ -83,5 +137,28 @@ describe('generateConstants', () => {
       hostile: 0.5,
       fertile: 1.5,
     });
+  });
+});
+
+describe('generateRlObservationConfig', () => {
+  it('emits canonical slider and planet ordering from the real schema', () => {
+    const parsed = parseSchemaForConstants(REAL_SCHEMA_SQL);
+    const config = JSON.parse(generateRlObservationConfig(parsed)) as {
+      sliderKeys: string[];
+      planetEnvironments: string[];
+      planetSizes: string[];
+      planetSpecials: string[];
+    };
+    expect(config.sliderKeys).toEqual([
+      'shipResources',
+      'defenseResources',
+      'industryResources',
+      'ecoResources',
+      'researchResources',
+    ]);
+    expect(config.planetEnvironments[0]).toBe('radiated');
+    expect(config.planetEnvironments.at(-1)).toBe('gaia');
+    expect(config.planetSizes).toEqual(['tiny', 'small', 'medium', 'large', 'huge']);
+    expect(config.planetSpecials).toContain('inspiring');
   });
 });

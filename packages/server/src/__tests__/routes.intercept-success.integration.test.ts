@@ -4,18 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
+import { getTestPool } from './testDb.js';
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -35,7 +24,6 @@ describe('POST /api/intercept — success paths', () => {
   let star2Id: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await PlayersRepo.createPlayers(2);
     await ShipDesignsRepo.copyDefaultsForPlayer(1);
@@ -64,10 +52,9 @@ describe('POST /api/intercept — success paths', () => {
   });
 
   afterEach(async () => {
-    await currentPool.execute('DELETE FROM tech');
-    await currentPool.execute('DELETE FROM player_techs');
+    await getTestPool().execute('DELETE FROM tech');
+    await getTestPool().execute('DELETE FROM player_techs');
     await app.close();
-    currentPool.close();
   });
 
   async function seedInterceptTech(playerId: number) {
@@ -75,12 +62,12 @@ describe('POST /api/intercept — success paths', () => {
     const allTechs = await TechRepo.getAll();
     const interceptTech = allTechs.find((t) => t.name === 'FTL Interception');
     if (interceptTech) {
-      await currentPool.execute(`INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)`, [
+      await getTestPool().execute(`INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)`, [
         playerId,
         interceptTech.id,
       ]);
     }
-    await currentPool.execute(`UPDATE players SET can_intercept = 1 WHERE id = ?`, [playerId]);
+    await getTestPool().execute(`UPDATE players SET can_intercept = 1 WHERE id = ?`, [playerId]);
   }
 
   async function createArmedInterceptor(playerId: number, starId: number) {

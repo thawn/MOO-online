@@ -1,4 +1,9 @@
-import { designColonyPodPop, computeTechBonuses, effectiveMaxPop } from '@mooo/shared';
+import {
+  designColonyPodPop,
+  computeTechBonuses,
+  effectiveMaxPop,
+  effectivePlayerStat,
+} from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { ShipDesignsRepo } from '../db/repositories/ShipDesignsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
@@ -27,8 +32,9 @@ export async function landColonists(
   const playerTechs = await PlayerTechsRepo.getPlayerTechs(playerId);
   const config = await loadConfigSnapshot();
   const techBonuses = computeTechBonuses(config.allTechs.filter((t) => playerTechs.includes(t.id)));
-  const colonyMultiplier =
-    (player?.colony_multiplier ?? 1) * (techBonuses['colony_multiplier'] ?? 1);
+  const colonyMultiplier = player
+    ? effectivePlayerStat(player, 'colony_multiplier', techBonuses)
+    : (techBonuses['colony_multiplier'] ?? 1);
   const componentConfigs = config.componentConfigs;
 
   let popToAdd = 0;

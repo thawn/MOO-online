@@ -18,7 +18,7 @@
 
 import type { Ship } from '../types/ship.js';
 import type { ShipComponent } from '../types/ship.js';
-import { computeShipAttack } from '../config/shipComponents.js';
+import { shipIsArmed } from '../config/shipComponents.js';
 
 /**
  * Returns the set of player IDs that are currently blockading the given star.
@@ -39,7 +39,7 @@ export function getBlockadingPlayerIds(
       s.location_type === 'star' &&
       s.location_id === starId &&
       s.is_blockading &&
-      computeShipAttack(s.design?.components ?? [], componentConfigs) > 0
+      shipIsArmed(s, componentConfigs)
     ) {
       ids.add(s.owner_id);
     }

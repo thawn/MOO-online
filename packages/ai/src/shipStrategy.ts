@@ -15,6 +15,7 @@ import { applyCreditPurchases } from './ship/creditBuy.js';
 import { getColonizeActions, getLandColonistsActions } from './ship/colonization.js';
 import { getCampaignTransferTroopActions } from './attackCampaignExecution.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
+import { resolvePlanningContext, type AiPlanningContext } from './planningContext.js';
 
 export { getCreateDesignActions } from './ship/designs.js';
 export { getMovementActions } from './ship/movement.js';
@@ -33,7 +34,7 @@ export {
  * Generate all ship-related actions.
  */
 export function getShipActions(
-  state: AiGameState,
+  input: AiGameState | AiPlanningContext,
   config: AiConfig = DEFAULT_AI_CONFIG
 ): (
   | BuildShipAction
@@ -44,6 +45,8 @@ export function getShipActions(
   | CreateShipDesignAction
   | TransferTroopsAction
 )[] {
+  const context = resolvePlanningContext(input, config);
+  const state = context.state;
   const actions: (
     | CreateShipDesignAction
     | BuildShipAction
@@ -53,13 +56,21 @@ export function getShipActions(
     | LandColonistsAction
     | TransferTroopsAction
   )[] = [];
-  actions.push(...getCreateDesignActions(state, config));
-  actions.push(...applyCreditPurchases(state, getBuildActions(state, config), config));
-  const transferActions = getCampaignTransferTroopActions(state);
+  actions.push(...getCreateDesignActions(context, config));
+  actions.push(...applyCreditPurchases(state, getBuildActions(context, config), config));
+  const transferActions = getCampaignTransferTroopActions(context);
   actions.push(...transferActions);
+  for (const transfer of transferActions) {
+    for (const donorId of transfer.donorShipIds) context.inventory.recordShipConsumed(donorId);
+  }
   const colonizeActions = getColonizeActions(state, config);
   actions.push(...colonizeActions);
-  actions.push(...getLandColonistsActions(state));
+  for (const colonize of colonizeActions) context.inventory.recordShipConsumed(colonize.shipId);
+  const landActions = getLandColonistsActions(state);
+  actions.push(...landActions);
+  for (const land of landActions) {
+    for (const shipId of land.shipIds) context.inventory.recordShipConsumed(shipId);
+  }
   const reservedShipIds = new Set<number>(colonizeActions.map((a) => a.shipId));
   for (const action of transferActions) {
     reservedShipIds.add(action.targetShipId);
@@ -69,6 +80,6 @@ export function getShipActions(
     shipIds: reservedShipIds,
     planetIds: new Set(colonizeActions.map((a) => a.planetId)),
   };
-  actions.push(...getMovementActions(state, config, reservations));
+  actions.push(...getMovementActions(context, config, reservations));
   return actions;
 }

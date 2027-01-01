@@ -9,6 +9,7 @@ import {
   ppToCredits,
   standingDeltaFromCredits,
   standingDeltaFromResearch,
+  stateFromStanding,
 } from '@mooo/shared';
 import type {
   BattleResult,
@@ -141,7 +142,7 @@ export async function applyCombatPenalties(
           DiplomaticStatesRepo.getStanding(thirdParty.id, defId),
           DiplomaticStatesRepo.getStanding(defId, thirdParty.id),
         ]);
-        if (thirdToDef < -30 || defToThird < -30) {
+        if (stateFromStanding(thirdToDef) === 'war' || stateFromStanding(defToThird) === 'war') {
           await DiplomaticStatesRepo.modifyStanding(atkId, thirdParty.id, jointAttackBonus());
         }
       }

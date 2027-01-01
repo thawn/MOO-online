@@ -2,27 +2,11 @@
  * Integration tests for the combat arena generator.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createTestDb } from '../../__tests__/testDb.js';
+import { describe, it, expect } from 'vitest';
 import { PlanetsRepo, StarsRepo, PlayersRepo } from '../../__tests__/integrationFixtures.js';
 import { generateCombatArena } from '../combatArena.js';
 
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 describe('generateCombatArena', () => {
-  beforeEach(() => {
-    currentPool = createTestDb();
-  });
-
   it('creates a single star at center', async () => {
     await generateCombatArena(2);
     const stars = await StarsRepo.getAll();

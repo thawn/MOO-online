@@ -1,8 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import type { PlanetWithStats, Player, Ship, Star } from '@mooo/shared';
-import { calculatePlanetStats } from '@mooo/shared';
+import {
+  makePlayer,
+  makePlanetWithStats,
+  makeStar as makeFixtureStar,
+  makeShip as makeFixtureShip,
+} from './fixtures.js';
+import type { PlanetWithStats, Ship, Star } from '@mooo/shared';
 import type { AiGameState } from '../types.js';
-import { resolveAiConfig } from '../config.js';
+import { DEFAULT_AI_CONFIG, resolveAiConfig } from '../config.js';
+import { countArmedShips } from '../military.js';
 import {
   estimateOwnMilitaryStrength,
   estimateOwnOffensiveFleetPower,
@@ -20,6 +26,7 @@ import {
   hasScoutCapability,
   isInitialExpansionComplete,
 } from '../expansion.js';
+import { hasHostileContact } from '../treaties.js';
 import { getBuildActions, getCreateDesignActions, getMovementActions } from '../shipStrategy.js';
 import { optimizePlanetSliders } from '../planetStrategy.js';
 import {
@@ -28,51 +35,9 @@ import {
   getTreatyBreakTargets,
 } from '../treaties.js';
 
-const PLAYER: Player = {
-  id: 1,
-  name: 'AI Player',
-  color: '#abcdef',
-  species: 'Human',
-  homeworld_name: 'Earth',
-  optimal_env: 'terran',
-  gdp: 1,
-  research: 1,
-  research_per_capita: 1,
-  research_chance: 0.1,
-  industry_per_capita: 10,
-  pop_growth: 0.07,
-  waste: 1,
-  additional_pop_cost: 200,
-  industry_cost: 10,
-  waste_cost: 0.5,
-  defense_cost: 1000,
-  detection_range: 0.05,
-  ship_detection_range: 0.01,
-  ftl_speed: 0.01,
-  max_ship_range: 0.5,
-  empire_focus: 'shipResources',
-  can_redirect_ships: 0,
-  can_intercept: 0,
-  warp_field_disruptor: 0,
-  deep_warp_bubble: 0,
-  colonizable_env: ['desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia'],
-  terraform_level: 0,
-  research_points: 0,
-  colony_multiplier: 1,
-  surrender_chance: 0,
-  xeno_friendliness: 0,
+const PLAYER = makePlayer({
   turn: 20,
-  status: 'active',
-  troop_attack: 1.0,
-  troop_factor: 0.5,
-  troop_regeneration: 0.1,
-  credits: 0,
-  credits_per_gdp: 0.5,
-  trade_revenue_base: 0.5,
-  aggression_factor: 1.0,
-  war_threshold_pp: 1000,
-  ai_difficulty: 'medium',
-};
+});
 
 const SPECIALS = [
   { special: 'rich', bonus_factor: 2, applied_to: 'gdp' as const, description: '' },
@@ -100,45 +65,11 @@ const WEAPON_COMPONENT = {
 };
 
 function makePlanet(overrides: Partial<PlanetWithStats> = {}): PlanetWithStats {
-  const p = {
-    id: 1,
-    star_id: 1,
-    name: 'Test',
-    environment: 'terran',
-    size: 'medium',
-    special: 'none',
-    max_pop: 9.6,
-    owner_id: 1,
-    industry: 96,
-    population: 5,
-    defense: 0,
-    troops: 0,
-    pollution: 0,
-    focus: 'industryResources',
-    lockedSliders: '',
-    shipResources: 0,
-    defenseResources: 0,
-    industryResources: 50,
-    ecoResources: 50,
-    researchResources: 0,
-    terraform_progress: 0,
-    terraform_count: 0,
-    ...overrides,
-  } as PlanetWithStats;
-  return { ...p, stats: calculatePlanetStats(p, PLAYER, SPECIALS) };
+  return makePlanetWithStats({ industry: 96, ...overrides }, PLAYER, SPECIALS);
 }
 
 function makeStar(id: number, x: number, y = 0): Star {
-  return {
-    id,
-    type: 'yellow',
-    name: `Star ${id}`,
-    x,
-    y,
-    system_focus: null,
-    deployment_target_star_id: null,
-    defend_only_owners: '',
-  };
+  return makeFixtureStar({ id, x, y, name: `Star ${id}` });
 }
 
 function makeShip(
@@ -147,24 +78,14 @@ function makeShip(
   components: string[],
   overrides: Partial<Ship> & { design?: unknown } = {}
 ): Ship {
-  return {
+  return makeFixtureShip({
     id,
-    owner_id: 1,
     name: `Ship ${id}`,
     design_id: designId,
     location_type: 'star',
     location_id: 1,
-    dest_star_id: null,
-    transit_progress: 0,
-    origin_x: null,
-    origin_y: null,
     hp: 50,
     max_hp: 50,
-    is_retreating: false,
-    is_stand_down: false,
-    is_blockading: false,
-    dispatched_this_turn: 0,
-    fleet_id: null,
     ...overrides,
     design: {
       id: designId,
@@ -173,7 +94,7 @@ function makeShip(
       components,
       owner_id: 1,
     },
-  } as Ship;
+  });
 }
 
 function makeEnemyShip(id: number, ownerId: number, starId: number, armed = true): Ship {
@@ -207,16 +128,45 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
         defense: 20,
         planetology: 20,
         propulsion: 20,
+        sociology: 20,
         focus: 'industry',
         lockedCategories: '',
       },
-      progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-      currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-      maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
+      progress: {
+        industry: 0,
+        research: 0,
+        defense: 0,
+        planetology: 0,
+        propulsion: 0,
+        sociology: 0,
+      },
+      currentLevels: {
+        industry: 0,
+        research: 0,
+        defense: 0,
+        planetology: 0,
+        propulsion: 0,
+        sociology: 0,
+      },
+      maxLevels: {
+        industry: 1,
+        research: 1,
+        defense: 1,
+        planetology: 1,
+        propulsion: 1,
+        sociology: 1,
+      },
       researchedTechIds: [],
       researchedTechNames: [],
       visibleTechs: [],
-      categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
+      categoryTechs: {
+        industry: [],
+        research: [],
+        defense: [],
+        planetology: [],
+        propulsion: [],
+        sociology: [],
+      },
       completedTechs: [],
     },
     shipDesigns: [],
@@ -249,6 +199,22 @@ function withRangeTech(state: AiGameState, level = 4): AiGameState {
     },
   };
 }
+
+describe('armed ship capability consistency', () => {
+  it('uses the same config-aware capability for own and enemy counts with partial configs', () => {
+    const partialConfigs = [{ id: 1, name: 'ftl_drive', effects: { ftl: true } }] as never;
+    const unknownWeaponShip = makeShip(1, 1, ['weapon_laser'], { owner_id: 1 });
+    expect(countArmedShips([unknownWeaponShip], partialConfigs)).toBe(0);
+    const state = buildState({
+      player: { ...PLAYER, id: 1 },
+      ships: [unknownWeaponShip],
+      detectedEnemyShips: [makeEnemyShip(2, 2, 1, true)],
+      shipComponents: partialConfigs,
+    });
+    expect(estimateOwnOffensiveFleetPower(state)).toBe(0);
+    expect(estimateVisibleEnemyMilitaryByOpponent(state).get(2) ?? 0).toBe(0);
+  });
+});
 
 function queueItem(id: number, designId: number) {
   return {
@@ -414,7 +380,7 @@ describe('scout maintenance', () => {
     expect(builds.length).toBeGreaterThan(0);
   });
 
-  it('replaces lost scouts after scoutTurnLimit while unexplored stars remain', () => {
+  it('replaces lost scouts late game while unexplored stars remain', () => {
     const state = buildState({
       turn: 50,
       exploredStarIds: [1],
@@ -855,11 +821,68 @@ describe('proactive war gating', () => {
 });
 
 describe('expanded military build allocation', () => {
+  it('keeps pre-military expansion attractive-only under hostile contact', () => {
+    const marginalPlanets = Object.fromEntries(
+      [
+        [10, 'desert', 5],
+        [11, 'desert', 5],
+        [12, 'arid', 6],
+      ].map(([id, environment, max_pop]) => [
+        String(id),
+        makePlanet({
+          id: id as number,
+          star_id: 2,
+          owner_id: null,
+          environment: environment as string,
+          max_pop: max_pop as number,
+        }),
+      ])
+    );
+    const state = buildState({
+      shipDesigns: [COLONY_SHIP_DESIGN, FIGHTER_DESIGN, TROOP_DESIGN],
+      shipComponents: [
+        FTL_COMPONENT,
+        WEAPON_COMPONENT,
+        {
+          id: 3,
+          name: 'colony_base',
+          slot_cost: 4,
+          production_cost: 150,
+          min_hull_size: 'small',
+          effects: { colonize: true, pop: 0.1 },
+          tech_name: null,
+        },
+      ],
+      exploredStarIds: [1, 2],
+      exploredPlanets: {
+        ...marginalPlanets,
+        '20': makePlanet({
+          id: 20,
+          star_id: 2,
+          owner_id: null,
+          environment: 'terran',
+          max_pop: 10,
+        }),
+      },
+      detectedEnemyShips: [makeEnemyShip(2, 2, 1, true)],
+    });
+    expect(isInitialExpansionComplete(state)).toBe(false);
+    expect(hasHostileContact(state)).toBe(true);
+    const config = {
+      ...DEFAULT_AI_CONFIG,
+      military: { ...DEFAULT_AI_CONFIG.military, maxQueueItems: 5 },
+    };
+    const actions = getBuildActions(state, config);
+    expect(actions.some((a) => a.type === 'buildShip' && a.designId === FIGHTER_DESIGN.id)).toBe(
+      true
+    );
+  });
+
   it('reserves queue slots for minimum troop transports alongside warships', () => {
     const state = withRangeTech(
       buildState({
         shipDesigns: [FIGHTER_DESIGN, TROOP_DESIGN],
-        shipComponents: [FTL_COMPONENT],
+        shipComponents: [FTL_COMPONENT, WEAPON_COMPONENT],
       })
     );
     const actions = getBuildActions(state);

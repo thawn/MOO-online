@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { makePlayer, makePlanetWithStats } from './fixtures.js';
 import { resolveAiConfig } from '../config.js';
 import { runAITurn } from '../index.js';
 import { getDiplomacyActions } from '../diplomacyStrategy.js';
@@ -14,87 +15,18 @@ import {
   isTreatyBlockingAttack,
 } from '../treaties.js';
 import type { AiGameState } from '../types.js';
-import type { PlanetWithStats, Player, Ship } from '@mooo/shared';
-import { calculatePlanetStats } from '@mooo/shared';
+import type { PlanetWithStats, Ship } from '@mooo/shared';
 
-const PLAYER: Player = {
-  id: 1,
+const PLAYER = makePlayer({
   diplomacy_enabled: 1,
-  name: 'AI Player',
-  color: '#abcdef',
-  species: 'Human',
-  homeworld_name: 'Earth',
-  optimal_env: 'terran',
-  gdp: 1,
-  research: 1,
-  research_per_capita: 1,
-  research_chance: 0.1,
-  industry_per_capita: 10,
-  pop_growth: 0.07,
-  waste: 1,
-  additional_pop_cost: 200,
-  industry_cost: 10,
-  waste_cost: 0.5,
-  defense_cost: 1000,
-  detection_range: 0.05,
-  ship_detection_range: 0.01,
-  ftl_speed: 0.01,
-  max_ship_range: 0.5,
-  empire_focus: 'shipResources',
-  can_redirect_ships: 0,
-  can_intercept: 0,
-  warp_field_disruptor: 0,
-  deep_warp_bubble: 0,
-  colonizable_env: ['desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia'],
-  terraform_level: 0,
-  research_points: 0,
-  colony_multiplier: 1,
-  surrender_chance: 0,
-  xeno_friendliness: 0,
-  turn: 10,
-  status: 'active',
-  troop_attack: 1.0,
-  troop_factor: 0.5,
-  troop_regeneration: 0.1,
-  credits: 0,
-  credits_per_gdp: 0.5,
-  trade_revenue_base: 0.5,
-  aggression_factor: 1.0,
-  war_threshold_pp: 1000,
-  ai_difficulty: 'medium',
-};
+});
 
 const SPECIALS = [
   { special: 'inspiring', bonus_factor: 2, applied_to: 'research' as const, description: '' },
 ];
 
 function makePlanet(overrides: Partial<PlanetWithStats> = {}): PlanetWithStats {
-  const p = {
-    id: 1,
-    star_id: 1,
-    name: 'Test',
-    environment: 'terran',
-    size: 'medium',
-    special: 'none',
-    max_pop: 9.6,
-    owner_id: 1,
-    industry: 96,
-    population: 5,
-    defense: 0,
-    troops: 0,
-    pollution: 0,
-    focus: 'industryResources',
-    lockedSliders: '',
-    shipResources: 0,
-    defenseResources: 0,
-    industryResources: 50,
-    ecoResources: 50,
-    researchResources: 0,
-    terraform_progress: 0,
-    terraform_count: 0,
-    ...overrides,
-  } as PlanetWithStats;
-  return { ...p, stats: calculatePlanetStats(p, PLAYER, SPECIALS) };
+  return makePlanetWithStats({ industry: 96, ...overrides }, PLAYER, SPECIALS);
 }
 
 const armedShip = (id: number, ownerId: number, starId: number): Ship =>
@@ -103,7 +35,7 @@ const armedShip = (id: number, ownerId: number, starId: number): Ship =>
     owner_id: ownerId,
     location_type: 'star',
     location_id: starId,
-    design: { components: ['weapon_laser'] },
+    design: { components: ['ftl_drive', 'weapon_laser'] },
   }) as unknown as Ship;
 
 function twoStars() {
@@ -152,16 +84,45 @@ function buildState(overrides: Partial<AiGameState> = {}): AiGameState {
         defense: 20,
         planetology: 20,
         propulsion: 20,
+        sociology: 20,
         focus: 'industry',
         lockedCategories: '',
       },
-      progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-      currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-      maxLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
+      progress: {
+        industry: 0,
+        research: 0,
+        defense: 0,
+        planetology: 0,
+        propulsion: 0,
+        sociology: 0,
+      },
+      currentLevels: {
+        industry: 0,
+        research: 0,
+        defense: 0,
+        planetology: 0,
+        propulsion: 0,
+        sociology: 0,
+      },
+      maxLevels: {
+        industry: 0,
+        research: 0,
+        defense: 0,
+        planetology: 0,
+        propulsion: 0,
+        sociology: 0,
+      },
       researchedTechIds: [],
       researchedTechNames: [],
       visibleTechs: [],
-      categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
+      categoryTechs: {
+        industry: [],
+        research: [],
+        defense: [],
+        planetology: [],
+        propulsion: [],
+        sociology: [],
+      },
       completedTechs: [],
     },
     shipDesigns: [

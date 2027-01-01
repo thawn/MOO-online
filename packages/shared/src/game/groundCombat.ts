@@ -1,9 +1,17 @@
 import type { Ship, ShipComponent } from '../types/ship.js';
 import { designTroopCapacity } from '../config/shipComponents.js';
+import {
+  DEFAULT_TROOP_ATTACK,
+  DEFAULT_TROOP_FACTOR,
+  GROUND_COMBAT_DEFENDER_ADVANTAGE,
+  GROUND_COMBAT_DEFENSE_MULTIPLIER,
+  GROUND_COMBAT_MAX_ROUNDS,
+  GROUND_COMBAT_ROLL_MIN,
+  GROUND_COMBAT_ROLL_RANGE,
+} from '../config/generatedConstants.js';
 
 /** Shared fallback troop stats matching schema defaults when a player record is unavailable. */
-export const DEFAULT_TROOP_FACTOR = 0.5;
-export const DEFAULT_TROOP_ATTACK = 1.0;
+export { DEFAULT_TROOP_ATTACK, DEFAULT_TROOP_FACTOR };
 
 /** Troop capacity of a single ship design (0 when design is missing). */
 export function shipTroopCapacity(ship: Ship, componentConfigs: ShipComponent[]): number {
@@ -65,7 +73,7 @@ export function resolveGroundCombat(
   rng: () => number = Math.random
 ): GroundCombatResult {
   const rounds: GroundCombatRound[] = [];
-  const defenderAdvantage = 1.25;
+  const defenderAdvantage = GROUND_COMBAT_DEFENDER_ADVANTAGE;
 
   let atk = attackerTroops;
   let def = defenderTroops;
@@ -77,21 +85,21 @@ export function resolveGroundCombat(
     return { attackerWon: true, attackerSurvivors: atk, defenderSurvivors: 0, rounds };
   }
 
-  for (let round = 1; round <= 15; round++) {
+  for (let round = 1; round <= GROUND_COMBAT_MAX_ROUNDS; round++) {
     if (atk <= 0 || def <= 0) break;
+    const roll = () => GROUND_COMBAT_ROLL_MIN + rng() * GROUND_COMBAT_ROLL_RANGE;
 
     // Attacker combat power
-    const atkPower = atk * attackerTroopAttack * (0.5 + rng());
+    const atkPower = atk * attackerTroopAttack * roll();
 
     // Defense boost: each unit of defense triples 1 unit of defender troops'
     // attack and HP (survivability). Split troops into boosted and unboosted pools.
     const boostedTroops = Math.min(def, planetDefense);
     const unboostedTroops = def - boostedTroops;
-    const defenseMultiplier = 3;
+    const defenseMultiplier = GROUND_COMBAT_DEFENSE_MULTIPLIER;
     const boostedPower =
-      boostedTroops * defenderTroopAttack * defenseMultiplier * (0.5 + rng()) * defenderAdvantage;
-    const unboostedPower =
-      unboostedTroops * defenderTroopAttack * (0.5 + rng()) * defenderAdvantage;
+      boostedTroops * defenderTroopAttack * defenseMultiplier * roll() * defenderAdvantage;
+    const unboostedPower = unboostedTroops * defenderTroopAttack * roll() * defenderAdvantage;
     const totalDefPower = boostedPower + unboostedPower;
 
     // Compute raw defender loss based on attacker power

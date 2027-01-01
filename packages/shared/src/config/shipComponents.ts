@@ -6,13 +6,20 @@
  */
 
 import type { ShipDesign, ComponentEffects, ShipHullSize, ShipComponent } from '../types/ship.js';
-import { HULL_ORDER } from './generatedConstants.js';
+import { HULL_ORDER, SHIP_REPAIR_COST_RATE } from './generatedConstants.js';
+import {
+  FTL_DRIVE_COMPONENT,
+  computeDesignProductionCost,
+  computeFtlDriveCost,
+} from './shipCost.js';
 
 // Re-export types for convenience
 export type { ShipHullSize, ShipComponent };
 
 /** Build a lookup map from component name to component config. */
-export function buildComponentMap(componentConfigs: ShipComponent[]): Map<string, ShipComponent> {
+export function buildComponentMap(
+  componentConfigs: readonly ShipComponent[]
+): Map<string, ShipComponent> {
   return new Map(componentConfigs.map((c) => [c.name, c]));
 }
 
@@ -108,12 +115,12 @@ export function computeShipCost(
   const hull = hullConfigs.find((h) => h.name === hull_size);
   if (!hull) return 0;
   const compMap = new Map(componentConfigs.map((c) => [c.name, c]));
-  const componentCost = components.reduce((sum, c) => {
-    if (c === 'ftl_drive')
-      return sum + computeFTLDriveCost(hull_size, hullConfigs, componentConfigs);
-    return sum + (compMap.get(c)?.production_cost ?? 0);
-  }, 0);
-  return hull.base_cost + componentCost;
+  return computeDesignProductionCost({
+    hullBaseCost: hull.base_cost,
+    hullRank: hullRank(hull_size),
+    components,
+    componentCost: (name) => compMap.get(name)?.production_cost ?? 0,
+  });
 }
 
 /**
@@ -144,6 +151,42 @@ export function computeShipAttack(components: string[], componentConfigs: ShipCo
     (sum, c) => sum + ((compMap.get(c)?.effects as ComponentEffects)?.attack ?? 0),
     0
   );
+}
+
+/**
+ * Return the weapon component names in `components`. When component configs
+ * are available, weapon capability is determined by `effects.attack > 0`
+ * rather than component naming.
+ */
+export function getWeaponComponentNames(
+  components: readonly string[],
+  componentConfigs?: readonly ShipComponent[]
+): string[] {
+  if (componentConfigs && componentConfigs.length > 0) {
+    const compMap = buildComponentMap(componentConfigs);
+    return components.filter((name) => {
+      const config = compMap.get(name);
+      if (!config) return false;
+      return ((config.effects as ComponentEffects)?.attack ?? 0) > 0;
+    });
+  }
+  return components.filter((name) => name.includes('weapon'));
+}
+
+/** True when a design carries at least one weapon component. */
+export function designIsArmed(
+  design: { components: readonly string[] } | null | undefined,
+  componentConfigs?: readonly ShipComponent[]
+): boolean {
+  return getWeaponComponentNames(design?.components ?? [], componentConfigs).length > 0;
+}
+
+/** True when a ship's design carries at least one weapon component. */
+export function shipIsArmed(
+  ship: { design?: { components: readonly string[] } | null },
+  componentConfigs?: readonly ShipComponent[]
+): boolean {
+  return designIsArmed(ship.design, componentConfigs);
 }
 
 /**
@@ -186,11 +229,9 @@ export function computeFTLDriveCost(
   hullConfigs: ShipHullSize[],
   componentConfigs: ShipComponent[]
 ): number {
-  const comp = componentConfigs.find((c) => c.name === 'ftl_drive');
+  const comp = componentConfigs.find((c) => c.name === FTL_DRIVE_COMPONENT);
   if (!comp) return 0;
-  const rank = hullRank(hull_size);
-  if (rank <= 0) return comp.production_cost;
-  return comp.production_cost * rank * rank;
+  return computeFtlDriveCost(comp.production_cost, hullRank(hull_size));
 }
 
 /** Returns true if the design has a colony base */
@@ -345,5 +386,5 @@ export function computeShipRepairCost(
   if (currentHp >= maxHp) return 0;
   const damageHP = maxHp - currentHp;
   const designCost = computeShipCost(hull_size, components, hullConfigs, componentConfigs);
-  return 0.5 * (damageHP / maxHp) * designCost;
+  return SHIP_REPAIR_COST_RATE * (damageHP / maxHp) * designCost;
 }

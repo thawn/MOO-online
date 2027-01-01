@@ -3,7 +3,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
 import {
   applyAiAction,
   buildApp,
@@ -16,17 +15,6 @@ import {
 } from './integrationFixtures.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { computeShipCost } from '@mooo/shared';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -55,7 +43,6 @@ describe('AI credit buying applier', () => {
   let tinyDesignId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
     const [planet] = await PlanetsRepo.getByOwner(1);
@@ -67,7 +54,6 @@ describe('AI credit buying applier', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('allocateCredits action spends credits on an existing queue item', async () => {

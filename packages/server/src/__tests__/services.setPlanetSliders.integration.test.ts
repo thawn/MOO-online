@@ -4,34 +4,14 @@
  * Covers validation, ownership checks, invalid sums, and success paths.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { describe, it, expect } from 'vitest';
 import { setPlanetSliders } from '../services/setPlanetSliders.js';
 import { PlanetsRepo, PlayersRepo } from './integrationFixtures.js';
 
 // -------------------------------------------------------------------
 // Shared mutable pool — reassigned in beforeEach
 // -------------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 describe('setPlanetSliders service', () => {
-  beforeEach(async () => {
-    currentPool = createTestDb();
-  });
-
-  afterEach(async () => {
-    await currentPool.close();
-  });
-
   it('rejects non-existent planet', async () => {
     const result = await setPlanetSliders(1, 99999, {
       shipResources: 20,
@@ -346,5 +326,71 @@ describe('setPlanetSliders service', () => {
 
     const updatedPlanet = await PlanetsRepo.getById(planet.id);
     expect(updatedPlanet!.industryResources).toBe(100);
+  });
+
+  it('persists an explicit focus slider with the allocation', async () => {
+    await PlayersRepo.createPlayers(1);
+    const [planet] = await PlanetsRepo.insertMany([
+      {
+        star_id: 1,
+        name: 'TestPlanet',
+        environment: 'standard',
+        size: 'medium',
+        special: 'none',
+        troops: 0,
+        max_pop: 10,
+        owner_id: 1,
+        population: 0,
+        industry: 0,
+      },
+    ]);
+
+    const result = await setPlanetSliders(
+      1,
+      planet.id,
+      {
+        shipResources: 20,
+        defenseResources: 20,
+        industryResources: 20,
+        ecoResources: 20,
+        researchResources: 20,
+      },
+      'researchResources'
+    );
+    expect(result.ok).toBe(true);
+    const updated = await PlanetsRepo.getById(planet.id);
+    expect(updated?.focus).toBe('researchResources');
+  });
+
+  it('rejects an invalid focus slider', async () => {
+    await PlayersRepo.createPlayers(1);
+    const [planet] = await PlanetsRepo.insertMany([
+      {
+        star_id: 1,
+        name: 'TestPlanet',
+        environment: 'standard',
+        size: 'medium',
+        special: 'none',
+        troops: 0,
+        max_pop: 10,
+        owner_id: 1,
+        population: 0,
+        industry: 0,
+      },
+    ]);
+    const result = await setPlanetSliders(
+      1,
+      planet.id,
+      {
+        shipResources: 20,
+        defenseResources: 20,
+        industryResources: 20,
+        ecoResources: 20,
+        researchResources: 20,
+      },
+      'not_a_slider'
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.status).toBe(400);
   });
 });

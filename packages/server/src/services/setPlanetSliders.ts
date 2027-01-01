@@ -1,5 +1,10 @@
-import { ensureSliderSum, normalizeSliderValue, validateSliderValue } from '@mooo/shared';
-import type { Sliders } from '@mooo/shared';
+import {
+  ensureSliderSum,
+  normalizeSliderValue,
+  validateSliderValue,
+  SLIDER_KEYS,
+} from '@mooo/shared';
+import type { SliderKey, Sliders } from '@mooo/shared';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { ok, fail } from './types.js';
 import type { ServiceResult } from './types.js';
@@ -11,7 +16,8 @@ import type { ServiceResult } from './types.js';
 export async function setPlanetSliders(
   playerId: number,
   planetId: number,
-  sliders: Sliders
+  sliders: Sliders,
+  focus?: string
 ): Promise<ServiceResult> {
   const planet = await PlanetsRepo.getById(planetId);
   if (!planet) return fail(404, `Planet ${planetId} not found`);
@@ -38,6 +44,10 @@ export async function setPlanetSliders(
     return fail(400, `Slider values for planet ${planetId} are invalid: ${message}`);
   }
 
+  if (focus !== undefined && !SLIDER_KEYS.includes(focus as SliderKey)) {
+    return fail(400, `Invalid focus slider "${focus}" for planet ${planetId}`);
+  }
+
   await PlanetsRepo.update({
     ...planet,
     shipResources: normalized.shipResources,
@@ -45,6 +55,7 @@ export async function setPlanetSliders(
     industryResources: normalized.industryResources,
     ecoResources: normalized.ecoResources,
     researchResources: normalized.researchResources,
+    focus: focus ?? planet.focus,
   });
 
   return ok();

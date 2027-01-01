@@ -6,7 +6,6 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestDb } from './testDb.js';
 import {
   buildApp,
   seedMinimalGame,
@@ -19,17 +18,6 @@ import {
 // -------------------------------------------------------------------
 // Shared mutable pool — reassigned in beforeEach
 // -------------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
 }));
@@ -69,14 +57,12 @@ describe('POST /api/cancel_sends', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   // ── Validation ──────────────────────────────────────────

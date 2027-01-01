@@ -1,16 +1,16 @@
 import { test as base, expect as _expect } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
+import type { GameStateResponse } from '@mooo/shared';
+import { resolveWorkerPort } from '../../runtime.js';
 
 export const expect = _expect;
 
-const API_BASE = 4000;
-
 export function resolveApiBaseUrl(parallelIndex: number): string {
-  return `http://127.0.0.1:${API_BASE + parallelIndex}`;
+  return `http://127.0.0.1:${resolveWorkerPort(parallelIndex)}`;
 }
 
 export function resolveViteBaseUrl(parallelIndex: number): string {
-  return `http://127.0.0.1:${API_BASE + parallelIndex}`;
+  return `http://127.0.0.1:${resolveWorkerPort(parallelIndex)}`;
 }
 
 let _parallelIndex = 0;
@@ -36,7 +36,7 @@ export function viteBaseUrl(): string {
   return resolveViteBaseUrl(_parallelIndex);
 }
 
-export async function newGalaxy(request: APIRequestContext): Promise<unknown> {
+export async function newGalaxy(request: APIRequestContext): Promise<GameStateResponse> {
   const res = await request.post(`${apiBaseUrl()}/api/new_galaxy`, {
     data: { currentPlayer: 1, num_stars: 10, num_players: 2 },
   });
@@ -131,6 +131,8 @@ export async function seedWithOpts(
     terraform_planet_id?: number;
     eliminate_players?: number[];
     scenario?: string;
+    player_credits?: Record<string, number>;
+    production_ready?: boolean;
   }
 ): Promise<unknown> {
   const res = await request.post(`${apiBaseUrl()}/api/seed_test_galaxy`, {

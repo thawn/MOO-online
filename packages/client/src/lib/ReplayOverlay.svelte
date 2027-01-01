@@ -2,7 +2,17 @@
   import { get } from 'svelte/store';
   import { ChevronLeft, ChevronRight, Pause, Play, SkipBack, SkipForward } from '@lucide/svelte';
   import Icon from './Icon.svelte';
-  import { gameStore, replayStore } from '../stores/gameStore.js';
+  import { replayStore } from '../stores/replayState.js';
+  import { currentPlayerId } from '../stores/sessionState.js';
+  import {
+    advanceReplayAutomatically,
+    changeReplayViewPlayer,
+    deactivateReplay,
+    goToReplayTurn,
+    setReplaySpeed,
+    stepReplay,
+    toggleReplayPlayback,
+  } from './app/replayController.js';
 
   const currentTurnIndex = $derived($replayStore.currentTurnIndex);
   const maxTurn = $derived(
@@ -14,57 +24,34 @@
   const currentTurn = $derived(currentTurnIndex + 1);
   const playerRows = $derived($replayStore.snapshots[0]?.players ?? []);
 
-  async function loadTurn(idx: number) {
-    const snapshot = $replayStore.snapshots[idx];
-    if (!snapshot) return;
-    replayStore.setPlaying(false);
-    replayStore.goTo(idx);
-    await gameStore.loadSnapshot(snapshot, viewPlayerId);
-  }
-
-  function step(dir: number) {
-    const newIdx = Math.max(0, Math.min(maxTurn, currentTurnIndex + dir));
-    if (newIdx !== currentTurnIndex) {
-      loadTurn(newIdx);
-    }
+  function step(dir: -1 | 1) {
+    void stepReplay(dir);
   }
 
   function togglePlay() {
-    const willPlay = !isPlaying;
-    replayStore.setPlaying(willPlay);
-    if (willPlay && currentTurnIndex >= maxTurn) {
-      replayStore.goTo(0);
-      loadTurn(0);
-    }
+    void toggleReplayPlayback();
+  }
+
+  function onSpeedChange(e: Event) {
+    setReplaySpeed(Number((e.target as HTMLSelectElement).value));
+  }
+
+  function onPlayerChange(e: Event) {
+    void changeReplayViewPlayer(Number((e.target as HTMLSelectElement).value));
+  }
+
+  function exitReplay() {
+    void deactivateReplay(get(currentPlayerId));
   }
 
   $effect(() => {
     if (!$replayStore.playing) return;
     const delay = 1000 / $replayStore.speed;
     const intervalId = setInterval(() => {
-      const state = get(replayStore);
-      const nextIdx = state.currentTurnIndex + 1;
-      if (nextIdx >= state.snapshots.length) {
-        replayStore.setPlaying(false);
-        return;
-      }
-      replayStore.goTo(nextIdx);
-      loadTurn(nextIdx);
+      void advanceReplayAutomatically();
     }, delay);
     return () => clearInterval(intervalId);
   });
-
-  function onSpeedChange(e: Event) {
-    const target = e.target as HTMLSelectElement;
-    replayStore.setSpeed(Number(target.value));
-  }
-
-  function onPlayerChange(e: Event) {
-    const target = e.target as HTMLSelectElement;
-    const pid = Number(target.value);
-    replayStore.setViewPlayer(pid);
-    loadTurn(currentTurnIndex);
-  }
 </script>
 
 <div class="replay-overlay" role="toolbar" aria-label="Replay controls">
@@ -83,7 +70,7 @@
       </select>
     </div>
 
-    <button class="btn" aria-label="First turn" onclick={() => loadTurn(0)}
+    <button class="btn" aria-label="First turn" onclick={() => void goToReplayTurn(0)}
       ><Icon icon={SkipBack} size="1em" /></button
     >
     <button class="btn" aria-label="Previous turn" onclick={() => step(-1)}
@@ -97,7 +84,7 @@
     <button class="btn" aria-label="Next turn" onclick={() => step(1)}
       ><Icon icon={ChevronRight} size="1em" /></button
     >
-    <button class="btn" aria-label="Last turn" onclick={() => loadTurn(maxTurn)}
+    <button class="btn" aria-label="Last turn" onclick={() => void goToReplayTurn(maxTurn)}
       ><Icon icon={SkipForward} size="1em" /></button
     >
 
@@ -110,7 +97,7 @@
       max={maxTurn}
       step={1}
       value={currentTurnIndex}
-      oninput={(e) => loadTurn(Number((e.target as HTMLInputElement).value))}
+      oninput={(e) => void goToReplayTurn(Number((e.target as HTMLInputElement).value))}
       aria-label="Seek to turn"
     />
 
@@ -124,7 +111,7 @@
       </select>
     </div>
 
-    <button class="btn close-btn" aria-label="Exit replay" onclick={() => replayStore.deactivate()}>
+    <button class="btn close-btn" aria-label="Exit replay" onclick={exitReplay}>
       Exit Replay
     </button>
   </div>

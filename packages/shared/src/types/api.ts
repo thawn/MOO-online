@@ -33,6 +33,8 @@ export interface NewGalaxyRequest {
   galaxy_age?: string;
   /** Average number of planets per star system (Poisson mean). Default: 5. */
   avg_planets_per_star?: number;
+  /** Optional scenario mode: 'combat_arena' or 'advanced_empire'. */
+  mode?: string;
 }
 
 export interface GetPlayerGameDataRequest {

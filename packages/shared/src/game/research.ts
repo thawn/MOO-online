@@ -1,4 +1,6 @@
-import type { Tech, TechCategory, PlayerMaxTechLevels } from '../types/tech.js';
+import type { Tech, TechCategory, PlayerMaxTechLevels, CategoryLevelTechs } from '../types/tech.js';
+import { createTechCategoryNumberMap, createTechCategoryRecord } from '../types/tech.js';
+import { TECH_CATEGORIES } from '../config/generatedConstants.js';
 
 /**
  * Check if a category level is available for research (next level after max).
@@ -49,6 +51,52 @@ export function getCategoryLevelCost(
 export function getMaxLevelForCategory(allTechs: Tech[], category: TechCategory): number {
   const levels = allTechs.filter((t) => t.category === category).map((t) => t.level);
   return levels.length > 0 ? Math.max(...levels) : 0;
+}
+
+/** Compute max researched level per category from acquired tech IDs. */
+export function computeMaxTechLevels(
+  allTechs: Tech[],
+  researchedTechIds: readonly number[]
+): PlayerMaxTechLevels {
+  const maxLevels = createTechCategoryNumberMap();
+  const researched = new Set(researchedTechIds);
+  for (const tech of allTechs) {
+    if (!researched.has(tech.id)) continue;
+    maxLevels[tech.category] = Math.max(maxLevels[tech.category] ?? 0, tech.level);
+  }
+  return maxLevels;
+}
+
+export interface ResearchProjection {
+  maxLevels: PlayerMaxTechLevels;
+  visibleTechs: Tech[];
+  categoryTechs: Record<TechCategory, CategoryLevelTechs[]>;
+  researchedTechNames: string[];
+}
+
+/** Build the shared visible-tech, category, and max-level projection. */
+export function buildResearchProjection(
+  allTechs: Tech[],
+  researchedTechIds: readonly number[]
+): ResearchProjection {
+  const maxLevels = computeMaxTechLevels(allTechs, researchedTechIds);
+  const visibleTechIds = computeVisibleTechIds(allTechs, maxLevels);
+  const visibleTechs = allTechs.filter((tech) => visibleTechIds.has(tech.id));
+  const categoryTechs = createTechCategoryRecord<CategoryLevelTechs[]>(() => []);
+  for (const category of TECH_CATEGORIES) {
+    const catTechs = visibleTechs.filter((tech) => tech.category === category);
+    const levels = Array.from(new Set(catTechs.map((tech) => tech.level))).sort((a, b) => a - b);
+    categoryTechs[category] = levels.map((level) => ({
+      level,
+      cost: getCategoryLevelCost(allTechs, category, level),
+      techs: catTechs.filter((tech) => tech.level === level),
+    }));
+  }
+  const researched = new Set(researchedTechIds);
+  const researchedTechNames = allTechs
+    .filter((tech) => researched.has(tech.id))
+    .map((tech) => tech.name);
+  return { maxLevels, visibleTechs, categoryTechs, researchedTechNames };
 }
 
 /**

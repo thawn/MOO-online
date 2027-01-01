@@ -6,24 +6,10 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { getTestPool } from './testDb.js';
 import { buildApp, seedMinimalGame, PlayersRepo } from './integrationFixtures.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
-
-// ----------------------------------------------------------------
-// Shared mutable pool — reassigned in beforeEach
-// ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -37,7 +23,6 @@ describe('POST /api/offer_treaty — war cooldown bypass', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
 
@@ -50,7 +35,6 @@ describe('POST /api/offer_treaty — war cooldown bypass', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('allows war declaration on cooldown', async () => {
@@ -172,7 +156,6 @@ describe('POST /api/offer_treaty — trade agreement', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
     await PlayersRepo.updateColumnForOwner(1, 1, 'turn', 10);
@@ -182,7 +165,6 @@ describe('POST /api/offer_treaty — trade agreement', () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     await app.close();
-    currentPool.close();
   });
 
   it('accepts at neutral standing and improves both standings by 2.5', async () => {
@@ -200,7 +182,7 @@ describe('POST /api/offer_treaty — trade agreement', () => {
   });
 
   it('copies the species trade base to newly created players', async () => {
-    await currentPool.execute("UPDATE species SET trade_revenue_base = 0.8 WHERE name = 'Human'");
+    await getTestPool().execute("UPDATE species SET trade_revenue_base = 0.8 WHERE name = 'Human'");
     const players = await PlayersRepo.createPlayers(2, ['Human', 'Human']);
     expect(players.map((player) => player.trade_revenue_base)).toEqual([0.8, 0.8]);
   });
@@ -286,7 +268,6 @@ describe('POST /api/offer_treaty — standing improvements do not lift cooldown'
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
 
@@ -297,7 +278,6 @@ describe('POST /api/offer_treaty — standing improvements do not lift cooldown'
     let app: Awaited<ReturnType<typeof buildApp>>;
 
     beforeEach(async () => {
-      currentPool = createTestDb();
       app = await buildApp();
       await seedMinimalGame();
       await PlayersRepo.updateColumnForOwner(1, 1, 'turn', 10);
@@ -309,7 +289,6 @@ describe('POST /api/offer_treaty — standing improvements do not lift cooldown'
     afterEach(async () => {
       vi.restoreAllMocks();
       await app.close();
-      currentPool.close();
     });
 
     it.each([
@@ -361,7 +340,6 @@ describe('POST /api/offer_treaty — standing improvements do not lift cooldown'
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('still blocks a non-war treaty when standing improved after the last proposal', async () => {

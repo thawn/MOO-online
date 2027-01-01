@@ -11,23 +11,9 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { getTestPool } from './testDb.js';
 import { buildApp, seedMinimalGame, seedCloseStars, PlayersRepo } from './integrationFixtures.js';
 import { ShipsRepo, ShipDesignsRepo } from './integrationFixtures.js';
-
-// ----------------------------------------------------------------
-// Shared mutable pool — reassigned in beforeEach
-// ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -35,7 +21,7 @@ vi.mock('../galaxy/generator.js', () => ({
 
 function setupCombat(_app: Awaited<ReturnType<typeof buildApp>>) {
   return async () => {
-    await currentPool.execute('UPDATE players SET surrender_chance = 1.0 WHERE id = 2');
+    await getTestPool().execute('UPDATE players SET surrender_chance = 1.0 WHERE id = 2');
 
     const designs1 = await ShipDesignsRepo.getForPlayer(1);
     const p1Destroyer = designs1.find((d) => d.name === 'Destroyer')!;
@@ -104,7 +90,6 @@ describe('POST /api/next_turn diplomatic state from standing', () => {
   let setupCombatShips: () => Promise<void>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
     setupCombatShips = setupCombat(app);
@@ -112,7 +97,6 @@ describe('POST /api/next_turn diplomatic state from standing', () => {
 
   afterEach(async () => {
     await app.close();
-    await currentPool.close();
   });
 
   it('combat reduces standing but does not auto-trigger war', async () => {
@@ -138,10 +122,10 @@ describe('POST /api/next_turn diplomatic state from standing', () => {
 
   it('state transitions to alert when standing drops below 0', async () => {
     // Create diplomatic contact: (1,2) so P2 appears in P1's state, (2,1) with opponent's view
-    await currentPool.execute(
+    await getTestPool().execute(
       "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (1, 2, 0, '[]')"
     );
-    await currentPool.execute(
+    await getTestPool().execute(
       "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (2, 1, -15, '[]')"
     );
 
@@ -157,10 +141,10 @@ describe('POST /api/next_turn diplomatic state from standing', () => {
   });
 
   it('state is war when standing drops below -30', async () => {
-    await currentPool.execute(
+    await getTestPool().execute(
       "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (1, 2, 0, '[]')"
     );
-    await currentPool.execute(
+    await getTestPool().execute(
       "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (2, 1, -35, '[]')"
     );
 
@@ -175,7 +159,7 @@ describe('POST /api/next_turn diplomatic state from standing', () => {
   });
 
   it('state is peace when standing is >= 0', async () => {
-    await currentPool.execute(
+    await getTestPool().execute(
       "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (1, 2, 10, '[]')"
     );
 
@@ -191,10 +175,10 @@ describe('POST /api/next_turn diplomatic state from standing', () => {
 
   it('passive decay moves standing toward 0, improving state over time', async () => {
     // Create diplomatic contact + opponent's standing toward player at -15 (alert range)
-    await currentPool.execute(
+    await getTestPool().execute(
       "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (1, 2, 0, '[]')"
     );
-    await currentPool.execute(
+    await getTestPool().execute(
       "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (2, 1, -15, '[]')"
     );
 
@@ -236,14 +220,12 @@ describe('Detection-based diplomatic contact', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedCloseStars();
   });
 
   afterEach(async () => {
     await app.close();
-    await currentPool.close();
   });
 
   it('detecting an enemy ship establishes diplomatic contact (peace)', async () => {
@@ -347,14 +329,12 @@ describe('Armed vs unarmed standing penalty', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
   });
 
   afterEach(async () => {
     await app.close();
-    await currentPool.close();
   });
 
   async function getPlayerStanding(playerId: number, opponentId: number) {
@@ -369,7 +349,7 @@ describe('Armed vs unarmed standing penalty', () => {
   }
 
   it('unarmed ship destroyed by armed fleet: only loser penalized', async () => {
-    await currentPool.execute('UPDATE players SET surrender_chance = 0.0 WHERE id = 2');
+    await getTestPool().execute('UPDATE players SET surrender_chance = 0.0 WHERE id = 2');
 
     const designs1 = await ShipDesignsRepo.getForPlayer(1);
     const p1Destroyer = designs1.find((d) => d.name === 'Destroyer')!;
@@ -428,7 +408,7 @@ describe('Armed vs unarmed standing penalty', () => {
   });
 
   it('unarmed ship surrenders to armed fleet: treated as gift, no loss penalty', async () => {
-    await currentPool.execute('UPDATE players SET surrender_chance = 1.0 WHERE id = 2');
+    await getTestPool().execute('UPDATE players SET surrender_chance = 1.0 WHERE id = 2');
 
     const designs1 = await ShipDesignsRepo.getForPlayer(1);
     const p1Destroyer = designs1.find((d) => d.name === 'Destroyer')!;
@@ -495,24 +475,22 @@ describe('POST /api/send_gift standing does not become NaN', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('send_gift returns valid standingDelta and updates standing without NaN', async () => {
     // Set up diplomatic contact so opponent appears in game data
     // (1,2) = player 1's standing toward player 2
     // (2,1) = player 2's standing toward player 1
-    await currentPool.execute(
+    await getTestPool().execute(
       "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (1, 2, 5.0, '[]')"
     );
-    await currentPool.execute(
+    await getTestPool().execute(
       "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (2, 1, 10.0, '[]')"
     );
 
@@ -568,10 +546,10 @@ describe('POST /api/send_gift standing does not become NaN', () => {
   });
 
   it('repeated send_gift does not accumulate NaN', async () => {
-    await currentPool.execute(
+    await getTestPool().execute(
       "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (1, 2, 0, '[]')"
     );
-    await currentPool.execute(
+    await getTestPool().execute(
       "INSERT INTO player_diplomatic_states (player_id, opponent_id, standing_score, techs_shared) VALUES (2, 1, 0, '[]')"
     );
     await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 100000);

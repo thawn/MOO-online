@@ -8,7 +8,7 @@
 
 import type { Ship, ShipComponent, BattleResult } from '../types/ship.js';
 import type { Star } from '../types/star.js';
-import { computeShipAttack, designHasFTL } from '../config/shipComponents.js';
+import { designHasFTL, designIsArmed } from '../config/shipComponents.js';
 import { resolveCombatDetailed } from './shipCombat.js';
 import { pointDistance, transitShipPosition } from './shipMovement.js';
 
@@ -18,7 +18,7 @@ import { pointDistance, transitShipPosition } from './shipMovement.js';
 export function canIntercept(ship: Ship, componentConfigs: ShipComponent[]): boolean {
   if (!ship.design) return false;
   if (!designHasFTL(ship.design)) return false;
-  return computeShipAttack(ship.design.components, componentConfigs) > 0;
+  return designIsArmed(ship.design, componentConfigs);
 }
 
 /**

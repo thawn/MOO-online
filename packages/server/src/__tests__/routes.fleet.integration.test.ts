@@ -6,21 +6,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
-
-// ----------------------------------------------------------------
-// Shared mutable pool — reassigned in beforeEach
-// ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -68,14 +53,12 @@ describe('POST /api/merge_fleets', () => {
   let star1: Awaited<ReturnType<typeof seedFleetGame>>['star1'];
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     ({ star1 } = await seedFleetGame());
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('returns 400 without currentPlayer', async () => {
@@ -235,14 +218,12 @@ describe('POST /api/combine_ships', () => {
   let star1: Awaited<ReturnType<typeof seedFleetGame>>['star1'];
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     ({ star1 } = await seedFleetGame());
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('returns 400 without currentPlayer', async () => {
@@ -312,14 +293,12 @@ describe('POST /api/assign_to_fleet', () => {
   let star1: Awaited<ReturnType<typeof seedFleetGame>>['star1'];
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     ({ star1 } = await seedFleetGame());
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('returns 400 without fleet_id', async () => {
@@ -376,14 +355,12 @@ describe('POST /api/remove_from_fleet', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedFleetGame();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('removes a ship from its fleet', async () => {
@@ -424,14 +401,12 @@ describe('POST /api/disband_fleet', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedFleetGame();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('returns 403 when fleet does not belong to player', async () => {
@@ -485,14 +460,12 @@ describe('POST /api/fleet_rename', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedFleetGame();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('returns 403 when fleet does not belong to player', async () => {

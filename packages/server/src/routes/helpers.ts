@@ -77,7 +77,10 @@ export function sendServiceResult<T>(
   mapSuccess?: (data: T) => unknown
 ) {
   if (!result.ok) {
-    return reply.status(result.status).send({ message: result.message });
+    return reply.status(result.status).send({
+      message: result.message,
+      ...(result.treaty_conflict ? { treaty_conflict: result.treaty_conflict } : {}),
+    });
   }
   return reply.send(mapSuccess ? mapSuccess(result.data) : result.data);
 }

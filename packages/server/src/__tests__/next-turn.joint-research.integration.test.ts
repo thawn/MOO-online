@@ -1,22 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getTestPool } from './testDb.js';
 import { computeMeanNextLevelCost, standingDeltaFromResearch } from '@mooo/shared';
 import type { GameStateResponse } from '@mooo/shared';
-import { createTestDb } from './testDb.js';
 import { buildApp, PlanetsRepo, PlayersRepo, seedMinimalGame } from './integrationFixtures.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -26,13 +15,12 @@ describe('next_turn joint research agreement', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
     const [planet1] = await PlanetsRepo.getByOwner(1);
     const [planet2] = await PlanetsRepo.getByOwner(2);
     await PlanetsRepo.updateColumn(planet2.id, 'star_id', planet1.star_id);
-    await currentPool.execute(
+    await getTestPool().execute(
       'UPDATE planets SET industryResources = 50, researchResources = 50, shipResources = 0, defenseResources = 0, ecoResources = 0'
     );
     await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 1, 1);
@@ -41,7 +29,6 @@ describe('next_turn joint research agreement', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('adds bonus research, exposes the generated RP, and improves standing', async () => {

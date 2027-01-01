@@ -25,6 +25,7 @@ import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { treatyAllowsCombat } from '@mooo/shared';
 import { hasArmedOpponentAtStar } from './combatGuards.js';
 import { treatyKey } from './treaties.js';
+import { clearStaleStarAttackOrders } from './treatyAttackCancellation.js';
 import type { BattleResult, GroundBattleResult, TreatyType } from '@mooo/shared';
 
 /**
@@ -162,6 +163,7 @@ export async function resolveInvasion(
 
       if (combatResult.attackerWon) {
         defeatedPlanetIds.set(planet.id, attackerOwnerId);
+        const previousOwnerId = planet.owner_id;
 
         await PlanetsRepo.update({
           ...planet,
@@ -169,6 +171,9 @@ export async function resolveInvasion(
           defense: 0,
           troops: combatResult.attackerSurvivors,
         });
+        if (previousOwnerId != null) {
+          await clearStaleStarAttackOrders(planet.star_id, previousOwnerId);
+        }
         planet.owner_id = attackerOwnerId;
         planet.defense = 0;
         planet.troops = combatResult.attackerSurvivors;

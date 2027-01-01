@@ -5,28 +5,11 @@
  * needed.  Each test suite gets a fresh database via beforeEach.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { getTestPool } from './testDb.js';
 
-// ------------------------------------------------------------------
-// We need to mock the connection module BEFORE importing the repos.
-// Vitest hoists vi.mock() calls, so this works even though createTestDb
-// is called inside beforeEach — we re-assign pool.execute/getConnection
-// on the same shared object.
-// ------------------------------------------------------------------
-
-// Shared mutable pool reference updated per test
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
+// The global Vitest setup mocks the connection module with a fresh in-memory
+// SQLite pool per test, so repos can be imported after the mock is installed.
 // Import repos AFTER mock is established
 const { StarsRepo } = await import('../db/repositories/StarsRepo.js');
 const { PlanetsRepo } = await import('../db/repositories/PlanetsRepo.js');
@@ -37,14 +20,6 @@ const { PlayersRepo } = await import('../db/repositories/PlayersRepo.js');
 // ================================================================
 
 describe('StarsRepo', () => {
-  beforeEach(() => {
-    currentPool = createTestDb();
-  });
-
-  afterEach(() => {
-    currentPool.close();
-  });
-
   it('getAll returns empty array when no stars', async () => {
     const stars = await StarsRepo.getAll();
     expect(stars).toEqual([]);
@@ -137,7 +112,6 @@ describe('PlanetsRepo', () => {
   let starId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     // Insert a star to satisfy FK-like expectations
     const [star] = await StarsRepo.insertMany([
       {
@@ -150,10 +124,6 @@ describe('PlanetsRepo', () => {
       },
     ]);
     starId = star.id;
-  });
-
-  afterEach(() => {
-    currentPool.close();
   });
 
   it('getAll returns empty when no planets', async () => {
@@ -390,8 +360,8 @@ describe('PlanetsRepo', () => {
 
   it('insertHomeworld creates a homeworld planet from species data', async () => {
     // Create a player first (just insert directly; PlayersRepo.createPlayers needs species)
-    currentPool._db
-      .prepare(
+    getTestPool()
+      ._db.prepare(
         `INSERT INTO players (name, color, species, homeworld_name, optimal_env,
          gdp, research, industry_per_capita, pop_growth, waste,
          additional_pop_cost, industry_cost, waste_cost, defense_cost)
@@ -429,8 +399,8 @@ describe('PlanetsRepo', () => {
     ]);
     const [p] = await PlanetsRepo.getAll();
 
-    currentPool._db
-      .prepare(
+    getTestPool()
+      ._db.prepare(
         `INSERT INTO players (name, color, species, homeworld_name, optimal_env,
          gdp, research, industry_per_capita, pop_growth, waste,
          additional_pop_cost, industry_cost, waste_cost, defense_cost)
@@ -449,8 +419,8 @@ describe('PlanetsRepo', () => {
   });
 
   it('homeworld lookup uses exact species name and joined optimal environment', async () => {
-    currentPool._db
-      .prepare(
+    getTestPool()
+      ._db.prepare(
         `INSERT INTO species (name, optimal_env, planet_size) VALUES
          ('Oceanids', 'ocean', 'medium'),
          ('A_B', 'desert', 'medium'),
@@ -463,7 +433,7 @@ describe('PlanetsRepo', () => {
     expect(oceanHome.environment).toBe('ocean');
     expect(oceanHome.max_pop).toBeCloseTo(8 * 1.1);
 
-    await currentPool.execute('DELETE FROM planets');
+    await getTestPool().execute('DELETE FROM planets');
     await PlanetsRepo.insertHomeworld(starId, 1, 'A_B', 'Wildcard Home');
     const [wildcardHome] = await PlanetsRepo.getByStarId(starId);
     expect(wildcardHome.environment).toBe('desert');
@@ -475,14 +445,6 @@ describe('PlanetsRepo', () => {
 // ================================================================
 
 describe('PlayersRepo', () => {
-  beforeEach(() => {
-    currentPool = createTestDb();
-  });
-
-  afterEach(() => {
-    currentPool.close();
-  });
-
   it('getAll returns empty when no players', async () => {
     expect(await PlayersRepo.getAll()).toHaveLength(0);
   });
@@ -500,14 +462,14 @@ describe('PlayersRepo', () => {
   });
 
   it('createPlayers copies ftl_speed from species', async () => {
-    currentPool._db.prepare(`UPDATE species SET ftl_speed = 0.1234 WHERE name = 'Human'`).run();
+    getTestPool()._db.prepare(`UPDATE species SET ftl_speed = 0.1234 WHERE name = 'Human'`).run();
     const [player] = await PlayersRepo.createPlayers(1);
     expect(player.ftl_speed).toBeCloseTo(0.1234, 6);
   });
 
   it('createPlayers copies species economy stats', async () => {
-    currentPool._db
-      .prepare(`UPDATE species SET credits_per_gdp = 0.37, credits = 1450 WHERE name = 'Human'`)
+    getTestPool()
+      ._db.prepare(`UPDATE species SET credits_per_gdp = 0.37, credits = 1450 WHERE name = 'Human'`)
       .run();
     const [player] = await PlayersRepo.createPlayers(1);
     expect(player.credits_per_gdp).toBeCloseTo(0.37, 6);
@@ -515,8 +477,8 @@ describe('PlayersRepo', () => {
   });
 
   it('createPlayers uses explicitly provided species names', async () => {
-    currentPool._db
-      .prepare(
+    getTestPool()
+      ._db.prepare(
         `INSERT OR IGNORE INTO species
            (name, homeworld_name, optimal_env,
             gdp, research, industry_per_capita, pop_growth, waste,
@@ -586,8 +548,8 @@ describe('PlayersRepo', () => {
   it('createPlayers produces exactly numPlayers rows even if species has duplicate Human rows', async () => {
     // Manually insert a second Human row as if the UNIQUE constraint were absent
     // (simulates a DB that was seeded twice before the constraint was added).
-    currentPool._db
-      .prepare(
+    getTestPool()
+      ._db.prepare(
         `INSERT OR IGNORE INTO species
            (name, homeworld_name, optimal_env,
             gdp, research, industry_per_capita, pop_growth, waste,
@@ -622,14 +584,6 @@ describe('PlayersRepo', () => {
 // ================================================================
 
 describe('SQLite JSON_ARRAY_APPEND translation', () => {
-  beforeEach(() => {
-    currentPool = createTestDb();
-  });
-
-  afterEach(() => {
-    currentPool.close();
-  });
-
   it('JSON_ARRAY_APPEND appends a value without producing double WHERE', async () => {
     await PlayersRepo.createPlayers(1);
     const before = await PlayersRepo.getById(1);
@@ -637,7 +591,7 @@ describe('SQLite JSON_ARRAY_APPEND translation', () => {
 
     // This SQL would produce "WHERE WHERE id = ?" if the whereClause
     // already containing "WHERE" gets prefixed with another "WHERE".
-    await currentPool.execute(
+    await getTestPool().execute(
       `UPDATE players SET colonizable_env = JSON_ARRAY_APPEND(colonizable_env, '$', ?) WHERE id = ?`,
       ['toxic', 1]
     );
@@ -648,11 +602,11 @@ describe('SQLite JSON_ARRAY_APPEND translation', () => {
 
   it('JSON_ARRAY_APPEND does not duplicate existing values', async () => {
     await PlayersRepo.createPlayers(1);
-    await currentPool.execute(
+    await getTestPool().execute(
       `UPDATE players SET colonizable_env = JSON_ARRAY_APPEND(colonizable_env, '$', ?) WHERE id = ?`,
       ['barren', 1]
     );
-    await currentPool.execute(
+    await getTestPool().execute(
       `UPDATE players SET colonizable_env = JSON_ARRAY_APPEND(colonizable_env, '$', ?) WHERE id = ?`,
       ['barren', 1]
     );

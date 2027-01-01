@@ -1,0 +1,43 @@
+{
+  "sliderKeys": [
+    "shipResources",
+    "defenseResources",
+    "industryResources",
+    "ecoResources",
+    "researchResources"
+  ],
+  "planetEnvironments": [
+    "radiated",
+    "toxic",
+    "inferno",
+    "dead",
+    "tundra",
+    "barren",
+    "minimal",
+    "desert",
+    "steppe",
+    "arid",
+    "ocean",
+    "terran",
+    "gaia"
+  ],
+  "planetSizes": [
+    "tiny",
+    "small",
+    "medium",
+    "large",
+    "huge"
+  ],
+  "planetSpecials": [
+    "none",
+    "ultra-poor",
+    "poor",
+    "rich",
+    "ultra-rich",
+    "inspiring",
+    "orion",
+    "hostile",
+    "fertile",
+    "gaia"
+  ]
+}

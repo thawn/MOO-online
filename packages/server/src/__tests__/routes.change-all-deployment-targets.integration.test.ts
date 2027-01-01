@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
 import {
   buildApp,
   seedSinglePlayer,
@@ -8,32 +7,19 @@ import {
   PlanetsRepo,
 } from './integrationFixtures.js';
 
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
 }));
-
-let currentPool: ReturnType<typeof createTestDb>;
 
 describe('change_all_deployment_targets', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('changes deployment targets for all stars deploying to the from star', async () => {

@@ -2,6 +2,7 @@ import { PlanetsRepo } from '../../db/repositories/PlanetsRepo.js';
 import { ShipsRepo } from '../../db/repositories/ShipsRepo.js';
 import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
 import { PlayersRepo } from '../../db/repositories/PlayersRepo.js';
+import { buildTradePairsFromAll } from '../agreementInputs.js';
 import {
   computeTotalCreditGeneration,
   computeTotalUpkeep,
@@ -28,9 +29,7 @@ export async function processCredits(
   const allPlanets = await PlanetsRepo.getAll();
   const playerPpConsumedForCredits = new Map<number, Map<number, number>>();
   const creditIncomeByPlayer = new Map<number, number>();
-  const tradePairs = (await TreatiesRepo.getAll())
-    .filter((treaty) => treaty.tradeActive)
-    .map(({ player1Id, player2Id }) => ({ player1Id, player2Id }));
+  const tradePairs = buildTradePairsFromAll(await TreatiesRepo.getAll());
   const techBonusesByPlayer = new Map(
     players.map((player) => [player.id, playerTechData.get(player.id)!.techBonuses])
   );

@@ -6,8 +6,10 @@ import {
   projectPlanetDefenseAfterTurn,
 } from '../turnSimulation.js';
 import { BASE_PLANET, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, planet, player } from './fixtures.js';
-import { calculatePlanetStats } from '../planetStats.js';
+import { calculatePlanetStats, calculateResearchOutput } from '../planetStats.js';
 import { getMinEcoPct } from '../sliders.js';
+import { MIN_POPULATION } from '../../config/generatedConstants.js';
+import { calculatePopulationGrowth } from '../populationGrowth.js';
 
 describe('applyTurnToPlanet — troop production', () => {
   // base planet population is 5, pop_growth is 0.07, max_pop is 9.6.
@@ -1611,5 +1613,142 @@ describe('applyTurnToPlanet — system_focus auto-switch', () => {
     );
     // Should have switched to defenseResources (system_focus), not shipResources (empire_focus)
     expect(result.focus).toBe('defenseResources');
+  });
+});
+
+describe('applyTurnToPlanet — multiply tech effects applied exactly once', () => {
+  it('applies Orbital Defense + Shield Harmonics to defense accumulation once', () => {
+    const p = planet({
+      defense: 0,
+      defenseResources: 100,
+      industryResources: 0,
+      ecoResources: 0,
+      shipResources: 0,
+      researchResources: 0,
+    });
+    const techBonuses = { defense_cost: 0.8 * 0.85 };
+    const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, techBonuses);
+    const effectiveDefenseCost = BASE_PLAYER.defense_cost * 0.8 * 0.85;
+
+    const { planet: result } = applyTurnToPlanet(
+      p,
+      BASE_PLAYER,
+      DEFAULT_PLANET_SPECIALS,
+      techBonuses
+    );
+
+    const expected = stats.current_gdp / effectiveDefenseCost;
+    expect(result.defense).toBeCloseTo(expected);
+    expect(result.defense).not.toBeCloseTo(stats.current_gdp / BASE_PLAYER.defense_cost);
+    expect(result.defense).not.toBeCloseTo(stats.current_gdp / (effectiveDefenseCost * 0.68));
+  });
+
+  it('applies Waste Reduction to pollution generation once', () => {
+    const p = planet({
+      pollution: 0,
+      ecoResources: 0,
+      industryResources: 100,
+      focus: 'industryResources',
+    });
+    const techBonuses = { waste: 0.75 };
+
+    const baseline = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS).planet;
+    const { planet: result } = applyTurnToPlanet(
+      p,
+      BASE_PLAYER,
+      DEFAULT_PLANET_SPECIALS,
+      techBonuses
+    );
+
+    // clean_eco_cost = 50 * 0.75 * 0.5 = 18.75; pollution += 18.75 * 0.75 = 14.0625
+    expect(baseline.pollution).toBeCloseTo(25);
+    expect(result.pollution).toBeCloseTo(14.0625);
+    expect(result.pollution).not.toBeCloseTo(18.75 * 0.75 * 0.75);
+  });
+
+  it('applies Waste Cleanup to pollution cleanup once', () => {
+    const p = planet({
+      pollution: 300,
+      ecoResources: 100,
+      industryResources: 0,
+      focus: 'ecoResources',
+    });
+    const techBonuses = { waste_cost: 0.7 };
+    const stats = calculatePlanetStats(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, techBonuses);
+    const effectiveWasteCost = BASE_PLAYER.waste_cost * 0.7;
+    const surplus = stats.current_gdp - stats.clean_eco_cost;
+    const expectedPollution = 300 - surplus / effectiveWasteCost;
+
+    const { planet: result } = applyTurnToPlanet(
+      p,
+      BASE_PLAYER,
+      DEFAULT_PLANET_SPECIALS,
+      techBonuses
+    );
+
+    expect(result.pollution).toBeCloseTo(expectedPollution);
+    expect(result.pollution).not.toBeCloseTo(300 - surplus / BASE_PLAYER.waste_cost);
+    expect(result.pollution).not.toBeCloseTo(300 - surplus / (effectiveWasteCost * 0.7));
+  });
+
+  it('applies Pop Cost Reduction to additional population growth cost once', () => {
+    const pl = player({ pop_growth: 0 });
+    const p = planet({
+      population: 1,
+      max_pop: 9.6,
+      industry: 50,
+      ecoResources: 100,
+      industryResources: 0,
+      focus: 'ecoResources',
+    });
+    const techBonuses = { additional_pop_cost: 0.75 };
+
+    const baseline = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS).planet;
+    const { planet: result } = applyTurnToPlanet(p, pl, DEFAULT_PLANET_SPECIALS, techBonuses);
+
+    // gdp = 20, clean_eco_cost = 5, surplus = 15; pop += 15 / (200 * 0.75) = 0.1
+    expect(baseline.population).toBeCloseTo(1 + 15 / 200);
+    expect(result.population).toBeCloseTo(1.1);
+    expect(result.population).not.toBeCloseTo(1 + 15 / (200 * 0.75 * 0.75));
+  });
+
+  it('applies the research multiplier once in turn results', () => {
+    const p = planet({
+      researchResources: 100,
+      population: 5,
+      industryResources: 0,
+    });
+    const techBonuses = { research: 1.25 };
+    const baseline = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    const bonused = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS, techBonuses);
+    const expected = calculateResearchOutput(
+      baseline.planet,
+      BASE_PLAYER,
+      DEFAULT_PLANET_SPECIALS,
+      techBonuses
+    );
+
+    expect(bonused.research).toBeCloseTo(expected);
+    expect(bonused.research / baseline.research).toBeCloseTo(1.25);
+    expect(bonused.research).not.toBeCloseTo(baseline.research * 1.25 * 1.25);
+  });
+});
+
+describe('minimum population threshold', () => {
+  it('uses generated MIN_POPULATION for critically polluted eco forcing and growth floor', () => {
+    const p = planet({
+      max_pop: MIN_POPULATION * 0.5,
+      pollution: 0,
+      shipResources: 0,
+      defenseResources: 0,
+      industryResources: 100,
+      ecoResources: 0,
+      researchResources: 0,
+      population: MIN_POPULATION,
+    });
+    const { planet: result } = applyTurnToPlanet(p, BASE_PLAYER, DEFAULT_PLANET_SPECIALS);
+    expect(result.ecoResources).toBe(100);
+    expect(result.industryResources).toBe(0);
+    expect(calculatePopulationGrowth(MIN_POPULATION * 0.5, 0, 10)).toBe(MIN_POPULATION);
   });
 });

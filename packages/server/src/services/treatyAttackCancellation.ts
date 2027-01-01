@@ -1,6 +1,7 @@
 import { parseAttackTargets, serializeAttackTargets } from '@mooo/shared';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
+import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 
 export interface AttackOrdersAgainst {
   shipIds: number[];
@@ -13,7 +14,10 @@ export async function findAttackOrdersAgainst(
   playerId: number,
   opponentId: number
 ): Promise<AttackOrdersAgainst> {
-  const [ships, stars] = await Promise.all([ShipsRepo.getByOwner(playerId), StarsRepo.getAll()]);
+  const [ships, stars] = await Promise.all([
+    ShipsRepo.getByOwner(playerId),
+    StarsRepo.getByPlanetOwner(playerId),
+  ]);
   const shipIds = ships
     .filter((ship) => parseAttackTargets(ship.attack_targets)?.includes(opponentId))
     .map((ship) => ship.id);
@@ -29,7 +33,10 @@ export async function findAttackOrdersAgainst(
  * Returns the number of orders updated.
  */
 export async function cancelAttacksAgainst(playerId: number, opponentId: number): Promise<number> {
-  const [ships, stars] = await Promise.all([ShipsRepo.getByOwner(playerId), StarsRepo.getAll()]);
+  const [ships, stars] = await Promise.all([
+    ShipsRepo.getByOwner(playerId),
+    StarsRepo.getByPlanetOwner(playerId),
+  ]);
   let updated = 0;
 
   for (const ship of ships) {
@@ -53,4 +60,20 @@ export async function cancelAttacksAgainst(playerId: number, opponentId: number)
   }
 
   return updated;
+}
+
+/**
+ * Clear star-level deployment and attack orders when a player loses their last
+ * planet at a star. Prevents stale orders from surviving planet transfers or
+ * captures and being missed by ownership-scoped treaty cancellation.
+ */
+export async function clearStaleStarAttackOrders(
+  starId: number,
+  previousOwnerId: number
+): Promise<void> {
+  const planetsAtStar = await PlanetsRepo.getByStarId(starId);
+  if (planetsAtStar.some((planet) => planet.owner_id === previousOwnerId)) return;
+  await StarsRepo.updateColumn(starId, 'deployment_target_star_id', null);
+  await StarsRepo.updateColumn(starId, 'deployment_attack_targets', null);
+  await StarsRepo.setPdAttackTargets(starId, previousOwnerId, null);
 }

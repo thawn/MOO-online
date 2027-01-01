@@ -84,6 +84,29 @@ describe('computeJointResearchBonuses', () => {
     expect(bonus.byPartner.get(1)?.get(2)).toBeCloseTo(sourceOutput * 0.375);
   });
 
+  it('bases the bonus on fully effective output without re-applying research tech', () => {
+    const boostedBonuses = new Map<number, Record<string, number>>([
+      [1, { research: 1.25 }],
+      [2, {}],
+    ]);
+    const effectiveOutput = calculateResearchOutput(
+      sourcePlanet,
+      players[0],
+      DEFAULT_PLANET_SPECIALS,
+      boostedBonuses.get(1)
+    );
+    const bonus = computeJointResearchBonuses(
+      [sourcePlanet, planet({ ...partnerPlanet, star_id: 1 })],
+      players,
+      stars,
+      pair,
+      DEFAULT_PLANET_SPECIALS,
+      boostedBonuses
+    );
+    expect(effectiveOutput).toBeCloseTo(sourceOutput * 1.25);
+    expect(bonus.byPlayer.get(1)).toBeCloseTo(effectiveOutput * 0.75);
+  });
+
   it('uses the highest joint research factor of either partner', () => {
     const boosted = [
       player({ id: 1, joint_research_factor: 1.5 }),

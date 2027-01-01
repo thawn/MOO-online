@@ -1,16 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({ generateGalaxy: vi.fn() }));
 
@@ -24,7 +12,6 @@ describe('alliance shared explored planets', () => {
   let remoteStarId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
     const [remotePlanet] = await PlanetsRepo.getByOwner(2);
@@ -35,7 +22,6 @@ describe('alliance shared explored planets', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   async function exploredIdsForPlayer1(): Promise<number[]> {

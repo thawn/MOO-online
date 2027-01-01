@@ -8,6 +8,9 @@
     "test:ui": "playwright test --ui",
     "test:report": "playwright show-report"
   },
+  "dependencies": {
+    "@mooo/shared": "*"
+  },
   "devDependencies": {
     "@playwright/test": "~1.66.1"
   }

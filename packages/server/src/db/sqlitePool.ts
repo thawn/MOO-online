@@ -22,7 +22,9 @@
 
 import Database from 'better-sqlite3';
 import type { QueryResult, FieldPacket } from 'mysql2/promise';
-import { readSchemaSql, translateSchema } from '@mooo/shared/schema';
+import { translateSchema } from '@mooo/shared/schema';
+import { readSchemaSql } from './schema.js';
+import { getActiveTransactionConnection } from './transaction.js';
 
 // ── Type shims ───────────────────────────────────────────────────────────────
 
@@ -127,9 +129,27 @@ export function createSqlitePool(filePath: string = ':memory:', seed = true): Sq
     return [{ insertId: info.lastInsertRowid as number, affectedRows: info.changes }, null];
   }
 
-  // ── Pool object ──────────────────────────────────────────────────────────
+  // ── Concurrency control ──────────────────────────────────────────────────
+  //
+  // better-sqlite3 exposes one connection per pool. Serialize every direct
+  // statement and every transaction behind a FIFO queue so concurrent HTTP
+  // requests cannot interleave with, or execute inside, an in-flight
+  // transaction. Calls made from inside the active transaction's async context
+  // are routed through its connection and do not re-acquire the lock.
 
-  let transactionActive = false;
+  let lockTail: Promise<void> = Promise.resolve();
+
+  function acquireDbLock(): Promise<() => void> {
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const wait = lockTail;
+    lockTail = lockTail.then(() => hold);
+    return wait.then(() => release);
+  }
+
+  // ── Pool object ──────────────────────────────────────────────────────────
 
   return {
     _db: db,
@@ -143,36 +163,76 @@ export function createSqlitePool(filePath: string = ':memory:', seed = true): Sq
     },
 
     async execute<T extends QueryResult = QueryResult>(sql: string, params: unknown[] = []) {
-      return runSql(sql, params) as unknown as [T, FieldPacket[]];
+      const active = getActiveTransactionConnection();
+      if (active) {
+        return active.execute<T>(sql, params);
+      }
+      const release = await acquireDbLock();
+      try {
+        return runSql(sql, params) as unknown as [T, FieldPacket[]];
+      } finally {
+        release();
+      }
     },
 
     async getConnection() {
+      let ownActive = false;
+      let releaseLock: (() => void) | null = null;
+
+      const releaseHeldLock = () => {
+        releaseLock?.();
+        releaseLock = null;
+      };
+
       return {
         async beginTransaction() {
-          if (transactionActive || db.inTransaction) {
+          if (ownActive) {
             throw new Error('SQLite transaction already active');
           }
-          db.exec('BEGIN');
-          transactionActive = true;
+          const release = await acquireDbLock();
+          if (db.inTransaction) {
+            release();
+            throw new Error('SQLite transaction already active');
+          }
+          try {
+            db.exec('BEGIN');
+          } catch (err) {
+            release();
+            throw err;
+          }
+          ownActive = true;
+          releaseLock = release;
         },
         async execute<T extends QueryResult = QueryResult>(sql: string, params: unknown[] = []) {
           return runSql(sql, params) as unknown as [T, FieldPacket[]];
         },
         async commit() {
-          if (!transactionActive) {
+          if (!ownActive) {
             throw new Error('No active SQLite transaction to commit');
           }
           db.exec('COMMIT');
-          transactionActive = false;
+          ownActive = false;
+          releaseHeldLock();
         },
         async rollback() {
-          if (!transactionActive) {
+          if (!ownActive) {
             throw new Error('No active SQLite transaction to rollback');
           }
           db.exec('ROLLBACK');
-          transactionActive = false;
+          ownActive = false;
+          releaseHeldLock();
         },
-        release() {},
+        release() {
+          if (ownActive) {
+            try {
+              db.exec('ROLLBACK');
+            } catch {
+              // Ignore rollback failures on connection release.
+            }
+            ownActive = false;
+            releaseHeldLock();
+          }
+        },
       };
     },
   };

@@ -6,8 +6,7 @@
  * at the star.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   buildApp,
   PlanetsRepo,
@@ -19,20 +18,6 @@ import {
   PlayerResearchAllocationRepo,
 } from './integrationFixtures.js';
 
-// ----------------------------------------------------------------
-// Shared mutable pool — reassigned in beforeEach
-// ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 // ================================================================
 // Planetary defense triggers combat without defending ships
 // ================================================================
@@ -43,7 +28,6 @@ describe('next_turn planetary defense combat', () => {
   let defenderStarId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
 
     await PlayersRepo.createPlayers(2);
@@ -91,7 +75,6 @@ describe('next_turn planetary defense combat', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('triggers combat when enemy ship enters defended star with no defending ships', async () => {

@@ -1,5 +1,5 @@
 import type { PlanetWithStats, Player, PlanetSpecialBonus } from '@mooo/shared';
-import { calculateResearchOutput, ENVIRONMENTS } from '@mooo/shared';
+import { calculateResearchOutput, computePlanetShipOutput, ENVIRONMENTS } from '@mooo/shared';
 
 export type PlanetSortKey =
   | 'name'
@@ -47,7 +47,12 @@ export function filterAndSortPlanets(
     for (const planet of planets) {
       if (planet.owner_id === null) continue;
       const key = `${planet.star_id}:${planet.owner_id}`;
-      const output = ((planet.shipResources ?? 0) / 100) * (planet.stats?.current_gdp ?? 0);
+      const output = computePlanetShipOutput(
+        planet,
+        options.currentPlayerData,
+        options.planetSpecials,
+        options.techBonuses
+      );
       systemShipOutput.set(key, (systemShipOutput.get(key) ?? 0) + output);
     }
   }

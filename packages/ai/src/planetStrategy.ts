@@ -1,10 +1,10 @@
 import type { SliderKey } from '@mooo/shared';
 import type { PlanetWithStats, Player } from '@mooo/shared';
-import { computeMinEcoPct, effectiveMaxPop, computeThreatLevel } from '@mooo/shared';
+import { computeMinEcoPct, effectiveMaxPop } from '@mooo/shared';
 import type { AiGameState, SetPlanetSlidersAction } from './types.js';
+import { resolvePlanningContext, type AiPlanningContext } from './planningContext.js';
 import {
   getOwnedStarIds,
-  getStarsById,
   isExpansionPhase,
   hasDetectedTroopShips,
   estimateOwnOffensiveFleetPower,
@@ -15,18 +15,6 @@ import { forEachSliderAllocation, type SliderAllocation } from './gridSearch.js'
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
 import { getTreatyBlockedOpponentIds, hasHostileContact, isUnderAttack } from './treaties.js';
 import { hasReachableAttractiveColony, isInitialExpansionComplete } from './expansion.js';
-
-/** Compute threat level for the current AI state using the shared helper. */
-function computeStateThreatLevel(state: AiGameState): number {
-  return computeThreatLevel({
-    warState: state.warState,
-    detectedEnemyShips: state.detectedEnemyShips,
-    spottedEnemyShips: state.spottedEnemyShips,
-    ownedStarIds: getOwnedStarIds(state),
-    starsById: getStarsById(state),
-    ownShipCount: state.ships.length,
-  });
-}
 
 /**
  * Check if a planet has the inspiring special.
@@ -212,12 +200,18 @@ function enforceMinShipAllocation(
 export function optimizePlanetSliders(
   planet: PlanetWithStats,
   _player: Player,
-  state: AiGameState,
-  config: AiConfig = DEFAULT_AI_CONFIG
+  input: AiGameState | AiPlanningContext,
+  config: AiConfig = DEFAULT_AI_CONFIG,
+  existingContext?: AiPlanningContext
 ): SliderActionValues {
+  const context = existingContext ?? resolvePlanningContext(input, config);
+  const state = context.state;
   const ctx = computePlanetScoreContext(planet);
-  const threatLevel = computeStateThreatLevel(state);
-  const invasionThreat = hasDetectedTroopShips(state, getTreatyBlockedOpponentIds(state, config));
+  const threatLevel = context.threatLevel;
+  const invasionThreat = hasDetectedTroopShips(
+    context,
+    getTreatyBlockedOpponentIds(context, config)
+  );
   const turn = state.turn;
   const planetMinEco = Math.ceil(ctx.minEco);
   const noDefense =
@@ -504,15 +498,17 @@ function optimizeInspiringPlanetSliders(
  * Generate planet slider actions for all owned planets.
  */
 export function getPlanetSliderActions(
-  state: AiGameState,
+  input: AiGameState | AiPlanningContext,
   config: AiConfig = DEFAULT_AI_CONFIG
 ): SetPlanetSlidersAction[] {
+  const context = resolvePlanningContext(input, config);
+  const state = context.state;
   const actions: SetPlanetSlidersAction[] = [];
 
   for (const planet of Object.values(state.planets)) {
     if (planet.owner_id !== state.player.id) continue;
 
-    const sliders = optimizePlanetSliders(planet, state.player, state, config);
+    const sliders = optimizePlanetSliders(planet, state.player, context, config, context);
 
     // Only emit action if values differ
     if (

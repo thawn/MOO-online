@@ -30,9 +30,11 @@
     canTerraform,
     estimateTerraformingTurns,
     TERRAFORM_POP_THRESHOLD,
+    effectiveMaxPop,
+    calculateTroopCap,
   } from '@mooo/shared';
   import type { EffectivePlanetAllocation, SliderKey } from '@mooo/shared';
-  import { queuePlanetUpdate, pendingPlanetUpdates } from '../stores/gameStore.js';
+  import { queuePlanetUpdate, pendingPlanetUpdates } from '../stores/pendingInput.js';
   import { applyEcoSliderFix } from './wasteWarnings.js';
 
   let {
@@ -130,7 +132,7 @@
     calculatePlanetStats({ ...planet, ...effectiveSliders }, player, planetSpecials, techBonuses)
   );
 
-  const effectiveMaxPop = $derived(Math.max(0.1, planet.max_pop - planet.pollution / 10));
+  const projectedEffectiveMaxPop = $derived(effectiveMaxPop(planet));
 
   const allowTerraforming = $derived(!allocation?.governed || allocation.governor === 'terraform');
   const projectionPlanet = $derived({
@@ -142,7 +144,8 @@
     allowTerraforming &&
       tfParams.terraformLevel > 0 &&
       canTerraform(planet.environment, tfParams.terraformLevel) &&
-      (planet.terraform_progress > 0 || planet.population >= 0.8 * planet.max_pop)
+      (planet.terraform_progress > 0 ||
+        planet.population >= TERRAFORM_POP_THRESHOLD * planet.max_pop)
   );
   const nextEnv = $derived(getNextEnvironment(planet.environment));
   const tfCost = $derived(getTerraformCost(planet.terraform_count, sizePop));
@@ -178,8 +181,7 @@
   // Troop projection — computed by applyTurnToPlanet, same function the server uses.
   const currentTroops = $derived(planet.troops ?? 0);
   const nextTurnTroops = $derived(nextTurnPlanet.troops ?? 0);
-  const troopMultiplier = $derived(1 + 3 * (nextTurnPlanet.defenseResources / 100));
-  const troopCap = $derived(nextTurnPlanet.population * player.troop_factor * troopMultiplier);
+  const troopCap = $derived(calculateTroopCap(nextTurnPlanet, player));
   const troopRegen = $derived(nextTurnTroops - currentTroops);
 
   let sliderInputs: Record<string, HTMLInputElement> = $state({});
@@ -272,7 +274,9 @@
   <div class="stats-grid">
     <div class="stat">
       <span class="label">Population</span>
-      <span class="value">{planet.population.toFixed(1)} / {effectiveMaxPop.toFixed(1)}</span>
+      <span class="value"
+        >{planet.population.toFixed(1)} / {projectedEffectiveMaxPop.toFixed(1)}</span
+      >
       <span class="next-turn"
         ><Icon icon={ArrowRight} size="1em" /> {nextTurnPlanet.population.toFixed(1)}</span
       >

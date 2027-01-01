@@ -114,6 +114,19 @@ export const PLANET_SPECIAL_MULTIPLIERS: Record<string, number> =   {
 /** Production cost of the default Colony Ship design, derived from schema */
 export const COLONY_SHIP_PP_COST = 1800;
 
+/** Planetary defense reference stats derived from the default Battleship design */
+export const PLANETARY_DEFENSE_REFERENCE =   {
+    "hull": "huge",
+    "weaponSlots": 8,
+    "armorSlots": 4,
+    "shieldSlots": 1,
+    "fallbackWeapon": "weapon_laser",
+    "fallbackArmor": "armor_plating",
+    "fallbackHp": 240,
+    "fallbackAttack": 16,
+    "fallbackShield": 0
+  } as const;
+
 /** Galaxy generation and game config derived from game_config table */
 export const GALAXY_SCALE = 100;
 export const MAX_STARS = 200;
@@ -140,6 +153,47 @@ export const GOVERNOR_RESEARCH_POP_THRESHOLD = 0.6;
 export const WARP_FIELD_DISRUPTOR_SLOW_SPEED = 0.0125;
 export const WARP_FIELD_DISRUPTOR_RADIUS = 0.025;
 export const WARP_FIELD_DISRUPTOR_MIN_DEFENSE = 1;
+export const PLANETARY_DEFENSE_SHIELD_SLOTS = 1;
+export const SHIP_UPKEEP_BASE_RATE = 0.05;
+export const SHIP_UPKEEP_MULTIPLIER_OWN = 0.5;
+export const SHIP_UPKEEP_MULTIPLIER_NEUTRAL = 1;
+export const SHIP_UPKEEP_MULTIPLIER_TRANSIT = 1.5;
+export const SHIP_UPKEEP_MULTIPLIER_OPPONENT = 2;
+export const SHIP_UPKEEP_MULTIPLIER_BLOCKADING = 2;
+export const CREDIT_PPCOST_PER_CREDIT = 2;
+export const CREDIT_TO_PP_RATIO = 0.5;
+export const SHIP_REPAIR_COST_RATE = 0.5;
+export const SCRAP_REFUND_RATE = 0.2;
+export const GROUND_COMBAT_DEFENDER_ADVANTAGE = 1.25;
+export const GROUND_COMBAT_DEFENSE_MULTIPLIER = 3;
+export const GROUND_COMBAT_MAX_ROUNDS = 15;
+export const GROUND_COMBAT_ROLL_MIN = 0.5;
+export const GROUND_COMBAT_ROLL_RANGE = 1;
+export const DEFAULT_TROOP_FACTOR = 0.5;
+export const DEFAULT_TROOP_ATTACK = 1;
+export const POPULATION_GROWTH_LOGISTIC_THRESHOLD = 0.8;
+export const POPULATION_GROWTH_LOGISTIC_FACTOR = 3;
+export const POPULATION_GROWTH_LOGISTIC_FLAT_FACTOR = 0.1;
+export const POPULATION_GROWTH_OVER_MAX_DECAY_FLAT = 0.05;
+export const POPULATION_GROWTH_OVER_MAX_DECAY_FRACTION = 0.5;
+export const MIN_POPULATION = 0.1;
+export const DIPLOMACY_STANDING_MIN = -100;
+export const DIPLOMACY_STANDING_MAX = 100;
+export const DIPLOMACY_ALERT_THRESHOLD = -30;
+export const DIPLOMACY_CREDIT_STANDING_CAP = 10;
+export const DIPLOMACY_CREDIT_STANDING_SLOPE = 2;
+export const DIPLOMACY_RESEARCH_STANDING_SLOPE = 2;
+export const DIPLOMACY_TECH_STANDING_FALLBACK_DIVISOR = 20;
+export const DIPLOMACY_TECH_STANDING_FALLBACK_MIN = 2;
+export const DIPLOMACY_TRADE_OFFER_BASE = 150;
+export const DIPLOMACY_TRADE_OFFER_SCALE = 100;
+export const DIPLOMACY_PASSIVE_DECAY_RATE = 0.99;
+export const DIPLOMACY_TRIBUTE_IMMEDIATE_SHARE = 0.3;
+export const DIPLOMACY_TRIBUTE_BREAK_MULTIPLIER = 2;
+export const DIPLOMACY_PLANET_POP_VALUE = 10;
+export const DIPLOMACY_PROBABILITY_MIN = 0.01;
+export const DIPLOMACY_PROBABILITY_MAX = 0.99;
+export const DIPLOMACY_JOINT_ATTACK_BONUS = 3;
 
 /** Treaty acceptance threshold per treaty type, derived from treaty_config */
 export const TREATY_THRESHOLDS: Record<string, number> =   {

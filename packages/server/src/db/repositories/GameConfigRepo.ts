@@ -35,7 +35,7 @@ export const GameConfigRepo = {
     const [rows] = await pool.execute<StarTypeRow[]>(
       `SELECT type, prob, prob_old, prob_young, gdp_bonus, pop_growth_bonus,
               research_bonus, environment_bonus, size_bonus, description
-        FROM star_types`
+        FROM star_types ORDER BY id`
     );
     return rows.reduce<StarTypesMap>((acc, row) => {
       acc[row.type] = row;
@@ -45,7 +45,7 @@ export const GameConfigRepo = {
 
   async getPlanetEnvironments(): Promise<PlanetEnvironmentConfig[]> {
     const [rows] = await pool.execute<Array<PlanetEnvironmentConfig & RowDataPacket>>(
-      'SELECT environment, population_factor FROM planet_environments ORDER BY id'
+      'SELECT environment, population_factor FROM planet_environments ORDER BY terraform_order, id'
     );
     return rows;
   },
@@ -70,7 +70,7 @@ export const GameConfigRepo = {
   async getPlanetSpecialRows(): Promise<Array<Record<string, unknown> & RowDataPacket>> {
     const [rows] = await pool.execute<Array<Record<string, unknown> & RowDataPacket>>(
       `SELECT special, bonus_factor, applied_to, prob_cutoff, description
-        FROM planet_specials`
+        FROM planet_specials ORDER BY id`
     );
     return rows;
   },
@@ -79,7 +79,7 @@ export const GameConfigRepo = {
     const [rows] = await pool.execute<Array<StarTypeConfig & RowDataPacket>>(
       `SELECT type, prob, prob_old, prob_young, gdp_bonus, pop_growth_bonus,
               research_bonus, environment_bonus, size_bonus, description
-        FROM star_types`
+        FROM star_types ORDER BY id`
     );
     return rows;
   },

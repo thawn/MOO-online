@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
 import {
   ADVANCED_CRUISER_DESIGN,
   TECH_CATEGORIES,
@@ -8,17 +7,6 @@ import {
   computeTechBonuses,
   type GalaxyMode,
 } from '@mooo/shared';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('sharp', () => ({
   default: () => ({
@@ -47,13 +35,11 @@ describe('POST /api/new_galaxy with mode=advanced_empire', () => {
   let app: Awaited<ReturnType<typeof buildMinimalApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildMinimalApp();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   async function createAdvancedGalaxy() {

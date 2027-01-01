@@ -1,4 +1,5 @@
 export * from './terraforming.js';
+export * from './terraformingEstimate.js';
 export * from './planetStats.js';
 export * from './populationGrowth.js';
 export * from './sliders.js';
@@ -11,6 +12,7 @@ export * from './shipMovement.js';
 export * from './warpField.js';
 export * from './shipCombat.js';
 export * from './planetaryDefense.js';
+export * from './defenseShip.js';
 export * from './interception.js';
 export * from './visibility.js';
 export * from './colonization.js';

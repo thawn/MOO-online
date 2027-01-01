@@ -7,6 +7,109 @@
 
 import type { ShipBuildQueueItem, ShipDesign, ShipHullSize, ShipComponent } from '../types/ship.js';
 import { computeShipCost } from '../config/shipComponents.js';
+import { SHIP_UPKEEP_CONFIG } from './shipUpkeep.js';
+
+/** Total production cost of a queue item, preferring its stored cost. */
+export function computeQueueItemCost(
+  item: Pick<ShipBuildQueueItem, 'total_cost'>,
+  design: ShipDesign | undefined,
+  hullConfigs: ShipHullSize[],
+  componentConfigs: ShipComponent[]
+): number {
+  return (
+    item.total_cost ??
+    (design
+      ? computeShipCost(design.hull_size, design.components, hullConfigs, componentConfigs)
+      : 0)
+  );
+}
+
+export interface QueueItemProgress {
+  totalPp: number;
+  /** PP equivalent of allocated credits, before capping at remaining cost. */
+  ppFromCredits: number;
+  /** Credits-derived PP actually applied to this item. */
+  appliedCreditsPp: number;
+  /** Total progress shown in the UI (invested + all credit-derived PP). */
+  progressPp: number;
+  /** Remaining PP needed to complete the item. */
+  remainingPp: number;
+  /** Credits required to buy the remaining PP. */
+  creditsNeeded: number;
+}
+
+/** Uniform queue-item cost/progress calculation shared by server and client. */
+export function computeQueueItemProgress(
+  item: Pick<ShipBuildQueueItem, 'total_cost' | 'production_points_invested' | 'credits_allocated'>,
+  design: ShipDesign | undefined,
+  hullConfigs: ShipHullSize[],
+  componentConfigs: ShipComponent[]
+): QueueItemProgress {
+  const totalPp = computeQueueItemCost(item, design, hullConfigs, componentConfigs);
+  const investedPp = item.production_points_invested ?? 0;
+  const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
+  const appliedCreditsPp = Math.min(ppFromCredits, Math.max(0, totalPp - investedPp));
+  const remainingPp = Math.max(0, totalPp - investedPp - ppFromCredits);
+  const creditsNeeded =
+    remainingPp > 0 ? Math.ceil(remainingPp / SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO) : 0;
+  return {
+    totalPp,
+    ppFromCredits,
+    appliedCreditsPp,
+    progressPp: investedPp + ppFromCredits,
+    remainingPp,
+    creditsNeeded,
+  };
+}
+
+/** Per-item ETA turns for a star's build queue, with trade goods/repeat barriers. */
+export function computeStarBuildQueueETA(
+  starBuildQueue: ShipBuildQueueItem[],
+  shipPp: number,
+  designsById: Map<number, ShipDesign>,
+  hullSizes: ShipHullSize[],
+  shipComponents: ShipComponent[]
+): number[] {
+  if (starBuildQueue.length === 0) return [];
+  const shipQueue = starBuildQueue.filter((item) => !item.is_trade_goods && !item.is_repeat);
+  if (shipQueue.length === 0) return starBuildQueue.map(() => Infinity);
+  if (!shipPp || shipPp <= 0) return starBuildQueue.map(() => Infinity);
+
+  const shipEtas: number[] = [];
+  let turn = 0;
+  let pointsLeft = 0;
+  for (const item of shipQueue) {
+    const design = item.design ?? designsById.get(item.design_id);
+    const progress = computeQueueItemProgress(item, design, hullSizes, shipComponents);
+    let remaining = progress.remainingPp - pointsLeft;
+    if (remaining <= 0) {
+      pointsLeft = -remaining;
+      shipEtas.push(turn);
+    } else {
+      const additionalTurns = Math.ceil(remaining / shipPp);
+      turn += additionalTurns;
+      const usedInFinalTurn = remaining % shipPp || shipPp;
+      pointsLeft = shipPp - usedInFinalTurn;
+      shipEtas.push(turn);
+    }
+  }
+
+  const result: number[] = [];
+  let shipIdx = 0;
+  let blocked = false;
+  for (const item of starBuildQueue) {
+    if (item.is_trade_goods || item.is_repeat) {
+      blocked = true;
+      result.push(Infinity);
+    } else if (blocked) {
+      result.push(Infinity);
+    } else {
+      result.push(shipEtas[shipIdx] ?? Infinity);
+      shipIdx++;
+    }
+  }
+  return result;
+}
 
 /** A spawn entry created by repeat-chain processing. Negative id marks it
  * as synthetic (not yet persisted). Insert this into `result.updated` and
@@ -26,6 +129,8 @@ export interface RepeatSpawnEntry extends ShipBuildQueueItem {
 export interface RepeatChainResult {
   inlineCompletions: ShipDesign[];
   partialSpawn: RepeatSpawnEntry;
+  /** Production points not consumed by this repeat chain, available to later items. */
+  remainingPp: number;
 }
 
 export interface ProductionAdvanceResult {
@@ -151,6 +256,7 @@ export function advanceBuildQueue(
           for (const d of chain.inlineCompletions) {
             completed.push({ design: d, position: item.position });
           }
+          pointsLeft = chain.remainingPp;
           // Insert partial spawn, then repeat marker.
           remaining.push(chain.partialSpawn);
           // The repeat marker (sorted[i+1]) will be pushed on next iteration.
@@ -187,6 +293,7 @@ export function advanceBuildQueue(
           for (const d of chain.inlineCompletions) {
             completed.push({ design: d, position: item.position });
           }
+          pointsLeft = chain.remainingPp;
           remaining.push(chain.partialSpawn);
           // The repeat marker (sorted[i+1]) will be pushed on next iteration.
         } else {
@@ -237,7 +344,7 @@ function processRepeatSpawns(
       design,
       total_cost: 0 as number,
     };
-    return { inlineCompletions, partialSpawn: spawn };
+    return { inlineCompletions, partialSpawn: spawn, remainingPp };
   }
 
   const maxIterations = Math.floor(remainingPp / totalCost) + 2;
@@ -272,7 +379,7 @@ function processRepeatSpawns(
           design,
           total_cost: totalCost,
         };
-        return { inlineCompletions, partialSpawn: spawn };
+        return { inlineCompletions, partialSpawn: spawn, remainingPp };
       }
       inlineCompletions.push(design);
       remainingPp -= totalCost;
@@ -290,7 +397,7 @@ function processRepeatSpawns(
         design,
         total_cost: totalCost,
       };
-      return { inlineCompletions, partialSpawn: spawn };
+      return { inlineCompletions, partialSpawn: spawn, remainingPp: 0 };
     }
   }
 
@@ -308,5 +415,5 @@ function processRepeatSpawns(
     design,
     total_cost: totalCost,
   };
-  return { inlineCompletions, partialSpawn: fallback };
+  return { inlineCompletions, partialSpawn: fallback, remainingPp };
 }

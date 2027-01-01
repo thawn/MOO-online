@@ -1,29 +1,27 @@
-import { execSync } from 'node:child_process';
-import { readFileSync, unlinkSync } from 'node:fs';
-
-const PID_FILE = '/tmp/mooo-e2e-server-pids.json';
+import { readFileSync, rmSync } from 'node:fs';
+import { manifestPath } from '../../runtime.js';
 
 export default async function globalTeardown(): Promise<void> {
+  const runDir = process.env.MOOO_E2E_RUN_DIR;
+  if (!runDir) return;
   try {
-    const pids = JSON.parse(readFileSync(PID_FILE, 'utf8')) as number[];
-    for (const pid of pids) {
+    const manifest = JSON.parse(readFileSync(manifestPath(runDir), 'utf8')) as {
+      workers?: Array<{ pid?: number }>;
+    };
+    for (const worker of manifest.workers ?? []) {
+      if (!worker.pid) continue;
       try {
-        process.kill(-pid, 'SIGKILL');
+        process.kill(-worker.pid, 'SIGKILL');
       } catch {
-        /* already dead */
+        try {
+          process.kill(worker.pid, 'SIGKILL');
+        } catch {
+          /* already dead */
+        }
       }
     }
-    unlinkSync(PID_FILE);
   } catch {
-    /* no pid file */
+    /* manifest missing */
   }
-
-  // Fallback cleanup for any stale listeners on dedicated E2E ports.
-  try {
-    execSync('kill -9 $(lsof -tiTCP:4000-4003,4074-4077 -sTCP:LISTEN) 2>/dev/null || true', {
-      stdio: 'ignore',
-    });
-  } catch {
-    /* ok */
-  }
+  rmSync(runDir, { recursive: true, force: true });
 }

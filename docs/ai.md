@@ -52,8 +52,8 @@ randomness in the AI layer.
 ### RL agent (`@mooo/ai-rl`)
 
 A Python/PyTorch model served over HTTP. It encodes the player's planets into a
-transformer and decodes per-planet slider allocations (`setPlanetSliders`
-actions) only. In `AI_STRATEGY=rl` mode the server applies those slider actions
+transformer and decodes one sampled slider-key index per planet into a
+one-hot `setPlanetSliders` allocation (slider values sum to 100) only. In `AI_STRATEGY=rl` mode the server applies those slider actions
 as returned by the RL server — research, ship, and diplomacy actions are not
 generated automatically. Use `AI_STRATEGY=mixed` to alternate heuristic and RL
 players.
@@ -168,17 +168,13 @@ falling back to the `"difficulty"` field in the config file, then
 |             | `warshipBuffer`                  | `2`                                                  | Extra warships over the strongest visible opponent target                   |
 |             | `militaryRatioToOpponent`        | `1`                                                  | Desired ratio vs strongest visible opponent fleet (0 = count-based)         |
 |             | `offensiveMilitaryRatio`         | `1`                                                  | Required own/visible-enemy ratio before going on offense                    |
-|             | `weakerOpponentBonus`            | `100`                                                | Invasion score bonus against visibly weaker opponents                       |
 |             | `warWarshipMultiplier`           | `1`                                                  | Warship target multiplier at war                                            |
 |             | `minTroopShips`                  | `2`                                                  | Minimum troop transports                                                    |
-|             | `warTroopShips`                  | `5`                                                  | Desired troop transports at war                                             |
 |             | `warColonyShipCap`               | `2`                                                  | Colony ship cap at war                                                      |
 |             | `colonyShipBuffer`               | `2`                                                  | Extra colony ships over known targets                                       |
 |             | `minColonyShips`                 | `3`                                                  | Minimum colony ships while expanding                                        |
 |             | `maxScouts`                      | `2`                                                  | Maximum active/queued scouts                                                |
-|             | `scoutTurnLimit`                 | `10`                                                 | Legacy scout turn cutoff; replacement scouts continue while needed          |
 |             | `aggression`                     | `1`                                                  | Multiplier on invasion desirability                                         |
-|             | `invasionRiskAversion`           | `1`                                                  | Penalty multiplier for non-viable invasions                                 |
 |             | `maxInvasionTargets`             | `0`                                                  | Max invasion targets assigned per turn (0 = unlimited)                      |
 |             | `attackTradeHorizonTurns`        | `10`                                                 | Turns of lost trade income counted against an attack                        |
 |             | `attackProfitMargin`             | `0.1`                                                | Required fractional net margin before approving an attack                   |
@@ -271,9 +267,9 @@ expansion completes only when all three conditions hold:
 Before the range technology is available, expansion cannot complete even when
 no stars are currently reachable; propulsion/range research is prioritized.
 Scout maintenance stays active while reachable unexplored stars exist: the AI
-builds replacement scouts up to `maxScouts` (not blocked by `needsExpansion` or
-`scoutTurnLimit`) and counts only actual unarmed FTL scouts, including queued
-and in-transit ships. Colony ships, colony pods, and troop transports never
+builds replacement scouts up to `maxScouts` (not blocked by `needsExpansion`)
+and counts only actual unarmed FTL scouts, including queued and in-transit
+ships. Colony ships, colony pods, and troop transports never
 count as scouts.
 
 ### First-contact Sociology research
@@ -320,7 +316,7 @@ hostile contact or an under-attack state unlocks offense; a known weaker
 opponent alone does not. Once offense is unlocked, the AI:
 
 - Treats planets of visibly weaker opponents as valid invasion targets even if
-  a local defender is present, and gives them `weakerOpponentBonus`.
+  a local defender is present.
 - Sends warships toward detected and spotted enemy ships, and toward planets of
   opponents it can attack.
 - Sends surplus warships to search the nearest reachable unexplored star when

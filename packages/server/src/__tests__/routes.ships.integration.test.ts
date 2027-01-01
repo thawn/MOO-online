@@ -9,7 +9,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 import {
   PlanetsRepo,
@@ -19,20 +18,6 @@ import {
   StarsRepo,
 } from './integrationFixtures.js';
 import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
-
-// ----------------------------------------------------------------
-// Shared mutable pool — reassigned in beforeEach
-// ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -46,14 +31,12 @@ describe('POST /api/create_ship_design', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('creates a valid ship design', async () => {
@@ -141,7 +124,6 @@ describe('POST /api/build_ship', () => {
   let designId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     const { star1 } = await seedMinimalGame();
     starId = star1.id;
@@ -153,7 +135,6 @@ describe('POST /api/build_ship', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('adds a ship to the build queue', async () => {
@@ -193,7 +174,6 @@ describe('POST /api/remove_build_queue_item', () => {
   let queueItemId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     const { star1 } = await seedMinimalGame();
     const planets = await PlanetsRepo.getByStarId(star1.id);
@@ -205,7 +185,6 @@ describe('POST /api/remove_build_queue_item', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('removes a queue item the player owns', async () => {
@@ -248,7 +227,6 @@ describe('POST /api/reorder_build_queue', () => {
   let itemIds: number[];
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     const { star1 } = await seedMinimalGame();
     starId = star1.id;
@@ -263,7 +241,6 @@ describe('POST /api/reorder_build_queue', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('reorders queue items', async () => {
@@ -306,7 +283,6 @@ describe('store_user_input handles ships table', () => {
   let shipId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     const { star1 } = await seedMinimalGame();
 
@@ -331,7 +307,6 @@ describe('store_user_input handles ships table', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('updates ship name via store_user_input', async () => {
@@ -371,7 +346,6 @@ describe('GET /api/get_player_game_data includes ships', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     const { star1 } = await seedMinimalGame();
 
@@ -395,7 +369,6 @@ describe('GET /api/get_player_game_data includes ships', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('includes ships.own in game state', async () => {
@@ -486,14 +459,12 @@ describe('galaxy-wide ship design name uniqueness', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedMinimalGame();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('rejects a name already used by another player', async () => {

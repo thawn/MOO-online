@@ -3,8 +3,7 @@
  * one-turn opt-in attack orders.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   buildApp,
   PlanetsRepo,
@@ -17,24 +16,12 @@ import {
 } from './integrationFixtures.js';
 import { parsePdAttackOrders } from '@mooo/shared';
 
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
-
 describe('planetary defense defend-only default', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
   let starId: number;
   let defenderPlanetId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
 
     await PlayersRepo.createPlayers(3, undefined, ['human', 'human', 'human']);
@@ -76,7 +63,6 @@ describe('planetary defense defend-only default', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   async function insertUnarmedShip(ownerId: number, name: string): Promise<number> {

@@ -2,6 +2,8 @@ import { TECH_CATEGORIES, type TechCategory, type Tech } from '@mooo/shared';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayerResearchAllocationRepo } from '../db/repositories/PlayerResearchAllocationRepo.js';
+import { pool } from '../db/connection.js';
+import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
 import { ok, fail } from './types.js';
 import type { ServiceResult } from './types.js';
 
@@ -19,30 +21,11 @@ export async function storeResearch(
 ): Promise<ServiceResult> {
   const { allocation, researchFocus, lockedCategories, category, level } = options;
 
-  await PlayerResearchAllocationRepo.ensureExists(playerId);
-
-  if (allocation && typeof allocation === 'object') {
-    const categories = TECH_CATEGORIES;
-    for (const cat of categories) {
-      const val = allocation[cat];
-      if (typeof val === 'number') {
-        await PlayerResearchAllocationRepo.updatePct(playerId, cat as TechCategory, val);
-      }
-    }
-  }
-
-  if (researchFocus && typeof researchFocus === 'string') {
-    await PlayerResearchAllocationRepo.updateResearchFocus(playerId, researchFocus as TechCategory);
-  }
-
-  if (lockedCategories !== undefined && typeof lockedCategories === 'string') {
-    await PlayerResearchAllocationRepo.updateLockedCategories(playerId, lockedCategories);
-  }
-
+  let levelToSet: number | undefined;
   if (category) {
     const cat = category as TechCategory;
     if (level === null || level === 0) {
-      await PlayerResearchAllocationRepo.setCurrentTechLevel(playerId, cat, 0);
+      levelToSet = 0;
     } else if (typeof level === 'number') {
       const [researchedTechIds, allTechs] = await Promise.all([
         PlayerTechsRepo.getPlayerTechs(playerId),
@@ -66,10 +49,41 @@ export async function storeResearch(
 
       const levelTechs = await TechRepo.getByCategoryAndLevel(cat, level);
       if (levelTechs.length === 0) return fail(400, 'No techs for this level');
-
-      await PlayerResearchAllocationRepo.setCurrentTechLevel(playerId, cat, level);
+      levelToSet = level;
     }
   }
+
+  await withTransaction(pool as unknown as PoolWithTransactions, async () => {
+    await PlayerResearchAllocationRepo.ensureExists(playerId);
+
+    if (allocation && typeof allocation === 'object') {
+      for (const cat of TECH_CATEGORIES) {
+        const val = allocation[cat];
+        if (typeof val === 'number') {
+          await PlayerResearchAllocationRepo.updatePct(playerId, cat as TechCategory, val);
+        }
+      }
+    }
+
+    if (researchFocus && typeof researchFocus === 'string') {
+      await PlayerResearchAllocationRepo.updateResearchFocus(
+        playerId,
+        researchFocus as TechCategory
+      );
+    }
+
+    if (lockedCategories !== undefined && typeof lockedCategories === 'string') {
+      await PlayerResearchAllocationRepo.updateLockedCategories(playerId, lockedCategories);
+    }
+
+    if (levelToSet !== undefined && category) {
+      await PlayerResearchAllocationRepo.setCurrentTechLevel(
+        playerId,
+        category as TechCategory,
+        levelToSet
+      );
+    }
+  });
 
   return ok();
 }

@@ -14,11 +14,13 @@
     PlayerPublic,
     EffectivePlanetAllocation,
   } from '@mooo/shared';
-  import { ENVIRONMENTS, SLIDER_KEYS, computeFleetTroops } from '@mooo/shared';
+  import { ENVIRONMENTS, SLIDER_KEYS } from '@mooo/shared';
   import { ArrowDown, ArrowUp, X } from '@lucide/svelte';
   import Icon from './Icon.svelte';
   import PlanetEntry from './PlanetEntry.svelte';
-  import { queuePlanetUpdate, gameStore } from '../stores/gameStore.js';
+  import { queuePlanetUpdate } from '../stores/pendingInput.js';
+  import { reloadGameData } from './app/gameController.js';
+  import { selectSelectedTroopCount } from './viewModel/fleet.js';
   import { filterAndSortPlanets, type PlanetSortKey } from './planetList.js';
   import {
     computeColonyPodShipsAtStar,
@@ -220,7 +222,7 @@
       troopPodShipsNotOnSelectedPlanet: troopShipsNotOnSelectedPlanet,
       diplomaticStatesStore: diplomaticStates,
       opponents,
-      gameStoreLoad: gameStore.load,
+      gameStoreLoad: reloadGameData,
     };
   }
 
@@ -228,10 +230,8 @@
     await colonizationActions.handleLandColonists(colonizationCtx(), planetId);
   }
 
-  const computedSelectedTroopCount = (planetId: number): number => {
-    const count = invadeCounts[planetId] ?? 1;
-    return computeFleetTroops(troopShipsNotOnSelectedPlanet.slice(0, count), shipComponents);
-  };
+  const computedSelectedTroopCount = (planetId: number): number =>
+    selectSelectedTroopCount(planetId, invadeCounts, troopShipsNotOnSelectedPlanet, shipComponents);
 
   async function handleLandTroops(planetId: number) {
     await colonizationActions.handleLandTroops(colonizationCtx(), planetId);

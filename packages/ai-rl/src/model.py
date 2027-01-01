@@ -1,7 +1,7 @@
 """Neural network model for planet slider allocation.
 
 Input: per-planet feature vectors + player aggregate features
-Output: per-planet slider logits (5 values each)
+Output: per-planet categorical logits over slider keys (5 values each)
 
 Architecture:
   Planet features → Linear embed → Transformer encoder (with attention mask)
@@ -17,7 +17,8 @@ import warnings
 warnings.filterwarnings("ignore", message="enable_nested_tensor")
 os.environ["PYTORCH_ENABLE_MPS_FALLBACK"] = "1"
 
-from .config import EMBED_DIM, HIDDEN_DIM, NUM_HEADS, NUM_LAYERS, MAX_PLANETS
+from .config import EMBED_DIM, HIDDEN_DIM, NUM_HEADS, NUM_LAYERS
+from .observation import MAX_PLANETS, SLIDER_DIM
 
 
 class PositionalEncoding(nn.Module):
@@ -62,10 +63,10 @@ class SliderModel(nn.Module):
         self.encoder_proj = nn.Linear(EMBED_DIM, HIDDEN_DIM)
         self.encoder = nn.TransformerEncoder(encoder_layer, num_layers=NUM_LAYERS)
 
-        # Per-planet output heads (slider logits)
+        # Per-planet output heads (slider-key logits)
         self.slider_head = nn.Sequential(
             nn.LayerNorm(HIDDEN_DIM),
-            nn.Linear(HIDDEN_DIM, 5),
+            nn.Linear(HIDDEN_DIM, SLIDER_DIM),
         )
 
         # Value head (for PPO)
@@ -81,7 +82,7 @@ class SliderModel(nn.Module):
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """
         Returns:
-            slider_logits: (batch, num_planets_maxed, 5)
+            slider_logits: (batch, MAX_PLANETS, SLIDER_DIM)
             values: (batch,) scalar value estimate per sample
         """
         batch_size = planet_feats.size(0)
@@ -103,8 +104,7 @@ class SliderModel(nn.Module):
         x = self.encoder_proj(x)
         x = self.encoder(x, src_key_padding_mask=key_padding_mask)
 
-        # Per-planet slider logits
-        slider_logits = self.slider_head(x)  # (batch, MAX_PLANETS, 5)
+        slider_logits = self.slider_head(x)  # (batch, MAX_PLANETS, SLIDER_DIM)
 
         # Value estimate: mean-pool over valid planets
         valid = mask.float().unsqueeze(-1)  # (batch, MAX_PLANETS, 1)

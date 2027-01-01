@@ -11,18 +11,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -47,7 +35,6 @@ describe('NAG prevents PD attack even when third party bridges transitivity', ()
   let p1ColonyShipId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
 
     // 3 players: P1 (human, has NAP with P2), P2 (AI, PD on planet), P7 (enemy)
@@ -166,7 +153,6 @@ describe('NAG prevents PD attack even when third party bridges transitivity', ()
 
   afterEach(async () => {
     if (app) await app.close();
-    await currentPool.close();
   });
 
   it('P2 PD does NOT attack P1 colony ship when bridged by P3', async () => {

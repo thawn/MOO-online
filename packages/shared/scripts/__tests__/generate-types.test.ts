@@ -1,18 +1,17 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { readSchemaSql } from '../../src/schema.js';
+import { REAL_SCHEMA_SQL as SCHEMA_SQL } from './schemaFixture.js';
 import { generateTypes, EMIT_TABLES } from '../generate-types.js';
-
-// Read the real schema once for all tests
-const SCHEMA_SQL = readSchemaSql();
 
 // Run generateTypes once and share the result across the suite — it spins up
 // a temp SQLite DB so we don't want to repeat the work per test.
 let output: string;
 let tableColumns: Record<string, string[]>;
+let tableColumnTypes: Record<string, Record<string, 'text' | 'number'>>;
 beforeAll(async () => {
   const result = await generateTypes(SCHEMA_SQL);
   output = result.source;
   tableColumns = result.tableColumns;
+  tableColumnTypes = result.tableColumnTypes;
 }, 30_000);
 
 describe('generateTypes', () => {
@@ -213,6 +212,14 @@ describe('generateTypes', () => {
       expect(output).toContain('export interface BattleResultsRow {');
       expect(output).toContain('export interface PlayerDiplomaticStatesRow {');
       expect(output).toContain('export interface PlayerTributesRow {');
+    });
+
+    it('emits schema-derived column value kinds', () => {
+      expect(output).toContain('export const TABLE_COLUMN_TYPES:');
+      expect(tableColumnTypes['planets'].name).toBe('text');
+      expect(tableColumnTypes['planets'].population).toBe('number');
+      expect(tableColumnTypes['players'].colonizable_env).toBe('text');
+      expect(tableColumnTypes['player_tributes'].remaining_payments).toBe('number');
     });
 
     it('includes species description and economy columns', () => {

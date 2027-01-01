@@ -1,6 +1,12 @@
 """Hyperparameters and configuration for the RL agent."""
 
+import json
 import os
+from pathlib import Path
+
+_OBS_CONFIG_PATH = Path(__file__).with_name("observation_config.json")
+with _OBS_CONFIG_PATH.open() as _f:
+    _OBS_CONFIG = json.load(_f)
 
 # -- Architecture --
 EMBED_DIM: int = 64       # Input embedding per planet token
@@ -9,15 +15,13 @@ NUM_HEADS: int = 4        # Multi-head attention heads
 NUM_LAYERS: int = 2       # Transformer encoder layers
 MAX_PLANETS: int = 40     # Max owned planets (padding beyond this)
 
-# -- Planet slider action space --
-SLIDER_KEYS = (
-    "shipResources",
-    "defenseResources",
-    "industryResources",
-    "ecoResources",
-    "researchResources",
-)
+# -- Planet slider action space and observation ordering --
+# Generated from shared/schema codegen into observation_config.json.
+SLIDER_KEYS = tuple(_OBS_CONFIG["sliderKeys"])
 SLIDER_DIM: int = len(SLIDER_KEYS)
+PLANET_ENVIRONMENTS = tuple(_OBS_CONFIG["planetEnvironments"])
+PLANET_SIZES = tuple(_OBS_CONFIG["planetSizes"])
+PLANET_SPECIALS = tuple(_OBS_CONFIG["planetSpecials"])
 
 # -- Training --
 LEARNING_RATE: float = 1e-4

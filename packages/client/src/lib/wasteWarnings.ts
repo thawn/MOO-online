@@ -1,12 +1,12 @@
 import type { WasteWarning, SliderKey } from '@mooo/shared';
 import {
   detectResourceWaste,
-  calculateResearchOutput,
   computeTechBonuses,
   applySliderChange,
   ensureSliderSum,
   SLIDER_KEYS,
 } from '@mooo/shared';
+import { selectResearchBreakdown } from './viewModel/research.js';
 import type {
   PlanetWithStats,
   Player,
@@ -23,6 +23,7 @@ export interface WasteDetectionParams {
   planetSpecials: PlanetSpecialBonus[];
   buildQueues: any;
   researchState: ApiResearchState;
+  techBonuses?: Record<string, number>;
   hullSizes: ShipHullSize[];
   shipComponents: ShipComponent[];
   planetAllocations: Record<number, EffectivePlanetAllocation>;
@@ -43,7 +44,7 @@ export function detectWasteWarnings(params: WasteDetectionParams): WasteWarning[
   const studiedTechs = researchState.visibleTechs.filter((t) =>
     researchState.researchedTechIds.includes(t.id)
   );
-  const techBonusesR = computeTechBonuses(studiedTechs);
+  const techBonusesR = params.techBonuses ?? computeTechBonuses(studiedTechs);
   const effectivePlanets = ownedPlanets.map((planet) => {
     const allocation = planetAllocations[planet.id];
     return allocation ? { ...planet, ...allocation.sliders, focus: allocation.focus } : planet;
@@ -53,12 +54,15 @@ export function detectWasteWarnings(params: WasteDetectionParams): WasteWarning[
       .filter(([, allocation]) => allocation.governed)
       .map(([id]) => Number(id))
   );
-  const researchMultiplier = techBonusesR['research'] ?? 1;
   const researchFactors = researchState.jointResearchFactorsByPlanet ?? {};
-  const researchPerTurn = effectivePlanets.reduce((total, planet) => {
-    const output = calculateResearchOutput(planet, currentPlayerData, planetSpecials, techBonusesR);
-    return total + output * (1 + (researchFactors[String(planet.id)] ?? 0)) * researchMultiplier;
-  }, 0);
+  const researchBreakdown = selectResearchBreakdown(
+    effectivePlanets,
+    currentPlayerData,
+    planetSpecials,
+    techBonusesR,
+    researchFactors
+  );
+  const researchPerTurn = researchBreakdown.total;
   return detectResourceWaste({
     planets: effectivePlanets,
     player: currentPlayerData,

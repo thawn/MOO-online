@@ -2,30 +2,20 @@ import type {
   PlanetWithStats,
   Player,
   PlanetSpecialBonus,
-  ApiResearchState,
-  SliderKey,
   Ship,
   ShipHullSize,
   ShipComponent,
   ShipBuildQueueItem,
-  ShipDesign,
   Star,
 } from '@mooo/shared';
 import {
   isEnvironmentColonizable,
-  computeTechBonuses,
-  computeTotalCreditGeneration,
-  computeTotalUpkeep,
   computeShipUpkeep,
   computeShipUpkeepFactor,
-  computeShipCost,
-  computeCreditsNeededForQueueItem,
-  SHIP_UPKEEP_CONFIG,
   computeEmergencyFunding,
   computeStarShipOutputs,
   computePpBreakdown,
   applyShipRepairs,
-  calculateResearchOutput,
 } from '@mooo/shared';
 
 /** Check if planet environment is colonizable by the current player. */
@@ -36,78 +26,6 @@ export function computeIsColonizable(
   return selectedPlanet !== null && currentPlayerData !== null
     ? isEnvironmentColonizable(selectedPlanet.environment, currentPlayerData)
     : false;
-}
-
-/** Compute net credits per turn (income - upkeep). */
-export function computeCreditsIncomePerTurn(
-  currentPlayerData: Player | null,
-  ownedPlanets: PlanetWithStats[],
-  allPlanets: PlanetWithStats[],
-  ownShips: Ship[],
-  planetSpecials: PlanetSpecialBonus[],
-  hullSizes: ShipHullSize[],
-  shipComponents: ShipComponent[],
-  researchState: ApiResearchState
-): number {
-  if (!currentPlayerData) return 0;
-  const studiedTechs = researchState.visibleTechs.filter((t) =>
-    researchState.researchedTechIds.includes(t.id)
-  );
-  const techBonuses = computeTechBonuses(studiedTechs);
-  const creditIncome = computeTotalCreditGeneration(
-    ownedPlanets,
-    currentPlayerData,
-    planetSpecials,
-    techBonuses
-  );
-  const ownedPlanetIds = new Set(ownedPlanets.map((p) => p.id));
-  const ownedStarIds = new Set(ownedPlanets.map((p) => p.star_id));
-  const opponentStarIds = new Set(
-    allPlanets
-      .filter((p) => p.owner_id !== null && p.owner_id !== currentPlayerData.id)
-      .map((p) => p.star_id)
-  );
-  const upkeep = computeTotalUpkeep(
-    ownShips.map((s) => ({ ...s, design: s.design })),
-    ownedPlanetIds,
-    ownedStarIds,
-    opponentStarIds,
-    hullSizes,
-    shipComponents
-  );
-  return creditIncome - upkeep;
-}
-
-/** Compute trade goods income from ship build queues across owned stars. */
-export function computeTradeGoodsIncome(
-  currentPlayerData: Player | null,
-  ownedPlanets: PlanetWithStats[],
-  ownShips: Ship[],
-  shipBuildQueues: Record<string, ShipBuildQueueItem[]>,
-  planetSpecials: PlanetSpecialBonus[],
-  hullSizes: ShipHullSize[],
-  shipComponents: ShipComponent[],
-  researchState: ApiResearchState,
-  emergencyFundingPpByStar: Map<number, number>
-): number {
-  return computeTradeGoodsBreakdown(
-    currentPlayerData,
-    ownedPlanets,
-    ownShips,
-    shipBuildQueues,
-    planetSpecials,
-    hullSizes,
-    shipComponents,
-    techBonusesFromResearch(researchState),
-    emergencyFundingPpByStar
-  ).reduce((sum, row) => sum + row.credits, 0);
-}
-
-function techBonusesFromResearch(researchState: ApiResearchState): Record<string, number> {
-  const studiedTechs = researchState.visibleTechs.filter((t) =>
-    researchState.researchedTechIds.includes(t.id)
-  );
-  return computeTechBonuses(studiedTechs);
 }
 
 export interface EmergencyFundingDetails {
@@ -140,23 +58,6 @@ export function computeEmergencyFundingDetails(
     planetSpecials
   );
   return computeEmergencyFunding(-postNetBalance, starOutputs);
-}
-
-/** Compute per-star PP consumed by emergency funding. */
-export function computeEmergencyFundingPpByStarMap(
-  currentPlayerData: Player | null,
-  creditsIncomePerTurn: number,
-  ownedPlanets: PlanetWithStats[],
-  planetSpecials: PlanetSpecialBonus[],
-  researchState: ApiResearchState
-): Map<number, number> {
-  return computeEmergencyFundingDetails(
-    currentPlayerData,
-    creditsIncomePerTurn,
-    ownedPlanets,
-    planetSpecials,
-    techBonusesFromResearch(researchState)
-  ).starPpConsumed;
 }
 
 export interface TradeGoodsStarBreakdown {
@@ -230,64 +131,6 @@ export function computeTradeGoodsBreakdown(
     }
   }
   return result;
-}
-
-export interface LiveResearchBreakdown {
-  base: number;
-  joint: number;
-  total: number;
-}
-
-/** Compute live research output incorporating local slider overrides. */
-export function computeLiveResearchBreakdown(
-  currentPlayerData: Player | null,
-  ownedPlanets: PlanetWithStats[],
-  livePlanetSliders: Record<number, Record<SliderKey, number>>,
-  planetSpecials: PlanetSpecialBonus[],
-  researchState: ApiResearchState
-): LiveResearchBreakdown {
-  if (!currentPlayerData) return { base: 0, joint: 0, total: 0 };
-  const studiedTechs = researchState.visibleTechs.filter((t) =>
-    researchState.researchedTechIds.includes(t.id)
-  );
-  const techBonuses = computeTechBonuses(studiedTechs);
-  const researchMultiplier = techBonuses['research'] ?? 1;
-  const factors = researchState.jointResearchFactorsByPlanet ?? {};
-  let rawBase = 0;
-  let rawJoint = 0;
-  for (const planet of ownedPlanets) {
-    const overrides = livePlanetSliders[planet.id];
-    const effective = overrides
-      ? { ...planet, researchResources: overrides.researchResources }
-      : planet;
-    const output = calculateResearchOutput(
-      effective,
-      currentPlayerData,
-      planetSpecials,
-      techBonuses
-    );
-    rawBase += output;
-    rawJoint += output * (factors[String(planet.id)] ?? 0);
-  }
-  const base = rawBase * researchMultiplier;
-  const joint = rawJoint * researchMultiplier;
-  return { base, joint, total: base + joint };
-}
-
-export function computeLiveResearchPerTurn(
-  currentPlayerData: Player | null,
-  ownedPlanets: PlanetWithStats[],
-  livePlanetSliders: Record<number, Record<SliderKey, number>>,
-  planetSpecials: PlanetSpecialBonus[],
-  researchState: ApiResearchState
-): number {
-  return computeLiveResearchBreakdown(
-    currentPlayerData,
-    ownedPlanets,
-    livePlanetSliders,
-    planetSpecials,
-    researchState
-  ).total;
 }
 
 export interface ShipUpkeepLocationContext {
@@ -368,74 +211,4 @@ export function computeShipUpkeepDetails(
     locationType: ship.location_type,
     locationLabel,
   };
-}
-
-export { computeCreditsNeededForQueueItem };
-
-export function computeQueueItemProgress(
-  item: ShipBuildQueueItem,
-  design: ShipDesign | undefined,
-  hullSizes: ShipHullSize[],
-  shipComponents: ShipComponent[]
-): { progressPp: number; totalPp: number } {
-  const totalPp =
-    item.total_cost ??
-    (design ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents) : 0);
-  const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
-  const progressPp = item.production_points_invested + ppFromCredits;
-  return { progressPp, totalPp };
-}
-
-export function computeStarBuildQueueETA(
-  starBuildQueue: ShipBuildQueueItem[],
-  shipPp: number,
-  designsById: Map<number, ShipDesign>,
-  hullSizes: ShipHullSize[],
-  shipComponents: ShipComponent[]
-): number[] {
-  if (starBuildQueue.length === 0) return [];
-  const shipQueue = starBuildQueue.filter((item) => !item.is_trade_goods && !item.is_repeat);
-  if (shipQueue.length === 0) return starBuildQueue.map(() => Infinity);
-  if (!shipPp || shipPp <= 0) return starBuildQueue.map(() => Infinity);
-
-  const shipEtas: number[] = [];
-  let turn = 0;
-  let pointsLeft = 0;
-  for (const item of shipQueue) {
-    const design = item.design ?? designsById.get(item.design_id);
-    const totalCost =
-      item.total_cost ??
-      (design
-        ? computeShipCost(design.hull_size, design.components, hullSizes, shipComponents)
-        : 0);
-    const ppFromCredits = (item.credits_allocated ?? 0) * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO;
-    let remaining = Math.max(0, totalCost - item.production_points_invested - ppFromCredits);
-    remaining = Math.max(0, remaining - pointsLeft);
-    if (remaining === 0) {
-      pointsLeft = pointsLeft - (totalCost - item.production_points_invested - ppFromCredits);
-      shipEtas.push(turn);
-    } else {
-      const additionalTurns = Math.ceil(remaining / shipPp);
-      turn += additionalTurns;
-      const usedInFinalTurn = remaining % shipPp || shipPp;
-      pointsLeft = shipPp - usedInFinalTurn;
-      shipEtas.push(turn);
-    }
-  }
-
-  const result: number[] = [];
-  let shipIdx = 0;
-  let blocked = false;
-  for (const item of starBuildQueue) {
-    if (item.is_trade_goods || item.is_repeat) {
-      blocked = true;
-      result.push(Infinity);
-    } else if (blocked) {
-      result.push(Infinity);
-    } else {
-      result.push(shipEtas[shipIdx] ?? Infinity);
-      shipIdx++;
-    }
-  }
-  return result;
 }

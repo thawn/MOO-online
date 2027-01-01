@@ -1,11 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
+import { NUM_WORKERS, ensureRunDir } from './runtime.js';
 
-const NUM_SERVERS = 4;
-const API_BASE = 4000;
+// Create and export the unique per-run directory before workers are spawned.
+ensureRunDir();
 
 export default defineConfig({
   testDir: './tests',
-  workers: NUM_SERVERS,
+  workers: NUM_WORKERS,
   retries: process.env.CI
     ? [{ count: 1 }, { count: 3, condition: /Target crashed|worker process exited unexpectedly/ }]
     : 0,
@@ -15,7 +16,6 @@ export default defineConfig({
   globalTeardown: './tests/fixtures/teardown.ts',
 
   use: {
-    baseURL: `http://127.0.0.1:${API_BASE}`,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },

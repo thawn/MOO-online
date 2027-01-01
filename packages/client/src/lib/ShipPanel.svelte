@@ -9,7 +9,6 @@
     ShipHullSize,
     ShipComponent,
     Fleet,
-    SliderKey,
     DiplomaticState,
     PlayerPublic,
     TreatyAuthorization,
@@ -19,12 +18,14 @@
     groupShipsByFleet,
     canAllShipsMove,
     isPlayerBlockadedAtStar,
-    computeShipAttack,
-    computePpBreakdown,
-    SHIP_UPKEEP_CONFIG,
+    getBlockadingPlayerIds,
+    shipIsArmed,
+    computeCreditsNeededForQueueItem,
   } from '@mooo/shared';
   import { api } from '../api/client.js';
-  import { gameStore, queueShipUpdate } from '../stores/gameStore.js';
+  import { queueShipUpdate } from '../stores/pendingInput.js';
+  import { reloadGameData } from './app/gameController.js';
+  import type { StarProductionView } from './viewModel/production.js';
   import { buildTargetOptions, defaultTargetSelection, isDefendOnlyOwner } from './diplomacy.js';
   import { requestConfirmation, requestTargetSelection } from './confirmAction.js';
   import {
@@ -32,7 +33,6 @@
     normalizeBattleTargetConflict,
     runGameAction,
   } from './actions.js';
-  import { computeCreditsNeededForQueueItem, computeStarBuildQueueETA } from './economy.js';
   import { Shield, Swords, TriangleExclamationPoint } from '@lucide/svelte';
   import Icon from './Icon.svelte';
   import FleetSection from './FleetSection.svelte';
@@ -54,7 +54,6 @@
     movingShipId = null,
     player = null,
     selectedShipId = null,
-    livePlanetSliders = {},
     hullSizes = [],
     shipComponents = [],
     fleets = [],
@@ -63,7 +62,7 @@
     warnShipWaste,
     onbuildcomplete,
     onInterceptStart,
-    emergencyFundingPp = 0,
+    productionView,
     deploymentSourceStarId = null,
     onDeploymentStart,
     onDeploymentCancel,
@@ -87,7 +86,6 @@
     movingShipId?: number | null;
     player?: Player | null;
     selectedShipId?: number | null;
-    livePlanetSliders?: Record<number, Record<SliderKey, number>>;
     hullSizes?: ShipHullSize[];
     shipComponents?: ShipComponent[];
     fleets?: Fleet[];
@@ -96,7 +94,7 @@
     warnShipWaste?: boolean;
     onInterceptStart?: (shipId: number) => void;
     onbuildcomplete?: () => void;
-    emergencyFundingPp?: number;
+    productionView: StarProductionView;
     deploymentSourceStarId?: number | null;
     onDeploymentStart?: (starId: number) => void;
     onDeploymentCancel?: () => void;
@@ -145,7 +143,7 @@
             if (movingShipId === ship.id) onmovecancel?.();
           }
         } finally {
-          await gameStore.load(currentPlayer);
+          await reloadGameData(currentPlayer);
         }
       },
       currentPlayer: () => currentPlayer,
@@ -175,7 +173,7 @@
     return runGameAction({
       call,
       currentPlayer: () => currentPlayer,
-      reloadGame: gameStore.load,
+      reloadGame: reloadGameData,
       status: actionStatus,
       onSuccess,
     });
@@ -227,15 +225,16 @@
     ships.filter((s) => s.location_type === 'transit' && s.location_id === starId)
   );
 
+  const shipsAtStarWithDesigns = $derived(
+    shipsAtStar.map((ship) => ({
+      ...ship,
+      design: ship.design ?? designsById.get(ship.design_id),
+    }))
+  );
+
   const isBlockadingThisStar = $derived(
     shipComponents.length > 0 &&
-      shipsAtStar.some(
-        (s) =>
-          s.owner_id === currentPlayer &&
-          s.location_type === 'star' &&
-          s.is_blockading &&
-          computeShipAttack(designsById.get(s.design_id)?.components ?? [], shipComponents) > 0
-      )
+      getBlockadingPlayerIds(shipsAtStarWithDesigns, starId, shipComponents).has(currentPlayer)
   );
 
   const isDefendOnlyThisStar = $derived(
@@ -247,20 +246,13 @@
 
   const isBlockadedByOpponent = $derived(
     shipComponents.length > 0 &&
-      isPlayerBlockadedAtStar(
-        shipsAtStar.map((s) => ({ ...s, design: designsById.get(s.design_id) })),
-        starId,
-        currentPlayer,
-        shipComponents
-      )
+      isPlayerBlockadedAtStar(shipsAtStarWithDesigns, starId, currentPlayer, shipComponents)
   );
 
   const hasArmedShipsAtStar = $derived(
     shipComponents.length > 0 &&
-      shipsAtStar.some(
-        (s) =>
-          s.owner_id === currentPlayer &&
-          computeShipAttack(designsById.get(s.design_id)?.components ?? [], shipComponents) > 0
+      shipsAtStarWithDesigns.some(
+        (ship) => ship.owner_id === currentPlayer && shipIsArmed(ship, shipComponents)
       )
   );
 
@@ -592,7 +584,7 @@
         star_id: starId,
         ordered_ids: reordered,
       });
-      await gameStore.load(currentPlayer);
+      await reloadGameData(currentPlayer);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -623,7 +615,7 @@
           fleet_id: fleetDragOverId,
         });
       }
-      await gameStore.load(currentPlayer);
+      await reloadGameData(currentPlayer);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -646,7 +638,7 @@
     error = '';
     try {
       await api.combineShips({ currentPlayer, ship_ids: [shipDraggedId, targetShip.id] });
-      await gameStore.load(currentPlayer);
+      await reloadGameData(currentPlayer);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -695,7 +687,7 @@
     } finally {
       try {
         if (queued > 0) {
-          await gameStore.load(currentPlayer);
+          await reloadGameData(currentPlayer);
           onbuildcomplete?.();
         }
       } catch (e) {
@@ -756,7 +748,7 @@
     error = '';
     try {
       if (!(await submitWithTargetSelection(request, () => api.repeatQueueItem(request)))) return;
-      await gameStore.load(currentPlayer);
+      await reloadGameData(currentPlayer);
       onbuildcomplete?.();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -802,7 +794,7 @@
             await api.allocateCredits({ currentPlayer: playerId, queue_item_id: item.id });
           }
         } finally {
-          await gameStore.load(playerId);
+          await reloadGameData(playerId);
           onbuildcomplete?.();
         }
       },
@@ -828,32 +820,9 @@
     onChangeAllCancel?.();
   }
 
-  const starShipOutput = $derived(
-    ownedStarPlanets.reduce((sum, planet) => {
-      const liveSliders = livePlanetSliders[planet.id];
-      const shipResourcesPct = liveSliders?.shipResources ?? planet.shipResources ?? 0;
-      return sum + (shipResourcesPct / 100) * (planet.stats?.current_gdp ?? planet.industry ?? 0);
-    }, 0)
-  );
-
-  const tradeGoodsCount = $derived(starBuildQueue.filter((item) => item.is_trade_goods).length);
-
-  const ppBreakdown = $derived(
-    computePpBreakdown(starShipOutput, emergencyFundingPp, tradeGoodsCount)
-  );
-
-  const shipPp = $derived(ppBreakdown.shipPp);
-
-  const systemCreditsPerTurn = $derived(
-    Math.round(
-      (ppBreakdown.emergencyFundingPp + ppBreakdown.tradeGoodsPp) *
-        SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO
-    )
-  );
-
-  const starBuildQueueETA = $derived(
-    computeStarBuildQueueETA(starBuildQueue, shipPp, designsById, hullSizes, shipComponents)
-  );
+  const starShipOutput = $derived(productionView.starShipOutput);
+  const systemCreditsPerTurn = $derived(productionView.systemCreditsPerTurn);
+  const starBuildQueueETA = $derived(productionView.starBuildQueueETA);
 
   /** IDs of loaded regular in-system troop transports at this star that can load troops onto a ship. */
   function loadTroopsDonorIdsFor(targetShip: Ship): number[] {
@@ -1059,24 +1028,17 @@
           {designs}
           {selectedDesignId}
           setSelectedDesignId={(id: number | null) => (selectedDesignId = id)}
-          {starBuildQueue}
+          {productionView}
           {hullSizes}
           {shipComponents}
-          {ownedStarPlanets}
-          {livePlanetSliders}
           {stars}
-          {starId}
           {deploymentTargetStarId}
-          {emergencyFundingPp}
           {playerCredits}
           {warnShipWaste}
           {canRepeat}
           {hasTradeGoods}
           {loading}
           {creditsNeededForItem}
-          {starShipOutput}
-          {systemCreditsPerTurn}
-          {starBuildQueueETA}
           {handleBuildShip}
           {handleRepeatQueueItem}
           {handleBuildTradeGoods}

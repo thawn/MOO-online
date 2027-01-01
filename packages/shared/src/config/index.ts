@@ -1,6 +1,7 @@
 export * from './generatedConstants.js';
 export * from './userWritableColumns.js';
 export * from './shipComponents.js';
+export * from './shipCost.js';
 export * from './planetSizeClasses.js';
 export * from './galaxyScale.js';
 export * from './playerColors.js';

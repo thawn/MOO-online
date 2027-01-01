@@ -4,6 +4,7 @@ import {
   isPlayerBlockadedAtStar,
   designColonyBasePop,
   computeTechBonuses,
+  effectivePlayerStat,
 } from '@mooo/shared';
 import { recordExplorationForPlayer } from './exploration.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
@@ -57,8 +58,7 @@ export async function colonize(
 
   const playerTechs = await PlayerTechsRepo.getPlayerTechs(playerId);
   const techBonuses = computeTechBonuses(config.allTechs.filter((t) => playerTechs.includes(t.id)));
-  const effectiveColonyMult =
-    (player.colony_multiplier ?? 1) * (techBonuses['colony_multiplier'] ?? 1);
+  const effectiveColonyMult = effectivePlayerStat(player, 'colony_multiplier', techBonuses);
   const { pop: colonizePop, factories: colonizeFactories } = designColonyBasePop(
     componentConfigs,
     effectiveColonyMult

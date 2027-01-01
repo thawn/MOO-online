@@ -2,14 +2,20 @@ import { planetCompensationValue } from '@mooo/shared';
 import type { PlanetWithStats } from '@mooo/shared';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
 import {
-  evaluateAttackCampaign,
   getCampaignCreditIncome,
   type AttackCampaign,
+  type CampaignEvaluator,
 } from './attackCampaign.js';
 import {
   estimateOwnOffensiveFleetPower,
   estimateVisibleOffensiveFleetByOpponent,
-} from './scoring.js';
+} from './military.js';
+import { resolveStateView, type AiStateView } from './stateView.js';
+import {
+  isPlanningContext,
+  resolvePlanningContext,
+  type AiPlanningContext,
+} from './planningContext.js';
 import type { AiAttackCampaignState, AiGameState, AttackCampaignTarget } from './types.js';
 
 export interface CampaignWinnability {
@@ -25,34 +31,41 @@ export interface AttackCampaignUpdate {
   campaign: AiAttackCampaignState;
 }
 
-function knownPlanet(state: AiGameState, planetId: number): PlanetWithStats | undefined {
-  return (
-    state.planets[String(planetId)] ??
-    Object.values(state.exploredPlanets).find((planet) => planet.id === planetId)
-  );
+type LifecycleInput = AiGameState | AiStateView | AiPlanningContext;
+
+function viewOf(input: LifecycleInput): AiStateView {
+  return resolveStateView(input);
+}
+
+function knownPlanet(input: LifecycleInput, planetId: number): PlanetWithStats | undefined {
+  return viewOf(input).planetsById.get(planetId);
+}
+
+function stateOf(input: LifecycleInput): AiGameState {
+  return 'state' in input && 'planetsById' in input ? input.state : (input as AiGameState);
 }
 
 export function getCampaignAgainst(
-  state: AiGameState,
+  state: LifecycleInput,
   opponentId: number
 ): AiAttackCampaignState | undefined {
-  return state.attackCampaigns?.find((campaign) => campaign.opponentId === opponentId);
+  return stateOf(state).attackCampaigns?.find((campaign) => campaign.opponentId === opponentId);
 }
 
 export function getActiveCampaignAgainst(
-  state: AiGameState,
+  state: LifecycleInput,
   opponentId: number
 ): AiAttackCampaignState | undefined {
   const campaign = getCampaignAgainst(state, opponentId);
   return campaign?.status === 'active' ? campaign : undefined;
 }
 
-export function isCampaignAbandonedAgainst(state: AiGameState, opponentId: number): boolean {
+export function isCampaignAbandonedAgainst(state: LifecycleInput, opponentId: number): boolean {
   return getCampaignAgainst(state, opponentId)?.status === 'abandoned';
 }
 
 export function getRemainingCampaignTargets(
-  state: AiGameState,
+  state: LifecycleInput,
   campaign: AiAttackCampaignState
 ): AttackCampaignTarget[] {
   return campaign.targetPlanets.filter((target) => {
@@ -61,7 +74,7 @@ export function getRemainingCampaignTargets(
   });
 }
 
-export function isOpponentStronger(state: AiGameState, opponentId: number): boolean {
+export function isOpponentStronger(state: LifecycleInput, opponentId: number): boolean {
   const ownFleet = estimateOwnOffensiveFleetPower(state);
   const enemyFleet = estimateVisibleOffensiveFleetByOpponent(state).get(opponentId) ?? 0;
   return enemyFleet > ownFleet;
@@ -73,20 +86,22 @@ export function isOpponentStronger(state: AiGameState, opponentId: number): bool
  * original objective while it can still win it.
  */
 export function evaluateCampaignCanWin(
-  state: AiGameState,
+  input: LifecycleInput,
   opponentId: number,
   targetPlanetIds: number[],
-  config: AiConfig = DEFAULT_AI_CONFIG
+  config: AiConfig = DEFAULT_AI_CONFIG,
+  evaluator?: CampaignEvaluator
 ): CampaignWinnability {
   const uniqueIds = [...new Set(targetPlanetIds)];
-  const evaluation = evaluateAttackCampaign(state, opponentId, config, {
+  const context = resolvePlanningContext(input, config);
+  const evaluation = (evaluator ?? context.evaluateCampaign)(opponentId, {
     targetPlanetIds: new Set(uniqueIds),
     requireProfit: false,
   });
   const selectedIds = new Set(evaluation.targetPlanetIds);
   const missingTargetIds = uniqueIds.filter((id) => !selectedIds.has(id));
   const feasible = missingTargetIds.length === 0;
-  const opponentStronger = isOpponentStronger(state, opponentId);
+  const opponentStronger = isOpponentStronger(input, opponentId);
   return {
     canWin: feasible && !opponentStronger,
     opponentStronger,
@@ -101,16 +116,15 @@ function cloneTargets(targets: AttackCampaignTarget[]): AttackCampaignTarget[] {
 }
 
 function findExpansionCandidates(
-  state: AiGameState,
+  context: AiPlanningContext,
   opponentId: number,
   currentTargets: AttackCampaignTarget[],
   config: AiConfig
 ): AttackCampaignTarget[] {
+  const state = context.state;
   const currentIds = new Set(currentTargets.map((target) => target.planetId));
   const income = getCampaignCreditIncome(state);
-  const byId = new Map<number, PlanetWithStats>();
-  for (const planet of Object.values(state.planets)) byId.set(planet.id, planet);
-  for (const planet of Object.values(state.exploredPlanets)) byId.set(planet.id, planet);
+  const byId = context.planetsById;
 
   const candidates = [...byId.values()].filter(
     (planet) => planet.owner_id === opponentId && !currentIds.has(planet.id)
@@ -122,7 +136,7 @@ function findExpansionCandidates(
   );
 
   let accepted = cloneTargets(currentTargets);
-  let baseline = evaluateAttackCampaign(state, opponentId, config, {
+  let baseline = context.evaluateCampaign(opponentId, {
     targetPlanetIds: new Set(accepted.map((target) => target.planetId)),
     requireProfit: false,
   });
@@ -138,7 +152,7 @@ function findExpansionCandidates(
     };
     const probeTargets = [...accepted, candidateTarget];
     const probeIds = new Set(probeTargets.map((target) => target.planetId));
-    const combined = evaluateAttackCampaign(state, opponentId, config, {
+    const combined = context.evaluateCampaign(opponentId, {
       targetPlanetIds: probeIds,
       requireProfit: false,
     });
@@ -149,7 +163,7 @@ function findExpansionCandidates(
     const deltaCost = combined.totalCost - baseline.totalCost;
     if (deltaGain <= 0) continue;
     if (deltaGain <= deltaCost * (1 + margin)) continue;
-    if (isOpponentStronger(state, opponentId)) continue;
+    if (isOpponentStronger(context, opponentId)) continue;
 
     accepted = probeTargets;
     baseline = combined;
@@ -167,9 +181,13 @@ function findExpansionCandidates(
  * changed or needs persisting. The caller applies them to the DAO and state.
  */
 export function reconcileAttackCampaigns(
-  state: AiGameState,
-  config: AiConfig = DEFAULT_AI_CONFIG
+  input: LifecycleInput,
+  config: AiConfig = DEFAULT_AI_CONFIG,
+  existingContext?: AiPlanningContext
 ): AttackCampaignUpdate[] {
+  const state = stateOf(input);
+  const context =
+    existingContext ?? (isPlanningContext(input) ? input : resolvePlanningContext(state, config));
   const updates: AttackCampaignUpdate[] = [];
   for (const campaign of state.attackCampaigns ?? []) {
     const dip = state.diplomaticStates?.find((d) => d.opponentId === campaign.opponentId);
@@ -204,7 +222,7 @@ export function reconcileAttackCampaigns(
     let capturedInitialTargets = campaign.capturedInitialTargets;
     const beforeRemaining = remaining;
     remaining = remaining.filter((target) => {
-      const planet = knownPlanet(state, target.planetId);
+      const planet = knownPlanet(context, target.planetId);
       if (planet?.owner_id === campaign.opponentId) return true;
       if (target.origin === 'initial' && planet?.owner_id === state.player.id) {
         capturedInitialTargets++;
@@ -229,13 +247,19 @@ export function reconcileAttackCampaigns(
     }
 
     const existingIds = remaining.map((target) => target.planetId);
-    const baseWinnability = evaluateCampaignCanWin(state, campaign.opponentId, existingIds, config);
+    const baseWinnability = evaluateCampaignCanWin(
+      context,
+      campaign.opponentId,
+      existingIds,
+      config,
+      context.evaluateCampaign
+    );
     let unwinnableTurns = campaign.unwinnableTurns;
 
     // Expansion is only available after the first initial objective was
     // captured and while the remaining campaign can still be won.
     if (capturedInitialTargets > 0 && baseWinnability.canWin) {
-      const added = findExpansionCandidates(state, campaign.opponentId, remaining, config);
+      const added = findExpansionCandidates(context, campaign.opponentId, remaining, config);
       if (added.length > 0) {
         remaining = [...remaining, ...added];
       }
@@ -263,10 +287,11 @@ export function reconcileAttackCampaigns(
       if (expansionTargets.length > 0) {
         remaining = remaining.filter((target) => target.origin !== 'expansion');
         const baseOriginal = evaluateCampaignCanWin(
-          state,
+          context,
           campaign.opponentId,
           remaining.map((target) => target.planetId),
-          config
+          config,
+          context.evaluateCampaign
         );
         if (baseOriginal.canWin || remaining.length === 0) {
           unwinnableTurns = 0;

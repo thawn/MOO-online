@@ -3,58 +3,27 @@
 import numpy as np
 from typing import Dict, Any, Tuple
 
-from .config import MAX_PLANETS, SLIDER_KEYS
-
-# Fallback ordering matching schema.sql. Actual ordering is taken from the
-# game config forwarded in the state when available.
-DEFAULT_ENV_ORDER = [
-    'radiated', 'toxic', 'inferno', 'dead', 'tundra', 'barren', 'minimal',
-    'desert', 'steppe', 'arid', 'ocean', 'terran', 'gaia',
-]
-DEFAULT_SIZE_ORDER = ['tiny', 'small', 'medium', 'large', 'huge']
-DEFAULT_SPECIAL_ORDER = ['none', 'ultra-poor', 'poor', 'rich', 'ultra-rich',
-                         'inspiring', 'orion', 'hostile', 'fertile', 'gaia']
-
-FOCUS_MAP = {key: i for i, key in enumerate(SLIDER_KEYS)}
-FOCUS_DIM = len(FOCUS_MAP)
-
-ENV_DIM = len(DEFAULT_ENV_ORDER)
-SIZE_DIM = len(DEFAULT_SIZE_ORDER)
-SPECIAL_DIM = len(DEFAULT_SPECIAL_ORDER)
-
-# Planet feature vector dimension:
-# [5 sliders, 12 derived metrics, env one-hot, size one-hot,
-#  special bits, focus one-hot, owned]
-PLANET_FEAT_BASE = 18
-PLAYER_FEAT_DIM = 21
-ENEMY_FEAT_DIM = 3
-PLANET_FEAT_DIM = (
-    PLANET_FEAT_BASE
-    + ENV_DIM
-    + SIZE_DIM
-    + SPECIAL_DIM
-    + FOCUS_DIM
+from .config import MAX_PLANETS, PLANET_ENVIRONMENTS, PLANET_SIZES, PLANET_SPECIALS
+from .observation import (
+    ENV_DIM,
+    ENEMY_FEAT_DIM,
+    FOCUS_MAP,
+    FOCUS_DIM,
+    PLANET_FEAT_DIM,
+    PLAYER_FEAT_DIM,
+    SIZE_DIM,
+    SPECIAL_DIM,
+    validate_config_ordering,
 )
 
-
-def _config_names(state: Dict, key: str, field: str, fallback: list) -> list:
-    rows = state.get(key, [])
-    if rows and isinstance(rows, list):
-        names = [row[field] for row in rows]
-    else:
-        names = list(fallback)
-    if len(names) != len(fallback):
-        raise ValueError(
-            f"Unexpected {key} length {len(names)}; expected {len(fallback)} "
-            f"to match feature dimension {PLANET_FEAT_DIM}"
-        )
-    return names
+# Backwards-compatible names; source of truth is observation_config.json.
+DEFAULT_ENV_ORDER = list(PLANET_ENVIRONMENTS)
+DEFAULT_SIZE_ORDER = list(PLANET_SIZES)
+DEFAULT_SPECIAL_ORDER = list(PLANET_SPECIALS)
 
 
 def _encoding_maps(state: Dict) -> Tuple[Dict[str, int], Dict[str, int], list]:
-    env_order = _config_names(state, 'planetEnvironments', 'environment', DEFAULT_ENV_ORDER)
-    size_order = _config_names(state, 'planetSizes', 'size', DEFAULT_SIZE_ORDER)
-    special_order = _config_names(state, 'planetSpecials', 'special', DEFAULT_SPECIAL_ORDER)
+    env_order, size_order, special_order = validate_config_ordering(state)
     return (
         {name: i for i, name in enumerate(env_order)},
         {name: i for i, name in enumerate(size_order)},

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { PlanetWithStats, Player, Ship, ShipComponent, ShipHullSize } from '@mooo/shared';
+import { makePlayer } from './fixtures.js';
+import type { PlanetWithStats, Ship, ShipComponent, ShipHullSize } from '@mooo/shared';
 import { computeShipCost, standingValueOfPp } from '@mooo/shared';
 import { evaluateAttackCampaign } from '../attackCampaign.js';
+import { createPlanningContext } from '../planningContext.js';
 import { evaluateCampaignCanWin, reconcileAttackCampaigns } from '../attackCampaignLifecycle.js';
 import {
   getActiveCampaignNeeds,
@@ -13,52 +15,20 @@ import { getBuildActions } from '../ship/build.js';
 import { DEFAULT_AI_CONFIG } from '../config.js';
 import type { AiGameState } from '../types.js';
 
-const PLAYER: Player = {
-  id: 1,
+const PLAYER = makePlayer({
   diplomacy_enabled: 1,
-  name: 'AI Player',
-  color: '#abcdef',
-  species: 'Human',
-  homeworld_name: 'Earth',
-  optimal_env: 'terran',
-  gdp: 1,
-  research: 1,
-  research_per_capita: 1,
-  research_chance: 0.1,
-  industry_per_capita: 10,
-  pop_growth: 0.07,
-  waste: 1,
-  additional_pop_cost: 200,
-  industry_cost: 10,
-  waste_cost: 0.5,
   defense_cost: 500,
-  detection_range: 0.05,
-  ship_detection_range: 0.01,
   ftl_speed: 0.0125,
   max_ship_range: 1,
-  empire_focus: 'shipResources',
-  can_redirect_ships: 0,
-  can_intercept: 0,
-  warp_field_disruptor: 0,
-  deep_warp_bubble: 0,
   colonizable_env: ['terran'],
-  terraform_level: 0,
-  research_points: 0,
-  colony_multiplier: 1,
   surrender_chance: 0.2,
   xeno_friendliness: 1,
   turn: 15,
-  status: 'active',
   troop_attack: 1,
-  troop_factor: 0.5,
-  troop_regeneration: 0.1,
   credits: 1000,
   credits_per_gdp: 0.2,
-  trade_revenue_base: 0.5,
   aggression_factor: 1,
-  war_threshold_pp: 1000,
-  ai_difficulty: 'medium',
-};
+});
 
 const HULLS: ShipHullSize[] = [
   { name: 'tiny', slots: 2, base_cost: 50, base_hp: 10 },
@@ -214,16 +184,45 @@ function state(overrides: Partial<AiGameState> = {}): AiGameState {
         defense: 20,
         planetology: 20,
         propulsion: 20,
+        sociology: 20,
         focus: 'industry',
         lockedCategories: '',
       },
-      progress: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-      currentLevels: { industry: 0, research: 0, defense: 0, planetology: 0, propulsion: 0 },
-      maxLevels: { industry: 1, research: 1, defense: 1, planetology: 1, propulsion: 1 },
+      progress: {
+        industry: 0,
+        research: 0,
+        defense: 0,
+        planetology: 0,
+        propulsion: 0,
+        sociology: 0,
+      },
+      currentLevels: {
+        industry: 0,
+        research: 0,
+        defense: 0,
+        planetology: 0,
+        propulsion: 0,
+        sociology: 0,
+      },
+      maxLevels: {
+        industry: 1,
+        research: 1,
+        defense: 1,
+        planetology: 1,
+        propulsion: 1,
+        sociology: 1,
+      },
       researchedTechIds: [],
       researchedTechNames: [],
       visibleTechs: [],
-      categoryTechs: { industry: [], research: [], defense: [], planetology: [], propulsion: [] },
+      categoryTechs: {
+        industry: [],
+        research: [],
+        defense: [],
+        planetology: [],
+        propulsion: [],
+        sociology: [],
+      },
       completedTechs: [],
     },
     shipDesigns: [
@@ -603,5 +602,15 @@ describe('attack campaign lifecycle', () => {
     });
     const builds = getBuildActions(s, DEFAULT_AI_CONFIG).filter((a) => a.type === 'buildShip');
     expect(builds.some((a) => a.designId === 2)).toBe(true);
+  });
+});
+
+describe('planning context', () => {
+  it('evaluates all campaigns once and shares the cached results', () => {
+    const context = createPlanningContext(state());
+    expect(context.campaigns.has(2)).toBe(true);
+    const first = context.campaigns.get(2);
+    const second = context.evaluateCampaign(2);
+    expect(second).toBe(first);
   });
 });

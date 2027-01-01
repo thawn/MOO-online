@@ -1,9 +1,9 @@
 <script lang="ts">
   // ── Imports ──────────────────────────────────────────────────────────────────
-  import { onMount, untrack, tick } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { flushSync } from 'svelte';
   import {
-    gameStore,
+    gameState,
     stars,
     ownedPlanets,
     exploredPlanets,
@@ -16,24 +16,31 @@
     gameOver,
     victoryType,
     winner,
-    currentPlayerId,
-    selectPlanet,
-    getSelectedPlanetForStar,
-    queueStarUpdate,
-    queuePlanetUpdate,
-    pendingPlanetUpdates,
-    replayStore,
     ownShips,
     turn,
     detectedShips,
     spottedShips,
     fleets,
     diplomaticStates as diplomaticStatesStore,
-    tradeIncomeByPlanet,
     treatyBreakEvents as treatyBreakEventsStore,
     pendingTreatyOffers as pendingTreatyOffersStore,
     treatyOfferResolution as treatyOfferResolutionStore,
-  } from './stores/gameStore.js';
+  } from './stores/gameState.js';
+  import { activePlayerId, currentPlayerId } from './stores/sessionState.js';
+  import {
+    queueStarUpdate,
+    queuePlanetUpdate,
+    pendingPlanetUpdates,
+  } from './stores/pendingInput.js';
+  import { selectPlanet, markBattleRead, setLocalBattles } from './stores/localViewState.js';
+  import { replayStore } from './stores/replayState.js';
+  import {
+    loadGame,
+    newGalaxy,
+    resolveTreatyOffer,
+    reloadGameData,
+  } from './lib/app/gameController.js';
+  import { startReplay, deactivateReplay } from './lib/app/replayController.js';
   import { activeShipMove, clearShipMove } from './stores/shipMoveState.js';
   import GameMap from './lib/GameMap.svelte';
   import DetectedShipWrapper from './lib/DetectedShipWrapper.svelte';
@@ -68,37 +75,19 @@
     computeReachableStarIdsForPlayer,
     computeNearestOwnedDistStr,
   } from './lib/starSystem.js';
-  import {
-    computeColonyShipAtStar,
-    computeColonyPodShipsAtStar,
-    computeTroopPodShipsAtStar,
-    computeEnemyCombatPlanetIds,
-    computePlayerColors,
-  } from './lib/lookups.js';
-  import {
-    computeCreditsIncomePerTurn,
-    computeTradeGoodsIncome,
-    computeEmergencyFundingPpByStarMap,
-    computeLiveResearchBreakdown,
-    computeIsColonizable,
-  } from './lib/economy.js';
-  import { computeInterceptTargets, computeSelectedTroopCountFn } from './lib/combat.js';
-  import {
-    buildEffectivePlanetAllocations,
-    governedPlanetIdsFromAllocations,
-    slidersMapFromAllocations,
-  } from './lib/effectiveAllocations.js';
+  import { computePlayerColors } from './lib/lookups.js';
+  import { buildGameViewContext } from './lib/viewModel/gameContext.js';
+  import { selectFinanceView } from './lib/viewModel/finance.js';
+  import { selectResearchView } from './lib/viewModel/research.js';
+  import { selectSelectionView } from './lib/viewModel/selection.js';
+  import { selectInterceptTargets, selectSelectedTroopCount } from './lib/viewModel/fleet.js';
   import * as movementActions from './lib/app/movementActions.js';
   import * as wasteActions from './lib/app/wasteActions.js';
   import * as navActions from './lib/app/navActions.js';
   import * as colonizationActions from './lib/app/colonizationActions.js';
+  import { createAppSession } from './lib/app/session.js';
   import { ensureDifficultySelectionsLogic, ensureSpeciesSelectionsLogic } from './lib/settings.js';
-  import {
-    computeFleetTroops,
-    designHasFTL,
-    estimateEtaTurns,
-    parseReplayFile,
-  } from '@mooo/shared';
+  import { designHasFTL, estimateEtaTurns, parseReplayFile } from '@mooo/shared';
   import type {
     PlanetWithStats,
     Ship,
@@ -182,7 +171,7 @@
     })()
   );
   let selectedSpecies = $state<string[]>([]);
-  let selectedDifficulties = $state<string[]>([]);
+  let selectedDifficulties = $state<import('@mooo/shared').PlayerControlOption[]>([]);
 
   // Ship movement & deployment
   const movingShipId = $derived($activeShipMove?.shipId ?? null);
@@ -293,7 +282,7 @@
     resolvingTreatyOffer = true;
     error = '';
     try {
-      await gameStore.resolveTreatyOffer($currentPlayerId, offerId, action, counter);
+      await resolveTreatyOffer($currentPlayerId, offerId, action, counter);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -336,7 +325,8 @@
       ownedStarIds,
       maxRange,
       $detectedShips,
-      $currentPlayerId
+      $activePlayerId,
+      $gameConfig.shipComponents
     );
   });
 
@@ -355,190 +345,36 @@
     selectedPlanetId !== null ? (starPlanets.find((p) => p.id === selectedPlanetId) ?? null) : null
   );
 
-  /**
-   * The first own colony ship present at the selected star (or null).
-   * Used to show the Colonize button on unowned planets.
-   */
-  const colonyShipAtStar = $derived(
-    computeColonyShipAtStar(selectedStar, $ownedPlanets, $exploredPlanets, $ownShips)
-  );
-
-  /** Whether the selected planet's environment is colonizable by the current player */
-  const isColonizable = $derived(computeIsColonizable(selectedPlanet, $currentPlayerData));
-
-  /** Colony pod ships at the selected star owned by the current player. */
-  const colonyPodShipsAtStar = $derived(
-    computeColonyPodShipsAtStar(
-      selectedStar,
-      $ownedPlanets,
-      $exploredPlanets,
-      $ownShips,
-      $gameConfig.shipDesigns,
-      $gameConfig.shipComponents
-    )
-  );
-
-  /** Troop pod ships at the selected star owned by the current player. */
-  const troopPodShipsAtStar = $derived(
-    computeTroopPodShipsAtStar(
-      selectedStar,
-      $ownedPlanets,
-      $exploredPlanets,
-      $ownShips,
-      $gameConfig.shipDesigns
-    )
-  );
-
-  /** Troop ships already orbiting the currently selected planet. */
-  const troopPodShipsOnSelectedPlanet = $derived(
-    (() => {
-      if (selectedPlanet === null || troopPodShipsAtStar.length === 0) return [];
-      return troopPodShipsAtStar.filter(
-        (s) =>
-          s.location_type === 'planet' &&
-          s.location_id === selectedPlanet.id &&
-          (s.troops == null || s.troops > 0)
-      );
-    })()
-  );
-
-  /** Troop ships at the star but not yet orbiting any planet. */
-  const troopPodShipsNotOnSelectedPlanet = $derived(
-    (() => {
-      if (selectedPlanet === null) return [];
-      return troopPodShipsAtStar.filter(
-        (s) => s.location_type !== 'planet' && (s.troops == null || s.troops > 0)
-      );
-    })()
-  );
-
-  /** Total troop count across all troop pod ships at the selected star. */
-  const selectedStarTroopCount = $derived(
-    computeFleetTroops(troopPodShipsAtStar, $gameConfig.shipComponents)
-  );
-
-  /** Set of planet IDs whose star systems contain opponent combat ships (blocks invasion). */
-  const enemyCombatPlanetIds = $derived(
-    computeEnemyCombatPlanetIds(
-      $ownedPlanets,
-      $exploredPlanets,
-      $detectedShips,
-      $gameConfig.shipComponents,
-      $ownShips,
-      $currentPlayerId,
-      $diplomaticStatesStore
-    )
-  );
-
-  /** Enemy ships in transit that are detected AND within the interceptor's detection range. */
-  const interceptTargets = $derived.by(() => {
-    return computeInterceptTargets(
-      interceptingShipId,
-      $ownShips,
-      $detectedShips,
-      $fleets,
-      $stars,
-      $currentPlayerId,
-      $currentPlayerData?.detection_range ?? 0,
-      $currentPlayerData?.ship_detection_range ?? 0
-    );
-  });
-
-  // Effective allocation derived
-  const effectivePlanetAllocations = $derived.by(() => {
-    if (!$currentPlayerData) return {};
-    return buildEffectivePlanetAllocations({
-      planets: $ownedPlanets,
-      stars: $stars,
-      player: $currentPlayerData,
-      planetSpecials: $gameConfig.planetSpecials,
-      planetEnvironments: $gameConfig.planetEnvironments,
-      planetSizes: $gameConfig.planetSizes,
-      techBonuses: $gameConfig.techBonuses,
+  const viewContext = $derived(
+    buildGameViewContext({
+      game: $gameState,
+      playerId: $activePlayerId,
       livePlanetSliders,
       pendingPlanetUpdates: $pendingPlanetUpdates,
-    });
-  });
-  const effectivePlanetSliders = $derived(slidersMapFromAllocations(effectivePlanetAllocations));
-  const governedPlanetIds = $derived(governedPlanetIdsFromAllocations(effectivePlanetAllocations));
-  const effectiveOwnedPlanets = $derived(
-    $ownedPlanets.map((planet) => {
-      const allocation = effectivePlanetAllocations[planet.id];
-      return allocation ? { ...planet, ...allocation.sliders, focus: allocation.focus } : planet;
     })
   );
 
-  // Economy derived
-  const allPlanetsForEconomy = $derived([...effectiveOwnedPlanets, ...$exploredPlanets]);
+  const selectionView = $derived(selectSelectionView(viewContext, selectedStar, selectedPlanet));
+  const colonyShipAtStar = $derived(selectionView.colonyShipAtStar);
+  const isColonizable = $derived(selectionView.isColonizable);
+  const colonyPodShipsAtStar = $derived(selectionView.colonyPodShipsAtStar);
+  const troopPodShipsAtStar = $derived(selectionView.troopPodShipsAtStar);
+  const troopPodShipsOnSelectedPlanet = $derived(selectionView.troopPodShipsOnSelectedPlanet);
+  const troopPodShipsNotOnSelectedPlanet = $derived(selectionView.troopPodShipsNotOnSelectedPlanet);
+  const selectedStarTroopCount = $derived(selectionView.selectedStarTroopCount);
+  const enemyCombatPlanetIds = $derived(selectionView.enemyCombatPlanetIds);
 
-  const tradeIncomePerTurn = $derived(
-    Object.values($tradeIncomeByPlanet).reduce((sum, income) => sum + income, 0)
-  );
+  const interceptTargets = $derived(selectInterceptTargets(viewContext, interceptingShipId));
 
-  const creditsIncomePerTurn = $derived(
-    computeCreditsIncomePerTurn(
-      $currentPlayerData,
-      effectiveOwnedPlanets,
-      allPlanetsForEconomy,
-      $ownShips,
-      $gameConfig.planetSpecials,
-      $gameConfig.hullSizes,
-      $gameConfig.shipComponents,
-      $researchState
-    ) + tradeIncomePerTurn
-  );
+  const effectivePlanetAllocations = $derived(viewContext.allocations);
 
-  /** Per-star PP consumed by emergency funding (from shared, matches server logic). */
-  const emergencyFundingPpByStar = $derived(
-    computeEmergencyFundingPpByStarMap(
-      $currentPlayerData,
-      creditsIncomePerTurn,
-      effectiveOwnedPlanets,
-      $gameConfig.planetSpecials,
-      $researchState
-    )
-  );
+  const financeView = $derived(selectFinanceView(viewContext));
+  const tradeIncomePerTurn = $derived(financeView.totalTradeIncome);
+  const creditsIncomePerTurn = $derived(financeView.creditsIncomePerTurn);
+  const emergencyFundingPpByStar = $derived(financeView.emergencyFundingPpByStar);
+  const effectiveCreditsIncome = $derived(financeView.effectiveCreditsIncome);
 
-  /** Credits per turn from trade goods across owned stars. */
-  const tradeGoodsIncomePerTurn = $derived(
-    computeTradeGoodsIncome(
-      $currentPlayerData,
-      effectiveOwnedPlanets,
-      $ownShips,
-      $gameConfig.shipBuildQueues,
-      $gameConfig.planetSpecials,
-      $gameConfig.hullSizes,
-      $gameConfig.shipComponents,
-      $researchState,
-      emergencyFundingPpByStar
-    )
-  );
-
-  /** Net income accounting for active tribute payments where we are the payer, including trade goods. */
-  const effectiveCreditsIncome = $derived.by(() => {
-    const tributeOutgoing = $diplomaticStatesStore
-      .filter(
-        (d: import('@mooo/shared').DiplomaticState) =>
-          d.activeTribute?.payerId === $currentPlayerData?.id
-      )
-      .reduce(
-        (sum: number, d: import('@mooo/shared').DiplomaticState) =>
-          sum + (d.activeTribute?.amountPerTurn ?? 0),
-        0
-      );
-    return creditsIncomePerTurn + tradeGoodsIncomePerTurn - tributeOutgoing;
-  });
-
-  /** Live research output incorporating manual and governor allocations */
-  const liveResearchBreakdown = $derived(
-    computeLiveResearchBreakdown(
-      $currentPlayerData,
-      $ownedPlanets,
-      effectivePlanetSliders,
-      $gameConfig.planetSpecials,
-      $researchState
-    )
-  );
+  const liveResearchBreakdown = $derived(selectResearchView(viewContext));
   const liveResearchPerTurn = $derived(liveResearchBreakdown.total);
 
   /** Map player id -> empire color */
@@ -546,196 +382,153 @@
 
   // ── Session Object ───────────────────────────────────────────────────────────
 
-  const session = {
-    // Shared mutable UI state
-    get selectedStar() {
-      return selectedStar;
+  const session = createAppSession(
+    {
+      get selectedStar() {
+        return selectedStar;
+      },
+      set selectedStar(v) {
+        selectedStar = v;
+      },
+      get selectedPlanetId() {
+        return selectedPlanetId;
+      },
+      set selectedPlanetId(v) {
+        selectedPlanetId = v;
+      },
+      get sidebarEl() {
+        return sidebarEl;
+      },
+      set sidebarEl(v) {
+        sidebarEl = v;
+      },
+      get systemFocusSaving() {
+        return systemFocusSaving;
+      },
+      set systemFocusSaving(v) {
+        systemFocusSaving = v;
+      },
+      get empireFocusSaving() {
+        return empireFocusSaving;
+      },
+      set empireFocusSaving(v) {
+        empireFocusSaving = v;
+      },
+      get deploymentSourceStarId() {
+        return deploymentSourceStarId;
+      },
+      set deploymentSourceStarId(v) {
+        deploymentSourceStarId = v;
+      },
+      get changeAllForStarId() {
+        return changeAllForStarId;
+      },
+      set changeAllForStarId(v) {
+        changeAllForStarId = v;
+      },
+      get hoverDestStar() {
+        return hoverDestStar;
+      },
+      set hoverDestStar(v) {
+        hoverDestStar = v;
+      },
+      get activeTab() {
+        return activeTab;
+      },
+      set activeTab(v) {
+        activeTab = v;
+        if (v === 'map') showPlanetList = false;
+      },
+      get shipPickerMenu() {
+        return shipPickerMenu;
+      },
+      set shipPickerMenu(v) {
+        shipPickerMenu = v;
+      },
+      get interceptingShipId() {
+        return interceptingShipId;
+      },
+      set interceptingShipId(v) {
+        interceptingShipId = v;
+      },
+      get interceptTargetShipId() {
+        return interceptTargetShipId;
+      },
+      set interceptTargetShipId(v) {
+        interceptTargetShipId = v;
+      },
+      get loading() {
+        return loading;
+      },
+      set loading(v) {
+        loading = v;
+      },
+      get error() {
+        return error;
+      },
+      set error(v) {
+        error = v;
+      },
+      get wasteWarnings() {
+        return wasteWarnings;
+      },
+      set wasteWarnings(v) {
+        wasteWarnings = v;
+      },
+      get wasteModalOpen() {
+        return wasteModalOpen;
+      },
+      set wasteModalOpen(v) {
+        wasteModalOpen = v;
+      },
+      get wasteHighlightCat() {
+        return wasteHighlightCat;
+      },
+      set wasteHighlightCat(v) {
+        wasteHighlightCat = v;
+      },
+      get livePlanetSliders() {
+        return livePlanetSliders;
+      },
+      set livePlanetSliders(v) {
+        livePlanetSliders = v;
+      },
+      get researchOpen() {
+        return researchOpen;
+      },
+      set researchOpen(v) {
+        researchOpen = v;
+      },
+      get landPodCounts() {
+        return landPodCounts;
+      },
+      set landPodCounts(v) {
+        landPodCounts = v;
+      },
+      get invadeCounts() {
+        return invadeCounts;
+      },
+      set invadeCounts(v) {
+        invadeCounts = v;
+      },
+      get settingsAutoFixEcology() {
+        return settingsAutoFixEcology;
+      },
     },
-    set selectedStar(v) {
-      selectedStar = v;
+    {
+      get context() {
+        return viewContext;
+      },
+      get selection() {
+        return selectionView;
+      },
     },
-    get selectedPlanetId() {
-      return selectedPlanetId;
-    },
-    set selectedPlanetId(v) {
-      selectedPlanetId = v;
-    },
-    get sidebarEl() {
-      return sidebarEl;
-    },
-    set sidebarEl(v) {
-      sidebarEl = v;
-    },
-    get systemFocusSaving() {
-      return systemFocusSaving;
-    },
-    set systemFocusSaving(v) {
-      systemFocusSaving = v;
-    },
-    get empireFocusSaving() {
-      return empireFocusSaving;
-    },
-    set empireFocusSaving(v) {
-      empireFocusSaving = v;
-    },
-    get deploymentSourceStarId() {
-      return deploymentSourceStarId;
-    },
-    set deploymentSourceStarId(v) {
-      deploymentSourceStarId = v;
-    },
-    get changeAllForStarId() {
-      return changeAllForStarId;
-    },
-    set changeAllForStarId(v) {
-      changeAllForStarId = v;
-    },
-    get hoverDestStar() {
-      return hoverDestStar;
-    },
-    set hoverDestStar(v) {
-      hoverDestStar = v;
-    },
-    get activeTab() {
-      return activeTab;
-    },
-    set activeTab(v) {
-      activeTab = v;
-      if (v === 'map') showPlanetList = false;
-    },
-    get shipPickerMenu() {
-      return shipPickerMenu;
-    },
-    set shipPickerMenu(v) {
-      shipPickerMenu = v;
-    },
-    get interceptingShipId() {
-      return interceptingShipId;
-    },
-    set interceptingShipId(v) {
-      interceptingShipId = v;
-    },
-    get interceptTargetShipId() {
-      return interceptTargetShipId;
-    },
-    set interceptTargetShipId(v) {
-      interceptTargetShipId = v;
-    },
-    get loading() {
-      return loading;
-    },
-    set loading(v) {
-      loading = v;
-    },
-    get error() {
-      return error;
-    },
-    set error(v) {
-      error = v;
-    },
-    get wasteWarnings() {
-      return wasteWarnings;
-    },
-    set wasteWarnings(v) {
-      wasteWarnings = v;
-    },
-    get wasteModalOpen() {
-      return wasteModalOpen;
-    },
-    set wasteModalOpen(v) {
-      wasteModalOpen = v;
-    },
-    get wasteHighlightCat() {
-      return wasteHighlightCat;
-    },
-    set wasteHighlightCat(v) {
-      wasteHighlightCat = v;
-    },
-    get livePlanetSliders() {
-      return livePlanetSliders;
-    },
-    set livePlanetSliders(v) {
-      livePlanetSliders = v;
-    },
-    get planetAllocations() {
-      return effectivePlanetAllocations;
-    },
-    get governedPlanetIds() {
-      return governedPlanetIds;
-    },
-    get researchOpen() {
-      return researchOpen;
-    },
-    set researchOpen(v) {
-      researchOpen = v;
-    },
-    get landPodCounts() {
-      return landPodCounts;
-    },
-    set landPodCounts(v) {
-      landPodCounts = v;
-    },
-    get invadeCounts() {
-      return invadeCounts;
-    },
-    set invadeCounts(v) {
-      invadeCounts = v;
-    },
-    // Read-only store values
-    get settingsAutoFixEcology() {
-      return settingsAutoFixEcology;
-    },
-    get currentPlayerId() {
-      return $currentPlayerId;
-    },
-    get currentPlayerData() {
-      return $currentPlayerData;
-    },
-    get ownedPlanets() {
-      return $ownedPlanets;
-    },
-    get exploredPlanets() {
-      return $exploredPlanets;
-    },
-    get ownShips() {
-      return $ownShips;
-    },
-    get diplomaticStatesStore() {
-      return $diplomaticStatesStore;
-    },
-    get opponents() {
-      return $opponents;
-    },
-    get gameConfig() {
-      return $gameConfig;
-    },
-    get fleets() {
-      return $fleets ?? [];
-    },
-    get detectedShips() {
-      return $detectedShips;
-    },
-    get researchState() {
-      return $researchState;
-    },
-    get colonyPodShipsAtStar() {
-      return colonyPodShipsAtStar;
-    },
-    get troopPodShipsNotOnSelectedPlanet() {
-      return troopPodShipsNotOnSelectedPlanet;
-    },
-    // Shared actions / store methods
-    gameStoreLoad: gameStore.load,
-    gameStoreEndTurn: gameStore.endTurn,
-    queuePlanetUpdate,
-    selectPlanet,
-    getSelectedPlanetForStar,
-    sidebarScrollKeyPrefix,
-    handleSelectStar: (starId: number) => navActions.handleSelectStar(session, starId),
-    handleSelectPlanet: (planet: PlanetWithStats) => navActions.handleSelectPlanet(session, planet),
-    centerMapOnStar: (starId: number) => (mapCenterRequest = { starId }),
-    onOpenBattle: openBattle,
-  };
+    {
+      sidebarScrollKeyPrefix,
+      setMapCenter: (starId: number) => (mapCenterRequest = { starId }),
+      openBattle,
+    }
+  );
 
   // ── Derived (needs ctx) ────────────────────────────────────────────────────────────
 
@@ -743,7 +536,7 @@
   const shipWaste = $derived(wasteActions.shipWaste(session));
 
   const computedSelectedTroopCount = (planetId: number): number => {
-    return computeSelectedTroopCountFn(
+    return selectSelectedTroopCount(
       planetId,
       invadeCounts,
       troopPodShipsNotOnSelectedPlanet,
@@ -768,7 +561,7 @@
     const current = untrack(() => landPodCounts);
     const next: Record<number, number> = {};
     if (selectedStar !== null) {
-      const owned = starPlanets.filter((p) => p.owner_id === $currentPlayerId);
+      const owned = starPlanets.filter((p) => p.owner_id === $activePlayerId);
       for (const p of owned) {
         const existing = current[p.id] ?? 1;
         next[p.id] = Math.min(Math.max(1, existing), max > 0 ? max : 1);
@@ -845,7 +638,7 @@
 
   // Battle management
   function openBattle(battle: BattleReport) {
-    gameStore.markBattleRead(battle.dbRowId ?? 0);
+    markBattleRead(battle.dbRowId ?? 0);
     selectedBattle = battle;
     if ($battles.every((b) => b.read)) {
       battlesListOpen = false;
@@ -853,7 +646,7 @@
   }
 
   function openPartialBattle(battle: BattleReport) {
-    gameStore.markBattleRead(battle.dbRowId ?? 0);
+    markBattleRead(battle.dbRowId ?? 0);
     if ($battles.every((b) => b.read)) {
       closeBattlesList();
     }
@@ -919,12 +712,8 @@
     try {
       const text = await file.text();
       const snapshots = parseReplayFile(text);
-      // First load the game state, then activate replay
-      const firstPlayerId = snapshots[0]?.players?.[0]?.id ?? 1;
       settingsOpen = false;
-      await gameStore.loadSnapshot(snapshots[0], firstPlayerId);
-      currentPlayerId.set(firstPlayerId);
-      replayStore.loadSnapshots(snapshots);
+      await startReplay(snapshots, $currentPlayerId);
       navActions.selectHomeworld(session);
     } catch (err) {
       console.error('[replay] ERROR:', err);
@@ -972,7 +761,7 @@
     stars: number;
     players: number;
     speciesNames?: string[];
-    difficulties?: string[];
+    difficulties?: import('@mooo/shared').PlayerControlOption[];
     galaxyAge?: string;
     avgPlanets?: number;
     mode?: 'combat_arena' | 'advanced_empire';
@@ -986,7 +775,7 @@
       ensureDifficultySelections(params.players);
       const speciesNames = params.speciesNames ?? selectedSpecies.slice(0, params.players);
       const difficulties = params.difficulties ?? selectedDifficulties.slice(0, params.players);
-      await gameStore.newGalaxy(
+      await newGalaxy(
         params.stars,
         params.players,
         $currentPlayerId,
@@ -1088,7 +877,7 @@
     };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__reloadGameState = async (currentPlayer: number) => {
-      await gameStore.load(currentPlayer);
+      await loadGame(currentPlayer);
     };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__getDebugState = () => ({
@@ -1106,7 +895,7 @@
     (window as any).__debugBattles = () => $battles;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__updateBattlesForTest = (newBattles: any[]) => {
-      gameStore.updateBattles(newBattles as any);
+      setLocalBattles(newBattles as any);
     };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__openBattlesListForTest = () => {
@@ -1128,7 +917,7 @@
 
     loading = true;
     try {
-      await gameStore.load($currentPlayerId);
+      await loadGame($currentPlayerId);
       ensureSpeciesSelections($gameConfig.species, settingsNumPlayers);
       ensureDifficultySelections(settingsNumPlayers);
       navActions.selectHomeworld(session);
@@ -1138,7 +927,7 @@
       // Only auto-initialize for a clear not-found response, not for generic server errors.
       if (msg.includes('not found') || msg.includes('404')) {
         try {
-          await gameStore.newGalaxy(50, undefined, 1, undefined);
+          await newGalaxy(50, undefined, 1, undefined);
           navActions.selectHomeworld(session);
         } catch (e2) {
           error = e2 instanceof Error ? e2.message : String(e2);
@@ -1207,7 +996,7 @@
       winner={$winner}
       victoryType={$victoryType}
       turn={$turn}
-      currentPlayerId={$currentPlayerId}
+      currentPlayerId={$activePlayerId}
       onDismiss={() => (victoryDismissed = true)}
       onNewGalaxy={handleNewGalaxy}
     />
@@ -1262,7 +1051,7 @@
           <div class="map-content" class:content-hidden={!showPlanetList}>
             <PlanetsModal
               planets={[...$ownedPlanets, ...$exploredPlanets]}
-              currentPlayerId={$currentPlayerId}
+              currentPlayerId={$activePlayerId}
               currentPlayerData={$currentPlayerData}
               planetSpecials={$gameConfig.planetSpecials}
               planetEnvironments={$gameConfig.planetEnvironments}
@@ -1315,7 +1104,7 @@
           detectedShips={$detectedShips}
           diplomaticStates={$diplomaticStatesStore}
           fleets={$fleets}
-          currentPlayerId={$currentPlayerId}
+          currentPlayerId={$activePlayerId}
           currentPlayerData={$currentPlayerData}
           opponents={$opponents}
           {movingShipId}
@@ -1328,7 +1117,7 @@
           {playerColors}
           stars={$stars}
           gameConfig={$gameConfig}
-          livePlanetSliders={effectivePlanetSliders}
+          {viewContext}
           planetAllocations={effectivePlanetAllocations}
           {selectedShipId}
           {reachableStarIds}
@@ -1496,7 +1285,7 @@
             currentPlayer: $currentPlayerId,
             ship_ids: ships.map((s) => s.id),
           });
-          await gameStore.load($currentPlayerId);
+          await loadGame($currentPlayerId);
           movementActions.handleMoveStart(session, ships[0]);
         } catch (e) {
           error = e instanceof Error ? e.message : String(e);
@@ -1531,7 +1320,7 @@
       liveBaseResearchPerTurn={liveResearchBreakdown.base}
       liveJointResearchBonusPerTurn={liveResearchBreakdown.joint}
       researchChance={$currentPlayerData!.research_chance}
-      currentPlayer={$currentPlayerId!}
+      currentPlayer={$activePlayerId!}
       onClose={() => (researchOpen = false)}
       onOpenTechTree={(cat: TechCategory) => {
         techTreeCategory = cat;
@@ -1543,7 +1332,7 @@
   {#if techTreeCategory && researchOpen && $currentPlayerData}
     <TechTreeModal
       research={$researchState}
-      currentPlayer={$currentPlayerId!}
+      currentPlayer={$activePlayerId!}
       category={techTreeCategory}
       onClose={() => (techTreeCategory = null)}
     />
@@ -1560,36 +1349,23 @@
       shipDesigns={$gameConfig.shipDesigns}
       researchedTechIds={$researchState.researchedTechIds}
       researchedTechNames={$researchState.researchedTechNames}
-      currentPlayer={$currentPlayerId!}
+      currentPlayer={$activePlayerId!}
       onClose={() => (shipsListOpen = false)}
       onselectstar={(starId) => {
         navActions.handleSelectStar(session, starId);
         shipsListOpen = false;
       }}
       onScrap={() => {
-        gameStore.load($currentPlayerId!);
+        reloadGameData($currentPlayerId!);
       }}
       onDesignSaved={() => {
-        gameStore.load($currentPlayerId!);
+        reloadGameData($currentPlayerId!);
       }}
     />
   {/if}
 
   {#if financesOpen && $currentPlayerData}
-    <FinancesModal
-      ships={$ownShips}
-      stars={$stars}
-      planets={$ownedPlanets}
-      player={$currentPlayerData}
-      planetSpecials={$gameConfig.planetSpecials}
-      tradeIncomeByPlanet={$tradeIncomeByPlanet}
-      hullSizes={$gameConfig.hullSizes}
-      shipComponents={$gameConfig.allShipComponents}
-      currentPlayer={$currentPlayerId!}
-      techBonuses={$gameConfig.techBonuses}
-      shipBuildQueues={$gameConfig.shipBuildQueues}
-      onClose={() => (financesOpen = false)}
-    />
+    <FinancesModal {financeView} stars={$stars} onClose={() => (financesOpen = false)} />
   {/if}
 
   <!-- Replay file input (hidden, triggered via Settings modal) -->

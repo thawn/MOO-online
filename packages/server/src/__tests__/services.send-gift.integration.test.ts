@@ -1,22 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame, PlayersRepo, PlanetsRepo } from './integrationFixtures.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
+import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import type { FastifyInstance } from 'fastify';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -30,7 +19,6 @@ describe('POST /api/send_gift', () => {
   let app: Awaited<ReturnType<typeof setupApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await setupApp();
     await seedMinimalGame();
     await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 5000);
@@ -41,7 +29,6 @@ describe('POST /api/send_gift', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('transfers credits, updates standing, and creates no treaty', async () => {
@@ -177,5 +164,54 @@ describe('POST /api/send_gift', () => {
       },
     });
     expect(res.statusCode).toBe(403);
+  });
+
+  it("clears star deployment attack orders when a gifted planet is the giver's last at that star", async () => {
+    const stars = await StarsRepo.getAll();
+    const [extraStar] = await StarsRepo.insertMany([
+      {
+        type: 'yellow',
+        name: 'Frontier',
+        x: 0.5,
+        y: 0.5,
+        deployment_target_star_id: stars[1].id,
+        deployment_attack_targets: '2',
+        defend_only_owners: '',
+      },
+    ]);
+    await PlanetsRepo.insertMany([
+      {
+        star_id: extraStar.id,
+        name: 'Frontier Colony',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 1,
+        population: 2,
+        industry: 10,
+        troops: 0,
+      },
+    ]);
+    const colony = (await PlanetsRepo.getByOwner(1)).find(
+      (planet) => planet.name === 'Frontier Colony'
+    )!;
+    await StarsRepo.setPdAttackTargets(extraStar.id, 1, [2]);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/send_gift',
+      payload: {
+        currentPlayer: 1,
+        opponentId: 2,
+        sweeteners: { credits: 0, techIds: [], planetIds: [colony.id] },
+      },
+    });
+    expect(res.statusCode).toBe(200);
+
+    const starAfter = (await StarsRepo.getAll()).find((star) => star.id === extraStar.id)!;
+    expect(starAfter.deployment_target_star_id).toBeNull();
+    expect(starAfter.deployment_attack_targets).toBeNull();
+    expect(starAfter.pd_attack_targets ?? '').not.toContain('1');
   });
 });

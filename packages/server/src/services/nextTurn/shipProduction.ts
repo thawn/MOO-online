@@ -1,11 +1,16 @@
 import { PlanetsRepo } from '../../db/repositories/PlanetsRepo.js';
 import { ShipsRepo } from '../../db/repositories/ShipsRepo.js';
+import {
+  createCompletedShip,
+  type PlanetContribution,
+  type ResourceRule,
+} from './shipProductionResources.js';
 import { ShipBuildQueueRepo } from '../../db/repositories/ShipBuildQueueRepo.js';
 import { PlayersRepo } from '../../db/repositories/PlayersRepo.js';
 import {
-  calculatePlanetStats,
+  computePlanetShipOutput,
+  computeQueueItemProgress,
   calculateTroopCap,
-  computeShipHP,
   computeShipCost,
   designColonyShipPopDeduction,
   designTroopShipTroopDeduction,
@@ -14,18 +19,12 @@ import {
   computeTradeGoodsPP,
   advanceBuildQueue,
   applyShipRepairs,
-  SHIP_UPKEEP_CONFIG,
   COLONY_PRODUCTION_MIN_POP,
   parseAttackTargets,
   serializeAttackTargets,
+  effectivePlayerStat,
 } from '@mooo/shared';
-import type {
-  ShipBuildQueueItem,
-  Player,
-  ShipDesign,
-  ShipComponent,
-  ShipHullSize,
-} from '@mooo/shared';
+import type { ShipBuildQueueItem, Player, ShipDesign } from '@mooo/shared';
 import type { SharedConfig, PlayerTechData } from './types.js';
 import { loadStarPresence } from '../starPresence.js';
 
@@ -55,104 +54,6 @@ function computeInlineCompletedDesigns(
   return inline;
 }
 
-type PlanetContribution = {
-  id: number;
-  population: number;
-  troops: number;
-  contribution: number;
-};
-
-type ResourceRule = {
-  resource: 'population' | 'troops';
-  reserve: number;
-  required: (design: ShipDesign) => number;
-};
-
-async function deductShipResource(
-  planets: PlanetContribution[],
-  resource: 'population' | 'troops',
-  amount: number,
-  boughtFraction: number,
-  reserve: number = 0
-): Promise<void> {
-  if (amount <= 0) return;
-  const totalProduction = planets.reduce((sum, p) => sum + Math.max(0, p.contribution), 0);
-  const productionWeights = planets.map((p) => Math.max(0, p.contribution));
-  const equalWeights = planets.map(() => 1);
-  for (const [portion, weights] of [
-    [amount * (1 - boughtFraction), totalProduction > 0 ? productionWeights : equalWeights],
-    [amount * boughtFraction, equalWeights],
-  ] as const) {
-    let remaining = portion;
-    while (remaining > Number.EPSILON) {
-      const active = planets
-        .map((p, i) => (p[resource] - reserve > Number.EPSILON ? i : -1))
-        .filter((i) => i >= 0);
-      if (active.length === 0) break;
-      const totalWeight = active.reduce((sum, i) => sum + weights[i], 0);
-      const roundAmount = remaining;
-      let deductedThisRound = 0;
-      for (const i of active) {
-        const share =
-          roundAmount * (totalWeight > 0 ? weights[i] / totalWeight : 1 / active.length);
-        const available = Math.max(0, planets[i][resource] - reserve);
-        const deducted = Math.min(share, available);
-        if (deducted < Number.EPSILON) continue;
-        planets[i][resource] = Math.max(reserve, planets[i][resource] - deducted);
-        deductedThisRound += deducted;
-        await PlanetsRepo.updateColumn(planets[i].id, resource, planets[i][resource]);
-      }
-      if (deductedThisRound < Number.EPSILON) break;
-      remaining = Math.max(0, remaining - deductedThisRound);
-    }
-  }
-}
-
-/** Create a ship for a completed design and deduct its ship resources. */
-async function createCompletedShip(
-  design: ShipDesign,
-  player: Player,
-  star: { id: number },
-  componentConfigs: ShipComponent[],
-  hullConfigs: ShipHullSize[],
-  resourceRules: ResourceRule[],
-  dispatchTarget: number | null,
-  attackTargets: string | null,
-  planetContributions: PlanetContribution[],
-  boughtFraction: number
-): Promise<void> {
-  const hp = computeShipHP(design.hull_size, design.components, hullConfigs, componentConfigs);
-  await ShipsRepo.insert({
-    name: design.name,
-    owner_id: player.id,
-    design_id: design.id,
-    location_type: dispatchTarget == null ? 'star' : 'transit',
-    location_id: star.id,
-    dest_star_id: dispatchTarget,
-    transit_progress: 0,
-    origin_x: null,
-    origin_y: null,
-    hp,
-    max_hp: hp,
-    is_retreating: false,
-    dispatched_this_turn: dispatchTarget == null ? 0 : 1,
-    is_blockading: false,
-    fleet_id: null,
-    attack_targets: attackTargets,
-    troops: designTroopShipTroopDeduction(design, componentConfigs),
-  });
-
-  for (const rule of resourceRules) {
-    await deductShipResource(
-      planetContributions,
-      rule.resource,
-      rule.required(design),
-      boughtFraction,
-      rule.reserve
-    );
-  }
-}
-
 /**
  * Process ship build queues for all players: repairs, trade goods, queue advancement,
  * ship creation, population/troop deduction, deployment, repeat items.
@@ -179,13 +80,12 @@ export async function processShipProduction(
       const planetContributions: PlanetContribution[] = [];
       let totalShipOutput = 0;
       for (const planet of starPlanets) {
-        const stats = calculatePlanetStats(
+        const contribution = computePlanetShipOutput(
           planet,
           player,
           sharedConfig.planetSpecials,
           techBonusesProd
         );
-        const contribution = ((planet.shipResources ?? 0) / 100) * stats.current_gdp;
         totalShipOutput += contribution;
         planetContributions.push({
           id: planet.id,
@@ -262,29 +162,22 @@ export async function processShipProduction(
       const enriched = shipQueueAfterCredits.map((item) => {
         const design = item.design ?? sharedConfig.allDesignsById.get(item.design_id);
         if (!design) return item;
-        const totalCost =
-          item.total_cost ??
-          computeShipCost(
-            design.hull_size,
-            design.components,
-            sharedConfig.hullConfigs,
-            sharedConfig.componentConfigs
-          );
-        const boughtPoints = Math.min(
-          item.credits_allocated * SHIP_UPKEEP_CONFIG.CREDIT_TO_PP_RATIO,
-          Math.max(0, totalCost - item.production_points_invested)
+        const progress = computeQueueItemProgress(
+          item,
+          design,
+          sharedConfig.hullConfigs,
+          sharedConfig.componentConfigs
         );
-        boughtPointsByItem.set(item.id, boughtPoints);
+        boughtPointsByItem.set(item.id, progress.appliedCreditsPp);
         return {
           ...item,
           design,
-          production_points_invested: item.production_points_invested + boughtPoints,
-          total_cost: totalCost,
+          production_points_invested: item.production_points_invested + progress.appliedCreditsPp,
+          total_cost: progress.totalPp,
         };
       });
 
-      const effectiveColonyMult =
-        (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
+      const effectiveColonyMult = effectivePlayerStat(player, 'colony_multiplier', techBonusesProd);
       const resourceRules: ResourceRule[] = [
         {
           resource: 'population',

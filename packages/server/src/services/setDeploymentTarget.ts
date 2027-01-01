@@ -96,15 +96,13 @@ export async function changeAllDeploymentTargets(
   const orderResult = await resolveDeploymentOrder(playerId, targetStarId, targetOwnerIds);
   if (!orderResult.ok) return fail(orderResult.status, orderResult.message);
 
-  const candidates = allStars.filter((s) => s.deployment_target_star_id === fromStarId);
+  const ownedStars = await StarsRepo.getByPlanetOwner(playerId);
+  const candidates = ownedStars.filter((s) => s.deployment_target_star_id === fromStarId);
 
   if (candidates.length === 0) return fail(404, 'No stars deploy to this star');
 
   let updated = 0;
   for (const star of candidates) {
-    const planetsAtStar = await PlanetsRepo.getByStarId(star.id);
-    if (!planetsAtStar.find((p) => p.owner_id === playerId)) continue;
-
     if (star.id === targetStarId) continue;
 
     const affected = await StarsRepo.updateColumn(

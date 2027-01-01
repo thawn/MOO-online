@@ -15,6 +15,7 @@ import {
   computeShipHP,
   computeComponentsTroopCapacity,
   designTroopCapacity,
+  shipIsArmed,
 } from '../config/shipComponents.js';
 import { resolveGroundCombat } from './groundCombat.js';
 import { resolveLocationCombatWithDefense } from './planetaryDefense.js';
@@ -154,11 +155,12 @@ export interface ThreatEstimateInput {
   ownShipCount?: number;
   /** Distance at which enemy ship proximity threat reaches zero. Defaults to 20 map units. */
   proximityRange?: number;
+  /** Component configs for capability checks; falls back to legacy weapon-name matching. */
+  componentConfigs?: ShipComponent[];
 }
 
-function shipHasWeapon(ship: Ship): boolean {
-  const design = ship.design as { components: string[] } | undefined;
-  return design?.components.some((c) => c.includes('weapon')) ?? false;
+function shipHasWeapon(ship: Ship, componentConfigs?: ShipComponent[]): boolean {
+  return shipIsArmed(ship, componentConfigs);
 }
 
 /**
@@ -176,7 +178,7 @@ export function computeThreatLevel(input: ThreatEstimateInput): number {
   let level = 0;
   if (enemyCount > 0) {
     level = Math.min(1, enemyCount / 5);
-    if (detectedEnemyShips.some(shipHasWeapon)) {
+    if (detectedEnemyShips.some((ship) => shipHasWeapon(ship, input.componentConfigs))) {
       level = Math.min(1, level * 1.5);
     }
   }

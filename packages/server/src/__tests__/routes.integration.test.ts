@@ -7,21 +7,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createTestDb } from './testDb.js';
-
-// ----------------------------------------------------------------
-// Shared mutable pool — reassigned in beforeEach
-// ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
+import { getTestPool } from './testDb.js';
 
 // Mock generateGalaxy so it doesn't call sharp or need a PNG file.
 // Instead it seeds the DB through the repos directly.
@@ -47,13 +33,11 @@ import {
 
 describe('GET /api/health', () => {
   it('returns { status: ok }', async () => {
-    currentPool = createTestDb();
     const app = await buildMinimalApp();
     const res = await app.inject({ method: 'GET', url: '/api/health' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ status: 'ok' });
     await app.close();
-    currentPool.close();
   });
 });
 
@@ -65,7 +49,6 @@ describe('POST /api/get_player_game_data', () => {
   let app: Awaited<ReturnType<typeof buildMinimalApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildMinimalApp();
     await seedSinglePlayer();
   });
@@ -146,7 +129,6 @@ describe('POST /api/store_user_input', () => {
   let planetId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildMinimalApp();
     await seedSinglePlayer();
     const [p] = await PlanetsRepo.getAll();
@@ -201,6 +183,48 @@ describe('POST /api/store_user_input', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().data).toBe(0);
+  });
+
+  it('rejects star mutations when the player has no presence at the star', async () => {
+    const [extraStar] = await StarsRepo.insertMany([
+      {
+        type: 'yellow',
+        name: 'Remote',
+        x: 0.9,
+        y: 0.9,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+        deployment_attack_targets: null,
+        pd_attack_targets: '',
+      },
+    ]);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: {
+        currentPlayer: 1,
+        stars: { [extraStar.id]: { name: 'Hijacked' } },
+      },
+    });
+    expect(res.statusCode).toBe(403);
+    const stars = await StarsRepo.getAll();
+    expect(stars.find((star) => star.id === extraStar.id)!.name).toBe('Remote');
+  });
+
+  it('rolls back earlier writes when a later column in the same request is invalid', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: {
+        currentPlayer: 1,
+        planets: {
+          [planetId]: { name: 'Should Roll Back', lockedSliders: 'not-a-category' },
+        },
+      },
+    });
+    expect(res.statusCode).toBe(400);
+    const [planet] = await PlanetsRepo.getAll();
+    expect(planet.name).not.toBe('Should Roll Back');
   });
 
   it('updates a writable star column', async () => {
@@ -313,7 +337,6 @@ describe('POST /api/next_turn', () => {
   let app: Awaited<ReturnType<typeof buildMinimalApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildMinimalApp();
     await seedSinglePlayer();
   });
@@ -440,7 +463,6 @@ describe('slider values are honoured by next_turn (regression)', () => {
   let planetId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildMinimalApp();
     await seedSinglePlayer();
     const [p] = await PlanetsRepo.getAll();
@@ -539,14 +561,13 @@ describe('POST /api/new_galaxy', () => {
   let app: Awaited<ReturnType<typeof buildMinimalApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildMinimalApp();
 
     // Configure mock: when generateGalaxy is called, reset DB and seed
     const { resetDb } = await import('../db/resetDatabase.js');
     vi.mocked(generateGalaxy).mockImplementation(async () => {
       // Reset database to ensure clean slate (mirrors real generator.ts behavior)
-      await resetDb(currentPool);
+      await resetDb(getTestPool());
       const players = await PlayersRepo.createPlayers(2);
       const [s1] = await StarsRepo.insertMany([
         {

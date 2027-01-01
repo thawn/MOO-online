@@ -1,5 +1,7 @@
 import type {
   GameStateResponse,
+  NewGalaxyRequest,
+  PlayerControlOption,
   StoreUserInputRequest,
   StoreUserInputResponse,
   BuildShipRequest,
@@ -60,6 +62,7 @@ import type {
   SetDeploymentTargetResponse,
   ChangeAllDeploymentTargetsRequest,
   ChangeAllDeploymentTargetsResponse,
+  LandTroopsRequest,
   LandTroopsResponse,
   TransferTroopsRequest,
   TransferTroopsResponse,
@@ -122,21 +125,21 @@ export const api = {
     speciesNames?: string[],
     galaxyAge?: string,
     avgPlanetsPerStar?: number,
-    difficulties?: string[],
+    difficulties?: PlayerControlOption[],
     mode?: string
   ): Promise<GameStateResponse> {
-    const body: Record<string, unknown> = {
+    const body: NewGalaxyRequest = {
       num_stars: numStars,
       currentPlayer,
+      species_names: speciesNames,
+      difficulties,
+      galaxy_age: galaxyAge,
+      avg_planets_per_star: avgPlanetsPerStar,
+      mode,
     };
     if (numPlayers !== undefined) {
       body.num_players = numPlayers;
     }
-    body.species_names = speciesNames;
-    body.difficulties = difficulties;
-    body.galaxy_age = galaxyAge;
-    body.avg_planets_per_star = avgPlanetsPerStar;
-    body.mode = mode;
     return post('/new_galaxy', body);
   },
 
@@ -254,12 +257,7 @@ export const api = {
     return post('/merge_fleets', data);
   },
 
-  landTroops(data: {
-    currentPlayer: number;
-    ship_ids: number[];
-    dest_planet_id: number;
-    ignore_treaty?: boolean;
-  }): Promise<LandTroopsResponse> {
+  landTroops(data: LandTroopsRequest): Promise<LandTroopsResponse> {
     return post('/land_troops', data);
   },
 

@@ -7,21 +7,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
-
-// ----------------------------------------------------------------
-// Shared mutable pool — reassigned in beforeEach
-// ----------------------------------------------------------------
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -33,7 +18,6 @@ describe('Battle visibility: only involved players see battle reports', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedCombatScenario();
 
@@ -43,7 +27,6 @@ describe('Battle visibility: only involved players see battle reports', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('player 1 (attacker) sees the battle report', async () => {
@@ -84,7 +67,6 @@ describe('Battle visibility: clearing battles only affects the clearing player',
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedCombatScenario();
     await app.inject({ method: 'POST', url: '/api/next_turn', payload: { currentPlayer: 1 } });
@@ -92,7 +74,6 @@ describe('Battle visibility: clearing battles only affects the clearing player',
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('player 1 clearing battles does not remove them for player 2', async () => {
@@ -143,14 +124,12 @@ describe('AI-vs-AI battle visibility', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     await seedAiVsAiBattle();
   });
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   it('P1 (current player) receives only observed battle entries, no raw duplicates', async () => {

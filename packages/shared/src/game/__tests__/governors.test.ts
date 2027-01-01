@@ -161,6 +161,42 @@ describe('computeGovernorAllocation', () => {
   });
 });
 
+describe('computeGovernorAllocation — multiply tech bonuses', () => {
+  it('applies defense cost tech bonus to defense governor target allocation once', () => {
+    const defensePlanet = planet({
+      governor: 'defense',
+      governor_defense_target: 1,
+      max_pop: 100,
+      population: 100,
+      industry: 1000,
+      defense: 0,
+    });
+    const techBonuses = { defense_cost: 0.8 * 0.85 };
+
+    const baseline = computeGovernorAllocation(
+      defensePlanet,
+      enabledPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      undefined,
+      null,
+      undefined
+    )!;
+    const withTech = computeGovernorAllocation(
+      defensePlanet,
+      enabledPlayer,
+      DEFAULT_PLANET_SPECIALS,
+      techBonuses,
+      null,
+      undefined
+    )!;
+
+    // gdp = 2000, eco min = 25%; baseline pct = 1*1000/2000*100 = 50; tech = 34
+    expect(baseline.sliders.defenseResources).toBeCloseTo(50);
+    expect(withTech.sliders.defenseResources).toBeCloseTo(34);
+    expect(withTech.sliders.defenseResources).not.toBeCloseTo(50 * 0.68 * 0.68);
+  });
+});
+
 describe('ramp-up GDP optimization', () => {
   it('ship governor balances ecology and industry to maximize next-turn GDP', () => {
     const base = planet({ governor: 'ship', industry: 50 });

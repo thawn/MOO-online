@@ -205,6 +205,7 @@ describe('computeMeanNextLevelCost', () => {
       defense: 1,
       planetology: 1,
       propulsion: 1,
+      sociology: 1,
     };
     // Next level is 2 for all, cost = 40 each
     const mean = computeMeanNextLevelCost(techs, maxLevels);
@@ -219,6 +220,7 @@ describe('computeMeanNextLevelCost', () => {
       defense: 5,
       planetology: 5,
       propulsion: 5,
+      sociology: 5,
     };
     // All maxed at 5, fallback to level-1 costs (20 each)
     const mean = computeMeanNextLevelCost(techs, maxLevels);
@@ -233,6 +235,7 @@ describe('computeMeanNextLevelCost', () => {
       defense: 0,
       planetology: 0,
       propulsion: 0,
+      sociology: 0,
     };
     // Next level is 1 for all, but level 1 is not > 1, so skip → fallback to level-1 costs
     const mean = computeMeanNextLevelCost(techs, maxLevels);
@@ -247,11 +250,12 @@ describe('computeMeanNextLevelCost', () => {
       defense: 1,
       planetology: 1,
       propulsion: 1,
+      sociology: 1,
     };
     // industry next=3 (cost 60), research maxed (skip), defense/planetology/propulsion next=2 (cost 40 each)
-    // mean = (60 + 40 + 40 + 40) / 4 = 45
+    // mean = (60 + 40 + 40 + 40 + 40) / 5 = 44
     const mean = computeMeanNextLevelCost(techs, maxLevels);
-    expect(mean).toBe(45);
+    expect(mean).toBe(44);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
+import { getTestPool } from './testDb.js';
 import { buildApp, seedMinimalGame } from './integrationFixtures.js';
 import {
   FleetsRepo,
@@ -9,17 +9,6 @@ import {
   ShipDesignsRepo,
   StarsRepo,
 } from './integrationFixtures.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -37,7 +26,6 @@ describe('POST /api/move_ship', () => {
   let closeStarId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     const { star1, star2 } = await seedMinimalGame();
     star1Id = star1.id;
@@ -80,7 +68,6 @@ describe('POST /api/move_ship', () => {
 
   afterEach(async () => {
     await app.close();
-    await currentPool.close();
   });
 
   it('initiates FTL transit to another star', async () => {
@@ -370,13 +357,12 @@ describe('POST /api/cancel_ship_transit', () => {
   let originStarId: number;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     const { star1, star2 } = await seedMinimalGame();
     originStarId = star1.id;
 
     // Grant Remote Redirect so transit cancellation is allowed
-    await currentPool.execute('UPDATE players SET can_redirect_ships = 1 WHERE id = 1');
+    await getTestPool().execute('UPDATE players SET can_redirect_ships = 1 WHERE id = 1');
 
     // Create a scout design + ship in transit
     const design = await ShipDesignsRepo.create('Scout', 'small', ['ftl_drive'], 1);
@@ -400,7 +386,6 @@ describe('POST /api/cancel_ship_transit', () => {
 
   afterEach(async () => {
     await app.close();
-    await currentPool.close();
   });
 
   it('returns ship to origin star and clears transit', async () => {
@@ -434,7 +419,7 @@ describe('POST /api/cancel_ship_transit', () => {
   });
 
   it('rejects when can_redirect_ships is not set', async () => {
-    await currentPool.execute('UPDATE players SET can_redirect_ships = 0 WHERE id = 1');
+    await getTestPool().execute('UPDATE players SET can_redirect_ships = 0 WHERE id = 1');
     const res = await app.inject({
       method: 'POST',
       url: '/api/cancel_ship_transit',
@@ -456,7 +441,6 @@ describe('POST /api/cancel_dispatched_ship', () => {
   let design: Awaited<ReturnType<typeof ShipDesignsRepo.create>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
     const { star1, star2 } = await seedMinimalGame();
     starId = star1.id;
@@ -466,7 +450,6 @@ describe('POST /api/cancel_dispatched_ship', () => {
 
   afterEach(async () => {
     await app.close();
-    await currentPool.close();
   });
 
   it('returns ship to origin star when dispatched this turn', async () => {

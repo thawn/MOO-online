@@ -1,161 +1,35 @@
 <script lang="ts">
   import { ArrowRight } from '@lucide/svelte';
-  import Icon from './Icon.svelte';
-  import type {
-    Ship,
-    ShipHullSize,
-    ShipComponent,
-    Star,
-    PlanetWithStats,
-    Player,
-    PlanetSpecialBonus,
-    ShipBuildQueueItem,
-  } from '@mooo/shared';
-  import { computeCreditGeneration } from '@mooo/shared';
+  import type { Star } from '@mooo/shared';
   import Modal from './Modal.svelte';
-  import {
-    computeShipUpkeepDetails,
-    computeEmergencyFundingDetails,
-    computeTradeGoodsBreakdown,
-  } from './economy.js';
+  import Icon from './Icon.svelte';
+  import type { FinanceView } from './viewModel/finance.js';
+
   let {
-    ships,
+    financeView,
     stars = [],
-    planets = [],
-    player = null,
-    planetSpecials = [],
-    hullSizes = [],
-    shipComponents = [],
-    currentPlayer,
-    techBonuses = {},
-    shipBuildQueues = {},
-    tradeIncomeByPlanet = {},
     onClose = (() => {}) as () => void,
   }: {
-    ships: Ship[];
+    financeView: FinanceView;
     stars?: Star[];
-    planets?: PlanetWithStats[];
-    player?: Player | null;
-    planetSpecials?: PlanetSpecialBonus[];
-    hullSizes?: ShipHullSize[];
-    shipComponents?: ShipComponent[];
-    currentPlayer: number;
-    techBonuses?: Record<string, number>;
-    shipBuildQueues?: Record<string, ShipBuildQueueItem[]>;
-    tradeIncomeByPlanet?: Record<string, number>;
     onClose: () => void;
   } = $props();
 
-  const starsById = $derived(new Map(stars.map((s) => [s.id, s])));
-  const planetsById = $derived(new Map(planets.map((p) => [p.id, p])));
-  const ownedPlanetIds = $derived(
-    new Set(planets.filter((p) => p.owner_id === currentPlayer).map((p) => p.id))
-  );
-  const ownedStarIds = $derived(
-    new Set(planets.filter((p) => p.owner_id === currentPlayer).map((p) => p.star_id))
-  );
-  const opponentStarIds = $derived(
-    new Set(
-      planets
-        .filter((p) => p.owner_id !== null && p.owner_id !== currentPlayer)
-        .map((p) => p.star_id)
-    )
-  );
+  const starsById = $derived(new Map(stars.map((star) => [star.id, star])));
 
-  // Per-planet credit income
-  interface PlanetIncome {
-    planet: PlanetWithStats;
-    gdp: number;
-    credits: number;
-    tradeIncome: number;
-  }
-
-  const planetIncomes = $derived.by(() => {
-    const ps: PlanetSpecialBonus[] = planetSpecials ?? [];
-    return planets
-      .filter((p) => p.owner_id === currentPlayer)
-      .map((p): PlanetIncome => {
-        const stats = p.stats ?? { current_gdp: 0 };
-        const c = computeCreditGeneration(p, player!, ps, techBonuses);
-        return {
-          planet: p,
-          gdp: stats.current_gdp,
-          credits: c,
-          tradeIncome: tradeIncomeByPlanet[String(p.id)] ?? 0,
-        };
-      })
-      .sort((a, b) => b.credits - a.credits);
-  });
-
-  const totalPlanetIncome = $derived(planetIncomes.reduce((s, p) => s + p.credits, 0));
-  const totalTradeIncome = $derived(planetIncomes.reduce((s, p) => s + p.tradeIncome, 0));
-  const totalIncome = $derived(totalPlanetIncome + totalTradeIncome + totalTradeGoodsCredits);
-
-  // Per-ship upkeep
-  const shipUpkeeps = $derived.by(() => {
-    const ctx = {
-      ownedPlanetIds,
-      ownedStarIds,
-      opponentStarIds,
-      starsById,
-      planetsById,
-      hullSizes,
-      shipComponents,
-    };
-    return ships
-      .filter((s) => s.owner_id === currentPlayer)
-      .map((s) => computeShipUpkeepDetails(s, ctx))
-      .sort((a, b) => b.upkeep - a.upkeep);
-  });
-
-  const totalUpkeep = $derived(shipUpkeeps.reduce((s, sh) => s + sh.upkeep, 0));
-  const netCredits = $derived(totalIncome - totalUpkeep);
-  const balance = $derived(player?.credits ?? 0);
-
-  const emergencyFundingData = $derived.by(() =>
-    computeEmergencyFundingDetails(
-      player,
-      totalPlanetIncome + totalTradeIncome - totalUpkeep,
-      planets.filter((p) => p.owner_id === currentPlayer),
-      planetSpecials,
-      techBonuses
-    )
-  );
-
-  const emergencyFunding = $derived(emergencyFundingData.creditsGenerated);
-
-  const tradeGoodsIncome = $derived.by(() =>
-    computeTradeGoodsBreakdown(
-      player,
-      planets.filter((p) => p.owner_id === currentPlayer),
-      ships.filter((s) => s.owner_id === currentPlayer),
-      shipBuildQueues ?? {},
-      planetSpecials,
-      hullSizes,
-      shipComponents,
-      techBonuses,
-      emergencyFundingData.starPpConsumed
-    )
-  );
-
-  const totalTradeGoodsCredits = $derived(tradeGoodsIncome.reduce((s, t) => s + t.credits, 0));
-
-  const adjustedNet = $derived(netCredits + emergencyFunding);
-
-  // Planet count by GDP range
-  const gdpBreakdown = $derived.by(() => {
-    const owned = planets.filter((p) => p.owner_id === currentPlayer);
-    let high = 0,
-      med = 0,
-      low = 0;
-    for (const p of owned) {
-      const g = p.stats?.current_gdp ?? 0;
-      if (g >= 10) high++;
-      else if (g >= 3) med++;
-      else low++;
-    }
-    return { high, med, low, total: owned.length };
-  });
+  const planetIncomes = $derived(financeView.planetIncomes);
+  const totalPlanetIncome = $derived(financeView.totalPlanetIncome);
+  const totalTradeIncome = $derived(financeView.totalTradeIncome);
+  const totalIncome = $derived(financeView.totalIncome);
+  const shipUpkeeps = $derived(financeView.shipUpkeeps);
+  const totalUpkeep = $derived(financeView.totalUpkeep);
+  const netCredits = $derived(financeView.netCredits);
+  const balance = $derived(financeView.balance);
+  const emergencyFunding = $derived(financeView.emergencyFunding);
+  const tradeGoodsIncome = $derived(financeView.tradeGoodsIncome);
+  const totalTradeGoodsCredits = $derived(financeView.totalTradeGoodsCredits);
+  const adjustedNet = $derived(financeView.adjustedNet);
+  const gdpBreakdown = $derived(financeView.gdpBreakdown);
 
   function badgeClass(locType: string): string {
     if (locType === 'transit') return 'badge-transit';

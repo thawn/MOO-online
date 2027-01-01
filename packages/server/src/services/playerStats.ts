@@ -2,7 +2,11 @@ import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
-import { computeTechBonuses, computeTotalCreditGeneration } from '@mooo/shared';
+import {
+  computeTechBonuses,
+  computeTotalCreditGeneration,
+  computeMaxTechLevels,
+} from '@mooo/shared';
 import type { Player, PlayerMaxTechLevels, Tech } from '@mooo/shared';
 import type { ConfigSnapshot } from './configSnapshot.js';
 
@@ -31,18 +35,5 @@ export async function computeOpponentMaxLevels(
     PlayerTechsRepo.getPlayerTechs(opponentId),
     allTechs ? Promise.resolve(allTechs) : TechRepo.getAll(),
   ]);
-  const maxLevels: PlayerMaxTechLevels = {
-    industry: 0,
-    research: 0,
-    defense: 0,
-    planetology: 0,
-    propulsion: 0,
-    sociology: 0,
-  };
-  for (const tech of techs) {
-    if (opponentTechIds.includes(tech.id)) {
-      maxLevels[tech.category] = Math.max(maxLevels[tech.category] ?? 0, tech.level);
-    }
-  }
-  return maxLevels;
+  return computeMaxTechLevels(techs, opponentTechIds);
 }

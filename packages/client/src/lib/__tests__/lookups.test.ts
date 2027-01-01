@@ -1,5 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
+  makePlayer,
+  makePlanetWithStats as makeFixturePlanetWithStats,
+  makeShip as makeFixtureShip,
+  makeComponent as makeFixtureComponent,
+  makeDiplomaticState,
+} from './fixtures.js';
+import {
   byId,
   buildPlayerNameMap,
   computePlayerColors,
@@ -9,26 +16,9 @@ import {
   computeEnemyCombatPlanetIds,
   computeLoadTroopsDonorIds,
 } from '../lookups.js';
-import type {
-  Ship,
-  PlanetWithStats,
-  Player,
-  PlayerPublic,
-  ShipComponent,
-  DiplomaticState,
-} from '@mooo/shared';
+import type { Ship, PlanetWithStats, PlayerPublic, ShipComponent } from '@mooo/shared';
 
 // ── Shared type fixtures ─────────────────────────────────────────────────────
-
-function makeStats(): PlanetWithStats['stats'] {
-  return {
-    useable_industry: 50,
-    max_industry: 100,
-    current_gdp: 500,
-    clean_eco_cost: 10,
-    bonus: { gdp: 0, research: 0, pop_growth: 0 },
-  };
-}
 
 function makePlanet(
   id: number,
@@ -36,80 +26,13 @@ function makePlanet(
   ownerId: number | null = 1,
   extra: Partial<PlanetWithStats> = {}
 ): PlanetWithStats {
-  return {
+  return makeFixturePlanetWithStats({
     id,
     star_id: starId,
-    name: `Planet ${id}`,
-    environment: 'terran',
-    size: 'medium',
-    special: 'none',
-    max_pop: 9.6,
     owner_id: ownerId,
-    industry: 50,
-    population: 5,
-    defense: 0,
-    troops: 0,
-    pollution: 0,
-    focus: 'industryResources',
-    lockedSliders: '',
-    shipResources: 0,
-    defenseResources: 0,
-    industryResources: 100,
-    ecoResources: 0,
-    researchResources: 0,
-    terraform_progress: 0,
-    terraform_count: 0,
-    stats: makeStats(),
+    name: `Planet ${id}`,
     ...extra,
-  };
-}
-
-function makePlayer(overrides: Partial<Player> = {}): Player {
-  return {
-    id: 1,
-    name: 'P1',
-    color: '#fff',
-    species: 'Human',
-    homeworld_name: 'Earth',
-    optimal_env: 'terran',
-    gdp: 1,
-    research: 1,
-    research_per_capita: 1,
-    research_chance: 0.1,
-    industry_per_capita: 10,
-    pop_growth: 0.07,
-    waste: 1,
-    additional_pop_cost: 200,
-    industry_cost: 10,
-    waste_cost: 0.5,
-    defense_cost: 1000,
-    troop_factor: 0.5,
-    troop_attack: 1.0,
-    troop_regeneration: 0.1,
-    detection_range: 0.05,
-    ship_detection_range: 0.01,
-    ftl_speed: 0.01,
-    max_ship_range: 0.1,
-    empire_focus: 'balanced',
-    can_redirect_ships: 0,
-    can_intercept: 0,
-    warp_field_disruptor: 0,
-    deep_warp_bubble: 0,
-    colony_multiplier: 1,
-    terraform_level: 0,
-    research_points: 0,
-    turn: 0,
-    status: 'active' as const,
-    surrender_chance: 0.2,
-    xeno_friendliness: 1.0,
-    credits_per_gdp: 0.2,
-    credits: 0,
-    aggression_factor: 1.0,
-    war_threshold_pp: 1000,
-    ai_difficulty: 'medium',
-    colonizable_env: ['terran'],
-    ...overrides,
-  };
+  });
 }
 
 function makeShip(
@@ -118,37 +41,19 @@ function makeShip(
   locationId: number,
   extra: Partial<Ship> = {}
 ): Ship {
-  return {
+  return makeFixtureShip({
     id,
-    owner_id: 1,
     name: `Ship ${id}`,
     location_type: locationType,
     location_id: locationId,
-    dest_star_id: null,
-    origin_x: 0,
-    origin_y: 0,
-    transit_progress: 0,
-    dispatched_this_turn: 0,
     hp: 100,
     max_hp: 100,
-    fleet_id: null,
-    is_retreating: false,
-    is_blockading: false,
-    design_id: extra.design_id ?? 0,
     ...extra,
-  };
+  });
 }
 
 function makeComponent(name: string, effects: any = {}): ShipComponent {
-  return {
-    id: 1,
-    name,
-    effects,
-    production_cost: 10,
-    slot_cost: 1,
-    min_hull_size: null,
-    tech_id: null,
-  };
+  return makeFixtureComponent({ name, effects });
 }
 
 // Mock shared functions used by lookups.ts
@@ -438,17 +343,6 @@ describe('computeLoadTroopsDonorIds', () => {
 });
 
 // ── computeEnemyCombatPlanetIds ──────────────────────────────────────────────
-
-function makeDiplomaticState(overrides: Partial<DiplomaticState> = {}): DiplomaticState {
-  return {
-    opponentId: 2,
-    state: 'peace',
-    standing: 0,
-    treaty: undefined,
-    tradeActive: false,
-    ...overrides,
-  } as DiplomaticState;
-}
 
 describe('computeEnemyCombatPlanetIds', () => {
   it('returns empty set when no detected ships', () => {

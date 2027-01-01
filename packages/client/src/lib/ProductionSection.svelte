@@ -2,12 +2,12 @@
   import type {
     ShipDesign,
     ShipBuildQueueItem,
-    PlanetWithStats,
     ShipHullSize,
     ShipComponent,
     Star,
   } from '@mooo/shared';
-  import { computeShipCost, computePpBreakdown, SHIP_UPKEEP_CONFIG } from '@mooo/shared';
+  import { computeShipCost, computeQueueItemProgress } from '@mooo/shared';
+  import type { StarProductionView } from './viewModel/production.js';
   import {
     GripVertical,
     Infinity as InfinityIcon,
@@ -16,30 +16,22 @@
     X,
   } from '@lucide/svelte';
   import Icon from './Icon.svelte';
-  import { computeQueueItemProgress } from './economy.js';
 
   let {
     designs,
     selectedDesignId,
     setSelectedDesignId,
-    starBuildQueue,
+    productionView,
     hullSizes,
     shipComponents,
-    ownedStarPlanets,
-    livePlanetSliders,
     stars,
-    starId,
     deploymentTargetStarId,
-    emergencyFundingPp = 0,
     playerCredits = 0,
     warnShipWaste = false,
     canRepeat = false,
     hasTradeGoods = false,
     loading = false,
     creditsNeededForItem,
-    starShipOutput,
-    systemCreditsPerTurn,
-    starBuildQueueETA,
     handleBuildShip,
     handleRepeatQueueItem,
     handleBuildTradeGoods,
@@ -60,24 +52,17 @@
     designs: ShipDesign[];
     selectedDesignId: number | null;
     setSelectedDesignId: (id: number | null) => void;
-    starBuildQueue: ShipBuildQueueItem[];
+    productionView: StarProductionView;
     hullSizes: ShipHullSize[];
     shipComponents: ShipComponent[];
-    ownedStarPlanets: PlanetWithStats[];
-    livePlanetSliders: Record<number, Record<string, number>>;
     stars: Star[];
-    starId: number;
     deploymentTargetStarId: number | null;
-    emergencyFundingPp?: number;
     playerCredits?: number;
     warnShipWaste?: boolean;
     canRepeat?: boolean;
     hasTradeGoods?: boolean;
     loading?: boolean;
     creditsNeededForItem: (item: ShipBuildQueueItem) => number;
-    starShipOutput: number;
-    systemCreditsPerTurn: number;
-    starBuildQueueETA: number[];
     handleBuildShip: (quantity: number) => Promise<boolean>;
     handleRepeatQueueItem: () => void;
     handleBuildTradeGoods: () => void;
@@ -115,7 +100,13 @@
     }
   }
 
-  const tradeGoodsCount = $derived(starBuildQueue.filter((item) => item.is_trade_goods).length);
+  const starBuildQueue = $derived(productionView.buildQueue);
+  const ownedStarPlanets = $derived(productionView.ownedStarPlanets);
+  const starId = $derived(productionView.starId);
+  const tradeGoodsCount = $derived(productionView.tradeGoodsCount);
+  const starShipOutput = $derived(productionView.starShipOutput);
+  const systemCreditsPerTurn = $derived(productionView.systemCreditsPerTurn);
+  const starBuildQueueETA = $derived(productionView.starBuildQueueETA);
 
   const buyableItems = $derived(
     starBuildQueue.filter(
@@ -126,9 +117,7 @@
     buyableItems.reduce((sum, item) => sum + creditsNeededForItem(item), 0)
   );
 
-  const ppBreakdown = $derived(
-    computePpBreakdown(starShipOutput, emergencyFundingPp, tradeGoodsCount)
-  );
+  const ppBreakdown = $derived(productionView.ppBreakdown);
 
   const deploymentTargetStarName = $derived(
     deploymentTargetStarId !== null

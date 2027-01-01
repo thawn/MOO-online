@@ -28,17 +28,18 @@ JSON response → server applies actions to DB
 
 ## Python Modules
 
-| Module              | Purpose                                                                                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `config.py`         | Hyperparameters: model dimensions, training params, server URLs                                                                            |
-| `state_encoder.py`  | `encode_state()` — `AiGameState` JSON → fixed-size tensor (per-planet features, player aggregates, enemy summary)                          |
-| `model.py`          | `SliderModel` — Transformer encoder over planet tokens, outputs per-planet slider logits + value estimate for PPO                          |
-| `action_decoder.py` | `decode_actions()` — model logits → `AiAction[]` JSON, simplex projection ensures slider sum=100; uses shared slider keys from `config.py` |
-| `reward.py`         | `compute_reward()` — shaped reward: empire strength delta + expansion bonus − pollution penalty                                            |
-| `ml_server.py`      | Flask HTTP server, `POST /api/ai_turn` endpoint, loads model checkpoint                                                                    |
-| `game_env.py`       | Gymnasium-compatible environment wrapping the game server API                                                                              |
-| `train.py`          | PPO training loop: collect trajectories, GAE advantage, policy gradient update, TensorBoard logging                                        |
-| `eval.py`           | Evaluation: play N games vs heuristic AI, report win rate, avg planets, avg turns                                                          |
+| Module              | Purpose                                                                                                               |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `config.py`         | Hyperparameters, generated slider/planet ordering, training params, server URLs                                       |
+| `observation.py`    | Shared observation DTO, feature names/dimensions, validation, generated config ordering contract                      |
+| `state_encoder.py`  | `encode_state()` — observation DTO → fixed-size tensor (per-planet features, player aggregates, enemy summary)        |
+| `model.py`          | `SliderModel` — Transformer encoder over planet tokens, outputs per-planet slider-key logits + value estimate for PPO |
+| `action_decoder.py` | Categorical slider-key sampling/log-probs and shared index decoding to one-hot `AiAction[]` (sums to 100)             |
+| `reward.py`         | `compute_reward()` — non-overlapping weighted component growth minus one pollution penalty                            |
+| `ml_server.py`      | Flask HTTP server, `POST /api/ai_turn` endpoint, loads model checkpoint                                               |
+| `game_env.py`       | Gymnasium-compatible environment wrapping the game server API                                                         |
+| `train.py`          | PPO training loop: collect trajectories, GAE advantage, policy gradient update, TensorBoard logging                   |
+| `eval.py`           | Evaluation: play N games vs heuristic AI, report win rate, avg planets, avg turns                                     |
 
 ## Model
 
@@ -47,8 +48,24 @@ Transformer encoder with planet-level attention:
 - **Input:** per-planet feature vector (slider values, population, industry, pollution, GDP, stats, environment/size/special encoding)
 - **Positional encoding:** sinusoidal, per-planet
 - **Encoder:** 2-layer transformer, 4 attention heads, 128d hidden
-- **Output:** 5-way slider logits per planet, projected onto simplex
+- **Output:** 5-way categorical slider-key logits per planet; sampled indices decode to a one-hot 100% allocation
 - **Value head:** mean-pool over planets → scalar value (used by PPO)
+
+`observation_config.json` is generated from shared schema data and is the
+single source of truth for slider keys and environment/size/special ordering.
+Config rows returned by the server are mapped by name into this canonical
+ordering, so a reordered database response produces the same encoding; missing
+or unknown names fail with a deterministic validation error.
+The environment and RL server share the same decoding path; training stores
+sampled indices and old log-probabilities, while inference uses argmax indices
+through that same decoder.
+
+## Training episodes
+
+Training terminates when the server reports `gameOver` or when the controlled
+player has been eliminated (no owned planets remaining), even if other players
+continue the multi-player game. Truncation still ends an ongoing episode after
+the configured turn limit.
 
 ## Usage
 

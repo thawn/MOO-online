@@ -236,21 +236,10 @@ test.describe('Ship visibility — spotted and detected', () => {
     await page.goto(viteBaseUrl());
     await waitForReady(page);
 
-    // Wait for spotted crosses to appear (rendered as <line> elements with stroke="#888888")
-    const hasSpotted = await page
-      .waitForFunction(
-        () => {
-          const svg = document.querySelector('svg.galaxy-map');
-          return svg ? svg.querySelectorAll('line[stroke="#888888"]').length > 0 : false;
-        },
-        { timeout: 10_000 }
-      )
-      .catch(() => null);
-
-    if (!hasSpotted) {
-      // spotted crosses may not be visible if star 4 is out of view; skip
-      test.skip();
-    }
+    // Wait for the seeded P2 star and its spotted-ship markers to render.
+    await page.waitForSelector('svg.galaxy-map g[data-star-id="4"]', { timeout: 10_000 });
+    await page.waitForSelector('svg.galaxy-map line[stroke="#888888"]', { timeout: 10_000 });
+    expect(await page.locator('svg.galaxy-map line[stroke="#888888"]').count()).toBeGreaterThan(0);
 
     // Clicking a grey cross should not open a modal
     await page.evaluate(() => {
@@ -373,19 +362,17 @@ test.describe('Ship visibility — spotted and detected', () => {
       data: { currentPlayer: 2, ship_id: p2Scout.id, dest_star_id: P1_HOMESTAR_ID },
     });
 
-    // Ship enters transit on P2's next_turn. After 2 round trips the ship has
-    // advanced 3 times (progress ≈ 0.71) and is within 0.05 detection range of P1's homeworld.
-    await nextTurn(request, 1);
-    await nextTurn(request, 2); // ship dispatches into transit
-    await nextTurn(request, 1); // ship advances to progress ≈ 0.24
-    await nextTurn(request, 2); // ship advances to progress ≈ 0.48
-    await nextTurn(request, 1); // ship advances to progress ≈ 0.72, within detection range
-
-    const state1 = (await getGameState(request, 1)) as any;
-    const detectedTransit = state1.ships.detected.find((s: any) => s.location_type === 'transit');
-    if (!detectedTransit) {
-      test.skip();
+    // Advance turns until the in-transit scout is detected by P1.
+    let state1: any = null;
+    let detectedTransit: any = null;
+    for (let i = 0; i < 6; i++) {
+      await nextTurn(request, 1);
+      await nextTurn(request, 2);
+      state1 = await getGameState(request, 1);
+      detectedTransit = state1.ships.detected.find((s: any) => s.location_type === 'transit');
+      if (detectedTransit) break;
     }
+    expect(detectedTransit).toBeDefined();
 
     // Clear any battles created by AI combat during turn loop so BattleModal won't block.
     await clearBattles(request, 1);
@@ -396,50 +383,16 @@ test.describe('Ship visibility — spotted and detected', () => {
       timeout: 10_000,
     });
 
-    // Click detected ship diamonds until we find a transit ship
-    const diamonds = await page.$$eval('svg.galaxy-map g[aria-label^="View detected"]', (els) =>
-      els.map((el) => el.getAttribute('aria-label')!)
+    // In-transit detected ships render with the ship name in their aria-label.
+    const transitDiamond = page.locator(
+      'svg.galaxy-map g[aria-label^="View detected enemy ship Scout"]'
     );
-
-    let transitModalOpen = false;
-    for (const ariaLabel of diamonds) {
-      await page.evaluate((label: string) => {
-        const svg = document.querySelector('svg.galaxy-map');
-        const diamonds = svg?.querySelectorAll('g[aria-label^="View detected"]');
-        diamonds?.forEach((d) => {
-          if (d.getAttribute('aria-label') === label) {
-            d.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-          }
-        });
-      }, ariaLabel);
-
-      const dialog = page.locator('[role="dialog"][aria-label="Detected ship details"]');
-      await expect(dialog).toBeVisible({ timeout: 3_000 });
-
-      const locText = await dialog.evaluate((el) => {
-        const labels = el.querySelectorAll('span.label');
-        for (const label of labels) {
-          if (label.textContent?.includes('Location')) {
-            const row = label.closest('.detail-row');
-            return row?.querySelector('.value')?.textContent ?? null;
-          }
-        }
-        return null;
-      });
-      if (locText?.includes('transit')) {
-        transitModalOpen = true;
-        break;
-      }
-      await page.click('button.close-btn[aria-label="Close"]');
-      await expect(dialog).toBeHidden({ timeout: 3_000 });
-    }
-
-    if (!transitModalOpen) {
-      test.skip();
-    }
+    await expect(transitDiamond).toBeVisible({ timeout: 10_000 });
+    await transitDiamond.dispatchEvent('click');
 
     const dialog = page.locator('[role="dialog"][aria-label="Detected ship details"]');
     await expect(dialog).toBeVisible({ timeout: 3_000 });
+    await expect(dialog).toContainText(/transit/i);
 
     // Verify ETA row is visible with "ETA" label and a positive integer
     const etaLabel = dialog.locator('span.label', { hasText: 'ETA' });

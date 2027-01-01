@@ -7,7 +7,8 @@
   import TransitShipRow from './TransitShipRow.svelte';
   import WarpStatusBadges from './WarpStatusBadges.svelte';
   import { aggregateGroupWarpStatus, REDIRECT_BLOCKED_TITLE } from './warpStatus.js';
-  import { queueShipUpdate, currentPlayerId } from '../stores/gameStore.js';
+  import { queueShipUpdate } from '../stores/pendingInput.js';
+  import { currentPlayerId } from '../stores/sessionState.js';
   import { startShipMove } from '../stores/shipMoveState.js';
 
   let {

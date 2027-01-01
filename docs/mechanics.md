@@ -131,7 +131,9 @@ Planet stats are computed on demand at response-assembly time by
 | **Research output** | `researchResources / 100 × current_gdp / research_cost`        |
 | **ECO output**      | `ecoResources / 100 × current_gdp`                             |
 
-Player species stats and tech bonuses multiply into these calculations. Planet
+Player species stats and tech bonuses multiply into these calculations. Multiply
+tech effects are derived from the player's researched techs and applied exactly
+once per calculation; they are not persisted into base player columns. Planet
 special bonuses (derived from `planet_specials` row) add bonuses to GDP,
 research, defense, and ship production.
 
@@ -150,10 +152,12 @@ where `effective_max_pop = max_pop - pollution / 10` (minimum 0.1).
 
 The `bonus_pop_growth` stat comes from the player's species and tech bonuses.
 If the planet runs an eco surplus after cleaning pollution, additional population
-may be produced at `additional_pop_cost` GDP per person.
+may be produced at the effective `additional_pop_cost` GDP per person (including
+multiply tech bonuses).
 
-When `effective_max_pop` drops to 0.1 (extreme pollution), the planet's sliders
-are forced to 100% ECO to enable recovery.
+When `effective_max_pop` drops below the generated minimum population
+(extreme pollution), the planet's sliders are forced to 100% ECO to enable
+recovery.
 
 ## Terraforming
 
@@ -278,12 +282,12 @@ threshold is the cheapest tech at that level, not the sum of all tech costs.
 
 When a tech completes, its effect is applied:
 
-| Operation  | Target column     | Effect                                                                  |
-| ---------- | ----------------- | ----------------------------------------------------------------------- |
-| `set`      | any player column | Sets the column to `target_value`                                       |
-| `append`   | JSON array column | Appends `target_value` to the existing array                            |
-| `multiply` | any player column | Multiplies the column by `target_value` (computed on-the-fly each turn) |
-| `unmask`   | —                 | Unlocks visibility of new techs                                         |
+| Operation  | Target column     | Effect                                                                                        |
+| ---------- | ----------------- | --------------------------------------------------------------------------------------------- |
+| `set`      | any player column | Sets the column to `target_value`                                                             |
+| `append`   | JSON array column | Appends `target_value` to the existing array                                                  |
+| `multiply` | any player column | Multiplies the column by `target_value` once (derived from researched techs; never persisted) |
+| `unmask`   | —                 | Unlocks visibility of new techs                                                               |
 
 Some tech effect strings contain placeholder tokens (`{{range}}`, `{{speed}}`,
 etc.) that are resolved to human-readable kpc values when displayed.
@@ -973,8 +977,9 @@ multiplied by the agreement factor: 75% base, halved for each turn of FTL
 travel to the nearest planet of the partner, with a minimum of 5%. Travel time
 uses the faster partner's researched FTL speed, and the higher Sociology joint
 research factor of either partner applies (`Joint Research I–V`, up to 2.0x).
-The bonus is applied before the global research tech multiplier and is added to
-research points and category progress in the same turn.
+The bonus is based on the planet's fully effective research output (including
+the global research tech multiplier) and is added to research points and
+category progress in the same turn.
 
 The bonus research a player receives also improves their standing toward the
 partner. The conversion uses the same standing value per research point as a

@@ -6,8 +6,7 @@ import {
 } from '@mooo/shared';
 import type { PlanetWithStats, Ship, ShipDesign } from '@mooo/shared';
 import { estimatePlanetGroundRequirement } from './attackCampaign.js';
-import { findPlanetById, getShipStarId } from './helpers.js';
-import { getOwnedStarIds } from './scoring.js';
+import { getShipStarId, resolveStateView, type AiStateView } from './stateView.js';
 import type {
   AiAttackCampaignState,
   AiGameState,
@@ -43,6 +42,8 @@ export interface CampaignTroopTransportStatus {
   reloadStarIds: number[];
 }
 
+type ExecutionInput = AiGameState | AiStateView;
+
 function getTroopDesigns(state: AiGameState): {
   ftl?: ShipDesign;
   regular?: ShipDesign;
@@ -54,9 +55,11 @@ function getTroopDesigns(state: AiGameState): {
   };
 }
 
-export function getActiveCampaignNeeds(state: AiGameState): ActiveCampaignNeeds[] {
+export function getActiveCampaignNeeds(input: ExecutionInput): ActiveCampaignNeeds[] {
+  const view = resolveStateView(input);
+  const state = view.state;
   const result: ActiveCampaignNeeds[] = [];
-  const ownedStarIds = getOwnedStarIds(state);
+  const ownedStarIds = view.ownedStarIds;
   for (const campaign of state.attackCampaigns ?? []) {
     if (campaign.status !== 'active') continue;
     const needs: CampaignTargetNeed[] = [];
@@ -64,10 +67,7 @@ export function getActiveCampaignNeeds(state: AiGameState): ActiveCampaignNeeds[
     let needsFtl = false;
 
     for (const target of campaign.targetPlanets) {
-      const planet =
-        state.planets[String(target.planetId)] ??
-        findPlanetById(state, target.planetId) ??
-        Object.values(state.exploredPlanets).find((p) => p.id === target.planetId);
+      const planet = view.planetsById.get(target.planetId);
       if (!planet || planet.owner_id !== campaign.opponentId) continue;
       const requirement = estimatePlanetGroundRequirement(state, planet, campaign.opponentId);
       if (!requirement) continue;
@@ -97,20 +97,22 @@ export function getActiveCampaignNeeds(state: AiGameState): ActiveCampaignNeeds[
   return result;
 }
 
-export function getActiveCampaignStarIds(state: AiGameState): Set<number> {
+export function getActiveCampaignStarIds(input: ExecutionInput): Set<number> {
   const stars = new Set<number>();
-  for (const active of getActiveCampaignNeeds(state)) {
+  for (const active of getActiveCampaignNeeds(input)) {
     for (const starId of active.targetStarIds) stars.add(starId);
   }
   return stars;
 }
 
 export function getCampaignTransportStatus(
-  state: AiGameState,
+  input: ExecutionInput,
   activeNeeds: ActiveCampaignNeeds[]
 ): CampaignTroopTransportStatus {
+  const view = resolveStateView(input);
+  const state = view.state;
   const { ftl: ftlDesign, regular: regularDesign } = getTroopDesigns(state);
-  const ownedStarIds = getOwnedStarIds(state);
+  const ownedStarIds = view.ownedStarIds;
   const designById = new Map(state.shipDesigns.map((design) => [design.id, design]));
 
   let requiredTroopCapacity = 0;
@@ -196,8 +198,9 @@ function shipTroopCapacityForDesign(design: ShipDesign, state: AiGameState): num
   return designTroopCapacity(design, state.shipComponents);
 }
 
-export function getCampaignTransferTroopActions(state: AiGameState): TransferTroopsAction[] {
-  if (getActiveCampaignNeeds(state).length === 0) return [];
+export function getCampaignTransferTroopActions(input: ExecutionInput): TransferTroopsAction[] {
+  const state = resolveStateView(input).state;
+  if (getActiveCampaignNeeds(input).length === 0) return [];
   const { ftl: ftlDesign, regular: regularDesign } = getTroopDesigns(state);
   if (!ftlDesign || !regularDesign) return [];
 

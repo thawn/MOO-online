@@ -1,19 +1,19 @@
-import type { AiGameState, AiAction, AiConfig } from '@mooo/ai';
+import type { AiGameState, AiAction, AiConfig, AiPlanningContext } from '@mooo/ai';
 import { runAITurn } from '@mooo/ai';
 import type { Player } from '@mooo/shared';
 import { resolveAiConfigForPlayer } from './config.js';
 
 /** Strategy backend that decides actions for an AI player. */
 export interface AiStrategy {
-  chooseActions(state: AiGameState): Promise<AiAction[]>;
+  chooseActions(state: AiGameState, context?: AiPlanningContext): Promise<AiAction[]>;
 }
 
 /** Scoring-based deterministic AI. */
 export class HeuristicStrategy implements AiStrategy {
   constructor(private readonly config?: AiConfig) {}
 
-  chooseActions(state: AiGameState): Promise<AiAction[]> {
-    return Promise.resolve(runAITurn(state, this.config));
+  chooseActions(state: AiGameState, context?: AiPlanningContext): Promise<AiAction[]> {
+    return Promise.resolve(runAITurn(state, this.config, context));
   }
 }
 

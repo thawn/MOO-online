@@ -99,8 +99,13 @@
   }: Props = $props();
 
   const ownerColor = $derived(playerColors[p.owner_id ?? -1] ?? '#8b949e');
+  const effectivePlanet = $derived(
+    planetAllocation ? { ...p, ...planetAllocation.sliders, focus: planetAllocation.focus } : p
+  );
   const stats = $derived(
-    currentPlayerData ? calculatePlanetStats(p, currentPlayerData, planetSpecials) : null
+    currentPlayerData
+      ? calculatePlanetStats(effectivePlanet, currentPlayerData, planetSpecials, techBonuses)
+      : null
   );
   const isOwned = $derived(p.owner_id === currentPlayerId);
   const governorsEnabled = $derived((currentPlayerData?.governors_enabled ?? 0) > 0);

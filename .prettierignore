@@ -2,8 +2,10 @@ node_modules/
 packages/*/dist/
 packages/shared/src/types/generated.ts
 packages/shared/src/config/generatedConstants.ts
+packages/ai-rl/src/observation_config.json
 docs/_api/
 docs/_build/
 packages/ai-rl/**/*.py
 packages/ai-rl/.venv/
+**/.pytest_cache/
 *.db

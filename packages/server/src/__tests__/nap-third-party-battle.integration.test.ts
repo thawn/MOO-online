@@ -6,23 +6,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTestDb } from './testDb.js';
 import { buildApp, PlayersRepo, ShipsRepo, ShipDesignsRepo } from './integrationFixtures.js';
 import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { PlanetsRepo } from '../db/repositories/PlanetsRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
-
-let currentPool: ReturnType<typeof createTestDb>;
-
-vi.mock('../db/connection.js', () => ({
-  get pool() {
-    return currentPool;
-  },
-  async resetAutoIncrement(tableName: string) {
-    await currentPool.execute(`DELETE FROM sqlite_sequence WHERE name = '${tableName}'`);
-  },
-}));
 
 vi.mock('../galaxy/generator.js', () => ({
   generateGalaxy: vi.fn(),
@@ -32,7 +20,6 @@ describe('NAG pact survival — third-party battle must not break it', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeEach(async () => {
-    currentPool = createTestDb();
     app = await buildApp();
 
     // 3 players: P1 (human), P2 (AI with NAG), P3 (AI enemy)
@@ -162,7 +149,6 @@ describe('NAG pact survival — third-party battle must not break it', () => {
 
   afterEach(async () => {
     await app.close();
-    currentPool.close();
   });
 
   function findTreaty(body: any, opponentId: number) {

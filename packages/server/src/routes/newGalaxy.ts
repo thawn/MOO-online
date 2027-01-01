@@ -14,22 +14,15 @@ import {
   MAX_AVG_PLANETS,
   MIN_STARS_PER_PLAYER,
 } from '@mooo/shared';
-import { isPlayerControlOption, type PlayerControlOption } from '@mooo/shared';
+import {
+  isPlayerControlOption,
+  type NewGalaxyRequest,
+  type PlayerControlOption,
+} from '@mooo/shared';
 import { sendValidationError, validateBody, validatePositiveInt } from './helpers.js';
 
 export async function newGalaxyRoute(app: FastifyInstance) {
-  app.post<{
-    Body: {
-      num_stars?: number;
-      num_players?: number;
-      currentPlayer: number;
-      species_names?: string[];
-      difficulties?: string[];
-      galaxy_age?: string;
-      avg_planets_per_star?: number;
-      mode?: string;
-    };
-  }>('/api/new_galaxy', async (request, reply) => {
+  app.post<{ Body: NewGalaxyRequest }>('/api/new_galaxy', async (request, reply) => {
     const body = validateBody(request.body);
     if (!body.ok) return sendValidationError(reply, body);
     const currentPlayer = validatePositiveInt(body.value.currentPlayer, 'currentPlayer');
