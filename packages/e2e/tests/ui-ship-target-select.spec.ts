@@ -3,8 +3,21 @@
  * in move mode updates the sidebar to show that star's information.
  */
 
-import { test, expect, viteBaseUrl, seedTestGalaxy, waitForReady } from './fixtures/api.js';
-import { STAR_WITHIN_RANGE, P1_HOMESTAR_ID } from './fixtures/galaxy.fixture.js';
+import {
+  test,
+  expect,
+  apiBaseUrl,
+  nextTurn,
+  seedTestGalaxy,
+  seedWithTechs,
+  viteBaseUrl,
+  waitForReady,
+} from './fixtures/api.js';
+import {
+  P1_HOMESTAR_ID,
+  STAR_WITHIN_RANGE,
+  STAR_WITHIN_RANGE_2,
+} from './fixtures/galaxy.fixture.js';
 
 test.describe('UI: ship target select mode sidebar', () => {
   test.beforeEach(async ({ request, page }) => {
@@ -132,5 +145,64 @@ test.describe('UI: ship target select mode sidebar', () => {
 
     // Sidebar should no longer have hovered-target class
     await expect(page.locator('.star-tab.hovered-target')).toBeHidden({ timeout: 5_000 });
+  });
+
+  test('redirect ETA is measured from current transit position', async ({ page, request }) => {
+    const seeded = (await seedWithTechs(request, ['Remote Redirect'])) as {
+      ships: { own: Array<{ id: number; name: string; location_type: string }> };
+    };
+    const ship = seeded.ships.own.find((s) => s.location_type === 'star');
+    expect(ship).toBeTruthy();
+
+    const move = await request.post(`${apiBaseUrl()}/api/move_ship`, {
+      data: { currentPlayer: 1, ship_id: ship!.id, dest_star_id: STAR_WITHIN_RANGE_2 },
+    });
+    expect(move.ok()).toBeTruthy();
+    await nextTurn(request, 1);
+
+    const state = await (
+      await request.post(`${apiBaseUrl()}/api/get_player_game_data`, {
+        data: { currentPlayer: 1 },
+      })
+    ).json();
+    const inTransit = state.ships.own.find(
+      (s: { location_type: string; dest_star_id: number | null }) =>
+        s.location_type === 'transit' && s.dest_star_id === STAR_WITHIN_RANGE_2
+    );
+    expect(inTransit).toBeTruthy();
+    expect(Number(inTransit.transit_progress)).toBeGreaterThan(0);
+
+    const originStar = state.stars.find(
+      (s: { id: number }) => s.id === Number(inTransit.location_id)
+    );
+    const currentDestStar = state.stars.find(
+      (s: { id: number }) => s.id === Number(inTransit.dest_star_id)
+    );
+    const ox = Number(inTransit.origin_x ?? originStar.x);
+    const oy = Number(inTransit.origin_y ?? originStar.y);
+    const progress = Number(inTransit.transit_progress);
+    const currentX = ox + (currentDestStar.x - ox) * progress;
+    const currentY = oy + (currentDestStar.y - oy) * progress;
+    const targetStar = state.stars.find((s: { id: number }) => s.id === STAR_WITHIN_RANGE_2);
+    const dist = Math.hypot(currentX - targetStar.x, currentY - targetStar.y);
+    const ftlSpeed = Number(state.players.player['1'].ftl_speed);
+    const expectedTurns = Math.max(1, Math.ceil(dist / ftlSpeed));
+
+    await page.reload();
+    await waitForReady(page);
+
+    await page.getByRole('button', { name: `Select transit ship ${inTransit.name}` }).click();
+    const dialog = page.getByRole('dialog', { name: 'Ship details' });
+    await dialog.getByRole('button', { name: 'Redirect' }).click();
+    await expect(dialog).toBeHidden();
+
+    const destStar = page
+      .locator(`g.star-group.destination[data-star-id="${STAR_WITHIN_RANGE_2}"]`)
+      .first();
+    await expect(destStar).toBeVisible();
+    await destStar.dispatchEvent('mouseenter');
+
+    const etaText = destStar.locator('text', { hasText: /turn/ });
+    await expect(etaText).toHaveText(`${expectedTurns} turn${expectedTurns === 1 ? '' : 's'}`);
   });
 });

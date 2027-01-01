@@ -232,7 +232,9 @@
   const originStarId = $derived(
     moveMode
       ? movingShipObj
-        ? shipStarIdFn(movingShipObj, planetStarByPlanetId)
+        ? movingShipObj.location_type === 'transit'
+          ? null
+          : shipStarIdFn(movingShipObj, planetStarByPlanetId)
         : null
       : deploymentMode
         ? deploymentSourceStarId
@@ -240,6 +242,13 @@
   );
 
   const originStar = $derived(originStarId !== null ? (starsById[originStarId] ?? null) : null);
+
+  const originPosition = $derived.by(() => {
+    if (moveMode && movingShipObj?.location_type === 'transit') {
+      return transitPoint(movingShipObj);
+    }
+    return originStar ? { x: originStar.x, y: originStar.y } : null;
+  });
 
   const moveOwnedStarIds = $derived([...new Set(ownedPlanets.map((p) => p.star_id))]);
 
@@ -258,7 +267,7 @@
 
   // ── Transit position helpers ─────────────────────────────────────────────────
 
-  function transitPos(ship: Ship): { x: number; y: number } | null {
+  function transitPoint(ship: Ship): { x: number; y: number } | null {
     const originStar = starsById[ship.location_id];
     const destStar = ship.dest_star_id != null ? starsById[ship.dest_star_id] : null;
     if (!destStar) return null;
@@ -267,9 +276,14 @@
     if (ox == null || oy == null) return null;
     const t = ship.transit_progress ?? 0;
     return {
-      x: (ox + (destStar.x - ox) * t) * 1000,
-      y: (oy + (destStar.y - oy) * t) * 1000,
+      x: ox + (destStar.x - ox) * t,
+      y: oy + (destStar.y - oy) * t,
     };
+  }
+
+  function transitPos(ship: Ship): { x: number; y: number } | null {
+    const point = transitPoint(ship);
+    return point ? { x: point.x * 1000, y: point.y * 1000 } : null;
   }
 
   function spottedShipPos(ship: ShipSpotted): { x: number; y: number } | null {
@@ -295,6 +309,7 @@
       return deploymentMode;
     },
     getOriginStarId: () => originStarId,
+    getOriginPosition: () => originPosition,
     getMovingShipId: () => movingShipId,
     getDeploymentSourceStarId: () => deploymentSourceStarId,
     getHoveredDestStarId: () => hoveredDestStarId,

@@ -47,6 +47,7 @@ describe('createStarInteractionHandlers', () => {
       targetSelectionMode: false,
       deploymentMode: false,
       getOriginStarId: () => null,
+      getOriginPosition: () => null,
       getMovingShipId: () => null,
       getDeploymentSourceStarId: () => null,
       getHoveredDestStarId: () => null,
@@ -260,6 +261,7 @@ describe('createStarInteractionHandlers', () => {
       const handlers = createStarInteractionHandlers({
         ...makeCtx({
           getOriginStarId: () => 10,
+          getOriginPosition: () => ({ x: 0.5, y: 0.5 }),
           starsById: { 10: star },
           getFtlSpeed: () => 0.01,
         }),
@@ -273,6 +275,7 @@ describe('createStarInteractionHandlers', () => {
       const handlers = createStarInteractionHandlers({
         ...makeCtx({
           getOriginStarId: () => 1,
+          getOriginPosition: () => ({ x: origin.x, y: origin.y }),
           starsById: { 1: origin, 2: dest },
           getFtlSpeed: () => 0.01,
         }),
@@ -280,7 +283,21 @@ describe('createStarInteractionHandlers', () => {
       expect(handlers.etaToStar(2)).toBe(10);
     });
 
-    it('returns null when origin is not set', () => {
+    it('measures ETA from current position, not origin star', () => {
+      const origin = makeStar(1, 0, 0);
+      const dest = makeStar(2, 0.1, 0);
+      const handlers = createStarInteractionHandlers({
+        ...makeCtx({
+          getOriginStarId: () => 1,
+          getOriginPosition: () => ({ x: 0.05, y: 0 }),
+          starsById: { 1: origin, 2: dest },
+          getFtlSpeed: () => 0.01,
+        }),
+      });
+      expect(handlers.etaToStar(2)).toBe(5);
+    });
+
+    it('returns null when origin position is not set', () => {
       const handlers = createStarInteractionHandlers(makeCtx({}));
       expect(handlers.etaToStar(10)).toBe(null);
     });
@@ -290,6 +307,7 @@ describe('createStarInteractionHandlers', () => {
       const handlers = createStarInteractionHandlers({
         ...makeCtx({
           getOriginStarId: () => 1,
+          getOriginPosition: () => ({ x: origin.x, y: origin.y }),
           starsById: { 1: origin },
           getFtlSpeed: () => 0.01,
         }),
