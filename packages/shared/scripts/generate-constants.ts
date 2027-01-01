@@ -7,7 +7,7 @@
  * Run via: tsx scripts/generate-constants.ts
  */
 
-import { writeFileSync } from 'fs';
+import { existsSync, writeFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { readSchemaSql, SCHEMA_PATH } from '../src/schema.js';
@@ -444,10 +444,13 @@ export function generateRlObservationConfig(schema: ParsedSchema): string {
   );
 }
 
-export function writeRlObservationConfig(schema: ParsedSchema): string {
+export function writeRlObservationConfig(schema: ParsedSchema): boolean {
+  // The RL package can be excluded from container build contexts; only write
+  // the JSON config when the target package is present.
+  if (!existsSync(resolve(RL_CONFIG_OUTPUT, '..'))) return false;
   const output = generateRlObservationConfig(schema);
   writeFileSync(RL_CONFIG_OUTPUT, output, 'utf8');
-  return output;
+  return true;
 }
 
 export function generateConstants(schema: ParsedSchema): string {
@@ -674,10 +677,10 @@ if (import.meta.url === new URL(process.argv[1], 'file://').href) {
   const parsed = parseSchemaForConstants(schemaSql);
   const output = generateConstants(parsed);
   writeFileSync(OUTPUT_PATH, output, 'utf8');
-  writeRlObservationConfig(parsed);
+  const wroteRlConfig = writeRlObservationConfig(parsed);
 
   console.log(`Generated ${OUTPUT_PATH}`);
-  console.log(`Generated ${RL_CONFIG_OUTPUT}`);
+  if (wroteRlConfig) console.log(`Generated ${RL_CONFIG_OUTPUT}`);
   console.log(`  environments: ${parsed.planetEnvironments.length}`);
   console.log(`  game_config: ${parsed.gameConfig.length}`);
   console.log(`  tech_categories: ${parsed.techCategories.length}`);

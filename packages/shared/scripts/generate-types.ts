@@ -215,9 +215,9 @@ if (import.meta.url === new URL(process.argv[1], 'file://').href) {
   const parsed = parseSchemaForConstants(schemaSql);
   const constantsOutput = generateConstants(parsed);
   writeFileSync(CONSTANTS_OUTPUT, constantsOutput, 'utf8');
-  writeRlObservationConfig(parsed);
+  const wroteRlConfig = writeRlObservationConfig(parsed);
   console.log(`Generated ${CONSTANTS_OUTPUT}`);
-  console.log(`Generated ${RL_CONFIG_OUTPUT}`);
+  if (wroteRlConfig) console.log(`Generated ${RL_CONFIG_OUTPUT}`);
   console.log(`  environments: ${parsed.planetEnvironments.length}`);
   console.log(`  game_config: ${parsed.gameConfig.length}`);
 }
