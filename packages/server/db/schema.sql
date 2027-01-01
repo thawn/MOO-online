@@ -162,6 +162,7 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('treaty_goodwill_turns', 5),
   ('treaty_sigmoid_steepness', 1.386),
   ('treaty_counter_target_probability', 0.95),
+  ('treaty_counter_offer_threshold_offset', 2.124),
   ('trade_revenue_decay', 0.5),
   ('trade_revenue_minimum', 0.025),
   ('joint_research_base_bonus', 0.75),

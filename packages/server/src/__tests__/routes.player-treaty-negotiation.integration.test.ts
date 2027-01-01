@@ -89,7 +89,7 @@ describe('player-initiated treaty negotiation', () => {
 
   it('returns a same-treaty 95% counter-offer and accepts it deterministically', async () => {
     await DiplomaticStatesRepo.modifyStanding(2, 1, 5);
-    vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0.999).mockReturnValueOnce(0);
     const res = await app.inject({
       method: 'POST',
       url: '/api/offer_treaty',
@@ -146,7 +146,7 @@ describe('player-initiated treaty negotiation', () => {
     const current = await DiplomaticStatesRepo.getStanding(2, 1);
     await DiplomaticStatesRepo.modifyStanding(2, 1, boundaryStanding - current);
     expect(boundaryStanding + creditDelta).toBeCloseTo(12.12, 2);
-    vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0.999).mockReturnValueOnce(0);
     const offerRes = await app.inject({
       method: 'POST',
       url: '/api/offer_treaty',
@@ -179,7 +179,7 @@ describe('player-initiated treaty negotiation', () => {
 
   it('counters with a lower treaty tier when the requested tier is unreachable', async () => {
     await DiplomaticStatesRepo.modifyStanding(2, 1, 5);
-    vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0.999).mockReturnValueOnce(0);
     const res = await app.inject({
       method: 'POST',
       url: '/api/offer_treaty',
@@ -217,9 +217,9 @@ describe('player-initiated treaty negotiation', () => {
     expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('non_aggression');
   });
 
-  it('declines with the maximum achievable chance when no counter tier is reachable', async () => {
+  it('declines when no counter tier is reachable', async () => {
     await DiplomaticStatesRepo.modifyStanding(2, 1, -20);
-    vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0.999).mockReturnValueOnce(0);
     const res = await app.inject({
       method: 'POST',
       url: '/api/offer_treaty',
@@ -229,7 +229,20 @@ describe('player-initiated treaty negotiation', () => {
     const body = res.json();
     expect(body.accepted).toBe(false);
     expect(body.counterOffer).toBeUndefined();
-    expect(body.maxAcceptanceChance).toBeLessThan(TREATY_COUNTER_TARGET_PROBABILITY);
+  });
+
+  it('declines without a counter-offer when the counter-offer probability roll fails', async () => {
+    await DiplomaticStatesRepo.modifyStanding(2, 1, 5);
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0.999).mockReturnValueOnce(0.5);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/offer_treaty',
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'non_aggression' },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.accepted).toBe(false);
+    expect(body.counterOffer).toBeUndefined();
   });
 
   it('refuses to accept a counter-offer below the 95% target', async () => {
@@ -275,7 +288,6 @@ describe('player-initiated treaty negotiation', () => {
     const body = res.json();
     expect(body.accepted).toBe(false);
     expect(body.counterOffer).toBeUndefined();
-    expect(body.maxAcceptanceChance).toBeUndefined();
   });
 });
 

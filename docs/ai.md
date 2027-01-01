@@ -412,12 +412,15 @@ threshold it avoids targeting or moving against that treaty partner.
 - When the human player initiates a treaty proposal, it may include player
   compensation and uses probabilistic acceptance on
   `clampStanding(standing + sweetener value)`. A rejected non-war player offer
-  gets an AI counter-offer targeting
-  `treaty_counter_target_probability` (default `0.95`): the same treaty with
-  additional compensation when affordable, otherwise the highest valid lower
-  treaty tier that can reach the target, or a decline with the maximum
-  achievable chance. Accepting an AI counter-offer is deterministic and
-  requires the offered package to meet the 95% target.
+  is countered only after passing a probabilistic gate using the same sigmoid
+  with the threshold lowered by `treaty_counter_offer_threshold_offset`
+  (default `2.124`, clamped to 1–99%), so an offer at the 50% acceptance
+  threshold has a ~95% counter-offer chance. A successful roll produces a
+  counter-offer targeting `treaty_counter_target_probability` (default `0.95`):
+  the same treaty with additional compensation when affordable, otherwise the
+  highest valid lower treaty tier that can reach the target. Accepting an AI
+  counter-offer is deterministic and requires the offered package to meet the
+  95% target.
 - After the player accepts a combat-blocking AI offer, the AI receives
   `treatyLocked: true` in its diplomatic state while the 5-turn goodwill ramp
   runs. Locked opponents are skipped by diplomacy proposals and treaty breaks

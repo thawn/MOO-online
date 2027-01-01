@@ -1,6 +1,7 @@
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import {
+  aiCounterOfferOffered,
   canInitiateDiplomacy,
   clampStanding,
   computeSweetenerValue,
@@ -50,14 +51,6 @@ function sweetenerAdditions(original: TreatySweeteners, total: TreatySweeteners)
   };
 }
 
-function allAvailableSweeteners(assets: ProposerAssetDetails): TreatySweeteners {
-  return {
-    credits: assets.credits,
-    techIds: assets.techs.filter((t) => t.standingValue > 0).map((t) => t.id),
-    planetIds: assets.planets.filter((p) => p.standingValue > 0).map((p) => p.id),
-  };
-}
-
 interface CounterBuildInput {
   assets: ProposerAssetDetails;
   standing: number;
@@ -70,18 +63,13 @@ interface CounterBuildInput {
   jointResearchActive?: boolean;
 }
 
-interface CounterBuildResult {
-  counterOffer: TreatyCounterOffer | null;
-  maxAcceptanceChance?: number;
-}
-
 /**
  * Build the AI's counter-offer for a rejected player-initiated proposal.
  * Prefers the requested treaty with additional compensation; if the player
  * cannot reach the target chance even with all assets, falls back to lower
- * valid treaty tiers; otherwise declines with the best achievable chance.
+ * valid treaty tiers; otherwise returns null.
  */
-function buildAiCounterOffer(input: CounterBuildInput): CounterBuildResult {
+function buildAiCounterOffer(input: CounterBuildInput): TreatyCounterOffer | null {
   const {
     assets,
     standing,
@@ -103,16 +91,14 @@ function buildAiCounterOffer(input: CounterBuildInput): CounterBuildResult {
   if (sameTier.achievable) {
     const additionalSweeteners = sweetenerAdditions(originalSweeteners, sameTier.sweeteners);
     return {
-      counterOffer: {
-        treatyType: requestedTreatyType,
-        requestedTreatyType,
-        sweeteners: sameTier.sweeteners,
-        additionalSweeteners,
-        value: sameTier.value,
-        additionalValue: Math.max(0, round2(sameTier.value - originalValue)),
-        targetAcceptanceChance: target,
-        guaranteed: true,
-      },
+      treatyType: requestedTreatyType,
+      requestedTreatyType,
+      sweeteners: sameTier.sweeteners,
+      additionalSweeteners,
+      value: sameTier.value,
+      additionalValue: Math.max(0, round2(sameTier.value - originalValue)),
+      targetAcceptanceChance: target,
+      guaranteed: true,
     };
   }
 
@@ -139,31 +125,19 @@ function buildAiCounterOffer(input: CounterBuildInput): CounterBuildResult {
     if (!built.achievable) continue;
     const additionalSweeteners = sweetenerAdditions(originalSweeteners, built.sweeteners);
     return {
-      counterOffer: {
-        treatyType: candidate,
-        requestedTreatyType,
-        sweeteners: built.sweeteners,
-        additionalSweeteners,
-        value: built.value,
-        additionalValue: Math.max(0, round2(built.value - originalValue)),
-        targetAcceptanceChance: target,
-        guaranteed: true,
-      },
+      treatyType: candidate,
+      requestedTreatyType,
+      sweeteners: built.sweeteners,
+      additionalSweeteners,
+      value: built.value,
+      additionalValue: Math.max(0, round2(built.value - originalValue)),
+      targetAcceptanceChance: target,
+      guaranteed: true,
     };
   }
 
-  // 3. Even all available assets cannot reach the target: decline with max chance.
-  const maxSweeteners = allAvailableSweeteners(assets);
-  const maxValue = computeSweetenerValue(assets, maxSweeteners);
-  return {
-    counterOffer: null,
-    maxAcceptanceChance: treatyAcceptanceWithSweeteners(
-      standing,
-      requestedTreatyType,
-      maxValue,
-      thresholdFactor
-    ),
-  };
+  // 3. Even all available assets cannot reach the target: no counter-offer.
+  return null;
 }
 
 /** Load the player's transferable assets and threshold factor for a pair. */
@@ -212,7 +186,6 @@ interface OfferTreatyData {
   treatyType: TreatyType;
   standingDelta: number;
   counterOffer?: TreatyCounterOffer;
-  maxAcceptanceChance?: number;
 }
 
 export async function offerTreaty(
@@ -270,7 +243,11 @@ export async function offerTreaty(
     return ok({ accepted: false, treatyType, standingDelta: 0 });
   }
 
-  // Rejected non-war offer: generate an AI counter-offer if achievable.
+  // Rejected non-war offer: only counter when the offer was reasonably close.
+  if (!aiCounterOfferOffered(effectiveStanding, treatyType, thresholdFactor)) {
+    return ok({ accepted: false, treatyType, standingDelta: 0 });
+  }
+
   const playerAssets = assets ?? (await listProposerAssets(currentPlayerId, opponentId));
   const counter = buildAiCounterOffer({
     assets: playerAssets,
@@ -288,8 +265,7 @@ export async function offerTreaty(
     accepted: false,
     treatyType,
     standingDelta: 0,
-    counterOffer: counter.counterOffer ?? undefined,
-    maxAcceptanceChance: counter.maxAcceptanceChance,
+    counterOffer: counter ?? undefined,
   });
 }
 
