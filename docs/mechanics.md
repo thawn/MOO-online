@@ -1091,11 +1091,13 @@ additional assets to add to the player's original offer.
 treaty and the other independent agreement intact, and breaking the diplomatic
 treaty preserves active independent agreements.
 
-For accepted combat-blocking AI offers, standing ramps in both directions each
-turn from its current value toward `acceptance_threshold + formation_bonus`
-(for example `30 + 10 = 40` for mutual defense, and `-7 + 7 = 0` for peace)
-over `treaty_goodwill_turns` (5) turns, stopping at the target. While that ramp
-is active the AI is locked:
+For accepted combat-blocking AI offers, the standing gap to
+`acceptance_threshold + formation_bonus` (for example `30 + 10 = 40` for mutual
+defense, and `-7 + 7 = 0` for peace) is measured in both directions at
+acceptance and distributed over `treaty_goodwill_turns` (5) turns. Each turn
+adds that ramp's scheduled share on top of the current standing, independent of
+any other standing changes (gifts, later treaties, trade, combat, decay) during
+those turns. While that ramp is active the AI is locked:
 it cannot break, upgrade, or propose treaties with that player, and will not
 attack them. The lock ends when the ramp finishes; it also ends early if the
 treaty is broken or violated by an attack.

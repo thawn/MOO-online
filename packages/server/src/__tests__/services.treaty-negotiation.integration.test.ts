@@ -11,6 +11,7 @@ import {
   applySweeteners,
   applyTreatyAgreement,
   buildSweetenerBundle,
+  finalizeAcceptedAgreement,
   listProposerAssets,
   resolveAiTreatyOffer,
 } from '../services/treatyNegotiation.js';
@@ -142,6 +143,60 @@ describe('treaty negotiation services', () => {
 
     for (let i = 0; i < 5; i++) await applyTreatyGoodwill();
     expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(0);
+  });
+
+  it('keeps an accepted AI goodwill ramp independent of other standing changes', async () => {
+    const empty = { credits: 0, techIds: [], planetIds: [] };
+    const agreement = await applyTreatyAgreement(2, 1, 'non_aggression', empty);
+    expect(agreement.ok).toBe(true);
+    const treaty = await TreatiesRepo.getPlayerTreaty(1, 2);
+    expect(treaty).toMatchObject({
+      goodwillTarget: 17,
+      goodwillTurnsRemaining: 5,
+      goodwillRemaining1To2: 17,
+      goodwillRemaining2To1: 17,
+    });
+
+    // Another standing improvement in the meantime must not reduce the ramp.
+    await DiplomaticStatesRepo.modifyStanding(1, 2, 7);
+    await DiplomaticStatesRepo.modifyStanding(2, 1, 7);
+    for (let i = 0; i < 5; i++) await applyTreatyGoodwill();
+    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(24);
+    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(24);
+  });
+
+  it('keeps an accepted AI goodwill ramp going after a standing drop', async () => {
+    const empty = { credits: 0, techIds: [], planetIds: [] };
+    const agreement = await applyTreatyAgreement(2, 1, 'non_aggression', empty);
+    expect(agreement.ok).toBe(true);
+
+    await DiplomaticStatesRepo.modifyStanding(1, 2, -5);
+    await DiplomaticStatesRepo.modifyStanding(2, 1, -5);
+    for (let i = 0; i < 5; i++) await applyTreatyGoodwill();
+    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(12);
+    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(12);
+  });
+
+  it('does not cancel an accepted AI goodwill ramp when another treaty is accepted', async () => {
+    const empty = { credits: 0, techIds: [], planetIds: [] };
+    const aiAgreement = await applyTreatyAgreement(2, 1, 'non_aggression', empty);
+    expect(aiAgreement.ok).toBe(true);
+
+    const playerAgreement = await finalizeAcceptedAgreement(1, 2, 'mutual_defense', {
+      sweeteners: empty,
+      combatPolicy: 'formation',
+      allowRecipientSweeteners: false,
+      currentTurn: 0,
+    });
+    expect(playerAgreement.ok).toBe(true);
+    if (!playerAgreement.ok) return;
+    const formationBonus = playerAgreement.data.formationBonus;
+    expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.treatyType).toBe('mutual_defense');
+    expect((await TreatiesRepo.getPlayerTreaty(1, 2))?.goodwillTurnsRemaining).toBe(5);
+
+    for (let i = 0; i < 5; i++) await applyTreatyGoodwill();
+    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(17 + formationBonus);
+    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(17 + formationBonus);
   });
 
   it('applies the same sweetener rules to AI-vs-AI offers', async () => {

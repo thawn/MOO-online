@@ -639,18 +639,13 @@ export function creditsForStandingDelta(
 
 /**
  * Standing delta for one turn of a post-acceptance goodwill ramp.
- * Spreads the remaining gap evenly across the remaining turns so the target is
- * reached on the final turn.
+ * Spreads the stored remaining amount evenly across the remaining turns so the
+ * ramp is independent of standing changes from other events.
  */
-export function goodwillStandingDelta(
-  currentStanding: number,
-  targetStanding: number,
-  turnsRemaining: number
-): number {
-  if (turnsRemaining <= 0 || currentStanding >= targetStanding) return 0;
-  const gap = targetStanding - currentStanding;
-  if (turnsRemaining === 1) return round2(gap);
-  return round2(gap / turnsRemaining);
+export function goodwillStandingDelta(remainingDelta: number, turnsRemaining: number): number {
+  if (turnsRemaining <= 0 || remainingDelta <= 0) return 0;
+  if (turnsRemaining === 1) return round2(remainingDelta);
+  return round2(remainingDelta / turnsRemaining);
 }
 
 /**
