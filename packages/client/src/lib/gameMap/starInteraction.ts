@@ -6,7 +6,7 @@
  */
 
 import type { Star } from '@mooo/shared';
-import { starDistance } from '@mooo/shared';
+import { pointDistance } from '@mooo/shared';
 
 export const STAR_COLORS: Record<string, string> = {
   'red-dwarf': '#aa2222',
@@ -28,6 +28,7 @@ export interface StarInteractionCtx {
   targetSelectionMode: boolean;
   deploymentMode: boolean;
   getOriginStarId: () => number | null;
+  getOriginPosition: () => { x: number; y: number } | null;
 
   getMovingShipId: () => number | null;
   getDeploymentSourceStarId: () => number | null;
@@ -163,13 +164,11 @@ export function createStarInteractionHandlers(ctx: StarInteractionCtx): StarInte
   }
 
   function etaToStar(destStarId: number): number | null {
-    const originStarId = ctx.getOriginStarId();
-    if (originStarId === null) return null;
-    const originStar = ctx.starsById[originStarId];
-    if (!originStar) return null;
+    const origin = ctx.getOriginPosition();
+    if (!origin) return null;
     const destStar = ctx.starsById[destStarId];
     if (!destStar) return null;
-    const dist = starDistance(originStar, destStar);
+    const dist = pointDistance(origin.x, origin.y, destStar.x, destStar.y);
     if (dist === 0) return 0;
     return Math.ceil(dist / (ctx.getFtlSpeed() ?? 0.01));
   }
