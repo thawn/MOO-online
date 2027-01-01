@@ -113,6 +113,7 @@ export async function listProposerAssets(
       population: planet.population ?? 0,
       standingValue: planetCompensationValue(
         planet.population ?? 0,
+        planet.max_pop,
         recipientIncome,
         planet.special
       ),

@@ -280,7 +280,8 @@ function evaluateAttackCampaignUncached(
       starId,
       planets,
       rawGain: planets.reduce(
-        (sum, p) => sum + planetCompensationValue(p.population ?? 0, income, p.special ?? 'none'),
+        (sum, p) =>
+          sum + planetCompensationValue(p.population ?? 0, p.max_pop, income, p.special ?? 'none'),
         0
       ),
     }))
@@ -306,6 +307,7 @@ function evaluateAttackCampaignUncached(
 
       const gain = planetCompensationValue(
         planet.population ?? 0,
+        planet.max_pop,
         income,
         planet.special ?? 'none'
       );

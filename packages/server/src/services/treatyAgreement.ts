@@ -93,6 +93,7 @@ export async function applySweeteners(
       }
       const value = planetCompensationValue(
         planet.population ?? 0,
+        planet.max_pop,
         assets.recipientIncome,
         planet.special
       );

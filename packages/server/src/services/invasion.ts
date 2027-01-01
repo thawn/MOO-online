@@ -157,6 +157,7 @@ export async function resolveInvasion(
           defenderDamageDealt: r.defenderDamageDealt,
         })),
         planetPopulation: planet.population,
+        planetMaxPopulation: planet.max_pop,
         planetSpecial: planet.special,
       };
       groundBattles.push(groundBattle);

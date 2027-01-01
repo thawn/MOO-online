@@ -211,6 +211,7 @@ INSERT IGNORE INTO game_config (config_key, value) VALUES
   ('diplomacy_tribute_immediate_share', 0.3),
   ('diplomacy_tribute_break_multiplier', 2),
   ('diplomacy_planet_pop_value', 10),
+  ('diplomacy_planet_unused_pop_factor', 0.2),
   ('diplomacy_probability_min', 0.01),
   ('diplomacy_probability_max', 0.99),
   ('diplomacy_joint_attack_bonus', 3);

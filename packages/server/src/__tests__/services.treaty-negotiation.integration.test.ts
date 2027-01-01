@@ -78,7 +78,7 @@ describe('treaty negotiation services', () => {
     ]);
     const p1 = (await PlayersRepo.getById(1))!;
     const recipientIncome = await computeOpponentIncome(1, p1);
-    const expectedValue = planetCompensationValue(2, recipientIncome, 'rich');
+    const expectedValue = planetCompensationValue(2, 9.6, recipientIncome, 'rich');
     const assets = await listProposerAssets(2, 1);
     expect(assets.planets).toHaveLength(1);
     expect(assets.planets[0].standingValue).toBe(expectedValue);
@@ -89,7 +89,7 @@ describe('treaty negotiation services', () => {
     const planetId = bundle.sweeteners.planetIds[0];
     const before = await DiplomaticStatesRepo.getStanding(1, 2);
     const applied = await applySweeteners(2, 1, bundle.sweeteners, 1);
-    expect(applied).toBeGreaterThanOrEqual(expectedValue);
+    expect(applied).toBe(expectedValue);
     expect((await PlanetsRepo.getById(planetId))?.owner_id).toBe(1);
     expect(await PlanetsRepo.getByOwner(2)).toHaveLength(1);
     expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBeGreaterThan(before);

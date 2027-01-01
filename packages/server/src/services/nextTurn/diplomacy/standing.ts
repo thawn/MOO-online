@@ -78,6 +78,7 @@ function battlePlanetLossExtra(
   if (!battle.attackerWon) return 0;
   return planetCompensationValue(
     battle.planetPopulation ?? 0,
+    battle.planetMaxPopulation ?? battle.planetPopulation ?? 0,
     defenderIncome,
     battle.planetSpecial ?? 'none'
   );
