@@ -21,7 +21,13 @@
   import { queuePlanetUpdate } from '../stores/pendingInput.js';
   import { reloadGameData } from './app/gameController.js';
   import { selectSelectedTroopCount } from './viewModel/fleet.js';
-  import { filterAndSortPlanets, type PlanetSortKey } from './planetList.js';
+  import {
+    filterAndSortPlanets,
+    loadPlanetListSettings,
+    savePlanetListSettings,
+    type PlanetSortKey,
+    type OwnershipFilter,
+  } from './planetList.js';
   import {
     computeColonyPodShipsAtStar,
     computeTroopPodShipsAtStar,
@@ -76,13 +82,26 @@
   } = $props();
 
   const status = $state({ loading: false, error: '' });
-  let searchQuery = $state('');
-  let ownershipFilter = $state<'all' | 'mine' | 'unowned' | 'others'>('mine');
-  let envFilter = $state<string>('all');
-  let sizeFilter = $state<string>('all');
-  let focusFilter = $state<string>('all');
-  let sortKey = $state<PlanetSortKey>('name');
-  let sortAsc = $state(true);
+  const initialSettings = loadPlanetListSettings();
+  let searchQuery = $state(initialSettings.searchQuery);
+  let ownershipFilter = $state<OwnershipFilter>(initialSettings.ownershipFilter);
+  let envFilter = $state<string>(initialSettings.envFilter);
+  let sizeFilter = $state<string>(initialSettings.sizeFilter);
+  let focusFilter = $state<string>(initialSettings.focusFilter);
+  let sortKey = $state<PlanetSortKey>(initialSettings.sortKey);
+  let sortAsc = $state(initialSettings.sortAsc);
+
+  $effect(() => {
+    savePlanetListSettings({
+      searchQuery,
+      ownershipFilter,
+      envFilter,
+      sizeFilter,
+      focusFilter,
+      sortKey,
+      sortAsc,
+    });
+  });
   let selectedPlanetId = $state<number | null>(null);
   let landPodCounts = $state<Record<number, number>>({});
   let invadeCounts = $state<Record<number, number>>({});

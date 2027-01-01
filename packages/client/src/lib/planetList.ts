@@ -18,6 +18,98 @@ export type PlanetSortKey =
 
 export type OwnershipFilter = 'all' | 'mine' | 'unowned' | 'others';
 
+export const PLANET_SORT_KEYS: readonly PlanetSortKey[] = [
+  'name',
+  'environment',
+  'special',
+  'population',
+  'gdp',
+  'industry',
+  'defense',
+  'pollution',
+  'research',
+  'ship',
+  'systemShip',
+  'eco',
+  'defenseOutput',
+];
+
+export const OWNERSHIP_FILTERS: readonly OwnershipFilter[] = ['all', 'mine', 'unowned', 'others'];
+
+export interface PlanetListSettings {
+  searchQuery: string;
+  ownershipFilter: OwnershipFilter;
+  envFilter: string;
+  sizeFilter: string;
+  focusFilter: string;
+  sortKey: PlanetSortKey;
+  sortAsc: boolean;
+}
+
+export const DEFAULT_PLANET_LIST_SETTINGS: PlanetListSettings = {
+  searchQuery: '',
+  ownershipFilter: 'mine',
+  envFilter: 'all',
+  sizeFilter: 'all',
+  focusFilter: 'all',
+  sortKey: 'name',
+  sortAsc: true,
+};
+
+export const PLANET_LIST_SETTINGS_KEY = 'mooo_planet_list_settings';
+
+/** Restore persisted planet list settings from localStorage, falling back per-field to defaults. */
+export function loadPlanetListSettings(): PlanetListSettings {
+  try {
+    const raw = localStorage.getItem(PLANET_LIST_SETTINGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        return {
+          searchQuery:
+            typeof parsed.searchQuery === 'string'
+              ? parsed.searchQuery
+              : DEFAULT_PLANET_LIST_SETTINGS.searchQuery,
+          ownershipFilter: OWNERSHIP_FILTERS.includes(parsed.ownershipFilter)
+            ? parsed.ownershipFilter
+            : DEFAULT_PLANET_LIST_SETTINGS.ownershipFilter,
+          envFilter:
+            typeof parsed.envFilter === 'string'
+              ? parsed.envFilter
+              : DEFAULT_PLANET_LIST_SETTINGS.envFilter,
+          sizeFilter:
+            typeof parsed.sizeFilter === 'string'
+              ? parsed.sizeFilter
+              : DEFAULT_PLANET_LIST_SETTINGS.sizeFilter,
+          focusFilter:
+            typeof parsed.focusFilter === 'string'
+              ? parsed.focusFilter
+              : DEFAULT_PLANET_LIST_SETTINGS.focusFilter,
+          sortKey: PLANET_SORT_KEYS.includes(parsed.sortKey)
+            ? parsed.sortKey
+            : DEFAULT_PLANET_LIST_SETTINGS.sortKey,
+          sortAsc:
+            typeof parsed.sortAsc === 'boolean'
+              ? parsed.sortAsc
+              : DEFAULT_PLANET_LIST_SETTINGS.sortAsc,
+        };
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return { ...DEFAULT_PLANET_LIST_SETTINGS };
+}
+
+/** Persist planet list settings to localStorage. */
+export function savePlanetListSettings(settings: PlanetListSettings): void {
+  try {
+    localStorage.setItem(PLANET_LIST_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    /* ignore */
+  }
+}
+
 export interface PlanetListOptions {
   currentPlayerId: number;
   currentPlayerData: Player;
