@@ -84,8 +84,8 @@ export const researchState = derived(
 export const battles = derived(
   [gameState, battleReadState, localBattlesOverride],
   ([$g, $read, $override]): BattleReport[] => {
-    if ($override) return $override;
-    return ($g?.battles ?? []).map((battle) => {
+    const source = $override ?? $g?.battles ?? [];
+    return source.map((battle) => {
       const localRead = $read[String(battle.dbRowId ?? '')];
       if (localRead === undefined) return battle;
       return { ...battle, read: localRead };

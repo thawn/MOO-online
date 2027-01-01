@@ -158,15 +158,17 @@ test('trade and a non-aggression pact can be displayed and broken independently'
   page,
 }) => {
   await seedTestGalaxy(request);
+  let tradeBroken = false;
   await page.route('**/api/get_player_game_data', async (route) => {
     const response = await route.fetch();
     const body = await response.json();
     body.diplomaticStates[0].treaty = 'non_aggression';
-    body.diplomaticStates[0].tradeActive = true;
+    body.diplomaticStates[0].tradeActive = !tradeBroken;
     await route.fulfill({ response, json: body });
   });
   await page.route('**/api/break_treaty', async (route) => {
     expect(route.request().postDataJSON().treatyType).toBe('trade');
+    tradeBroken = true;
     await route.fulfill({ json: { message: 'Treaty broken.', penalty: -5 } });
   });
   await page.goto(viteBaseUrl());
@@ -232,10 +234,12 @@ test('cooldown banner disables blocked treaty options but keeps sweetener editin
 }) => {
   await seedTestGalaxy(request);
   let breakCounter = 0;
+  let declinedOffer = false;
   await page.route('**/api/offer_treaty', async (route) => {
     const payload = route.request().postDataJSON();
     if (payload.treatyType === 'non_aggression' && breakCounter === 0) {
       breakCounter++;
+      declinedOffer = true;
       await route.fulfill({
         json: {
           message: 'Non-aggression Pact treaty offer declined.',
@@ -247,6 +251,15 @@ test('cooldown banner disables blocked treaty options but keeps sweetener editin
       return;
     }
     await route.continue();
+  });
+  await page.route('**/api/get_player_game_data', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    if (declinedOffer && body.diplomaticStates?.length) {
+      const player = Object.values(body.players.player as Record<string, { turn?: number }>)[0];
+      body.diplomaticStates[0].lastProposalTurn = (player?.turn ?? body.turn ?? 0) + 1;
+    }
+    await route.fulfill({ response, json: body });
   });
   await page.route('**/api/send_gift', async (route) => {
     await route.fulfill({ json: { message: 'Gift sent.', standingDelta: 5 } });

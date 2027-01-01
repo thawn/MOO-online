@@ -110,7 +110,7 @@ export function createAppSession(
     if (key !== '__proto__') Object.defineProperty(session, key, descriptor);
   }
 
-  Object.assign(session, {
+  const sessionApi = {
     get currentPlayerId() {
       return get(currentPlayerIdStore);
     },
@@ -167,7 +167,8 @@ export function createAppSession(
     sidebarScrollKeyPrefix: callbacks.sidebarScrollKeyPrefix,
     centerMapOnStar: callbacks.setMapCenter,
     onOpenBattle: callbacks.openBattle,
-  });
+  };
+  Object.defineProperties(session, Object.getOwnPropertyDescriptors(sessionApi));
 
   session.handleSelectStar = (starId: number) =>
     navActions.handleSelectStar(session as never, starId);
