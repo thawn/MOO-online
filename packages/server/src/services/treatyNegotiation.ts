@@ -18,6 +18,11 @@ import { fail, ok } from './types.js';
 import type { ServiceResult } from './types.js';
 import { buildSweetenerBundle, treatyProposalError } from './treatyAssets.js';
 import { applyTreatyAgreement, applyWarDeclaration } from './treatyAgreement.js';
+import {
+  recordAiAttackCampaign,
+  validateAttackCampaignTargets,
+  type AttackCampaignTargetInput,
+} from './aiAttackCampaigns.js';
 
 export { computeSweetenerValue, normalizeSweeteners };
 export {
@@ -47,7 +52,8 @@ export {
 export async function resolveAiTreatyOffer(
   proposerId: number,
   recipientId: number,
-  treatyType: TreatyType
+  treatyType: TreatyType,
+  options: { attackTargets?: AttackCampaignTargetInput[] } = {}
 ): Promise<ServiceResult<{ accepted: boolean; treatyType: TreatyType; standingDelta: number }>> {
   const recipient = await PlayersRepo.getById(recipientId);
   const proposer = await PlayersRepo.getById(proposerId);
@@ -59,7 +65,22 @@ export async function resolveAiTreatyOffer(
     if (existingTreaty?.treatyType === 'war') {
       return ok({ accepted: false, treatyType, standingDelta: 0 });
     }
+    const attackTargets = options.attackTargets ?? [];
+    if (attackTargets.length > 0) {
+      const validation = await validateAttackCampaignTargets(recipientId, attackTargets);
+      if (!validation.ok) return fail(validation.status, validation.message);
+    }
     const result = await applyWarDeclaration(proposerId, recipientId, currentTurn);
+    if (attackTargets.length > 0) {
+      const recorded = await recordAiAttackCampaign({
+        proposerId,
+        opponentId: recipientId,
+        currentTurn,
+        targets: attackTargets,
+        status: 'active',
+      });
+      if (!recorded.ok) return fail(recorded.status, recorded.message);
+    }
     return ok({ accepted: true, treatyType, standingDelta: result.standingDelta });
   }
 

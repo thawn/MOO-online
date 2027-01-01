@@ -10,7 +10,8 @@ import torch
 from flask import Flask, request, jsonify
 
 from .config import MODEL_DIR
-from .state_encoder import encode_state, PLANET_FEAT_DIM
+from .state_encoder import encode_state
+from .observation import PLANET_FEAT_DIM, validate_observation_state
 from .action_decoder import decode_actions
 from .model import SliderModel
 
@@ -58,6 +59,7 @@ def ai_turn():
         state = request.get_json(force=True)
         if not state:
             return jsonify([]), 200
+        validate_observation_state(state)
 
         # Encode
         player_feats, planet_feats, enemy_feats, num_planets = encode_state(state)

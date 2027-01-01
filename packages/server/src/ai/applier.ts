@@ -34,13 +34,18 @@ export async function applyAiAction(
     let result: ServiceResult<unknown>;
     switch (action.type) {
       case 'setPlanetSliders':
-        result = await setPlanetSliders(playerId, action.planetId, {
-          shipResources: action.shipResources,
-          defenseResources: action.defenseResources,
-          industryResources: action.industryResources,
-          ecoResources: action.ecoResources,
-          researchResources: action.researchResources,
-        });
+        result = await setPlanetSliders(
+          playerId,
+          action.planetId,
+          {
+            shipResources: action.shipResources,
+            defenseResources: action.defenseResources,
+            industryResources: action.industryResources,
+            ecoResources: action.ecoResources,
+            researchResources: action.researchResources,
+          },
+          action.focus
+        );
         break;
 
       case 'setEmpireFocus':
@@ -80,7 +85,9 @@ export async function applyAiAction(
           playerId,
           action.shipId,
           action.destStarId ?? null,
-          action.destPlanetId ?? null
+          action.destPlanetId ?? null,
+          undefined,
+          action.detachFromFleet
         );
         break;
 
@@ -93,7 +100,9 @@ export async function applyAiAction(
         break;
 
       case 'offerTreaty':
-        result = await resolveAiTreatyOffer(playerId, action.opponentId, action.treatyType);
+        result = await resolveAiTreatyOffer(playerId, action.opponentId, action.treatyType, {
+          attackTargets: action.attackTargets,
+        });
         break;
 
       case 'breakTreaty':

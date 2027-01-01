@@ -1,14 +1,16 @@
 import type { AiGameState } from './types.js';
 import type { Ship, ShipComponent } from '@mooo/shared';
-import { designIsArmed, isEnvironmentColonizable } from '@mooo/shared';
-import { getReachableStarIds, getOwnedStarIds, findPlanetById } from './scoring.js';
+import { isEnvironmentColonizable } from '@mooo/shared';
+import {
+  designIsArmed,
+  findPlanetById,
+  getExploredStarIds,
+  getOwnedStarIds,
+  getReachableStarIds,
+  getShipStarId,
+} from './stateView.js';
 
-export { findPlanetById } from './scoring.js';
-
-/** Get all star IDs that the server reports as explored. */
-export function getExploredStarIds(state: AiGameState): Set<number> {
-  return new Set(state.exploredStarIds);
-}
+export { findPlanetById, getExploredStarIds, getShipStarId };
 
 /** True for an unarmed FTL design that is not a colony/troop/colonist ship. */
 export function isScoutDesign(
@@ -37,18 +39,6 @@ export function isWarshipDesign(
 /** True for a design carrying a troop pod component. */
 export function isTroopTransportDesign(design: { components: string[] } | undefined): boolean {
   return design?.components.includes('troop_pod') ?? false;
-}
-
-/**
- * Get the star ID a ship is currently at. Returns null for ships in transit.
- */
-export function getShipStarId(state: AiGameState, ship: Ship): number | null {
-  if (ship.location_type === 'star') return ship.location_id;
-  if (ship.location_type === 'planet') {
-    const planet = findPlanetById(state, ship.location_id);
-    return planet?.star_id ?? null;
-  }
-  return null;
 }
 
 /**

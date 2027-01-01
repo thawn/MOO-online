@@ -161,12 +161,13 @@ are not generated in `AI_STRATEGY=rl` mode.
 
 | Module              | Purpose                                                                                               |
 | ------------------- | ----------------------------------------------------------------------------------------------------- |
-| `state_encoder.py`  | `AiGameState` JSON → fixed-size tensor (per-planet features, player aggregates, enemy summary)        |
+| `observation.py`    | Shared observation DTO, feature layout, validation, and generated config ordering                     |
+| `state_encoder.py`  | Observation DTO → fixed-size tensor (per-planet features, player aggregates, enemy summary)           |
 | `model.py`          | `SliderModel` — transformer encoder over planet tokens, outputs per-planet slider logits + value head |
-| `config.py`         | Shared hyperparameters, slider keys, dimensions, truncation/GAE/PPO settings                          |
-| `action_decoder.py` | Model logits → `AiAction[]` JSON (simplex projection, slider sum=100)                                 |
-| `reward.py`         | Shaped reward: empire strength delta + expansion bonus − pollution penalty                            |
-| `ml_server.py`      | Flask HTTP server, `POST /api/ai_turn` endpoint                                                       |
+| `config.py`         | Hyperparameters, generated slider/planet ordering, truncation/GAE/PPO settings                        |
+| `action_decoder.py` | Categorical slider-key sampling/log-probs and one-hot `AiAction[]` decoding                           |
+| `reward.py`         | Non-overlapping empire component growth minus one pollution penalty                                   |
+| `ml_server.py`      | Flask HTTP server, validates the observation DTO, `POST /api/ai_turn` endpoint                        |
 | `game_env.py`       | Gymnasium-compatible environment wrapping the game server                                             |
 | `train.py`          | PPO self-play training loop                                                                           |
 | `eval.py`           | Evaluation: play N games vs heuristic AI                                                              |

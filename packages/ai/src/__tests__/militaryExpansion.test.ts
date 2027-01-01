@@ -443,7 +443,7 @@ describe('scout maintenance', () => {
     expect(builds.length).toBeGreaterThan(0);
   });
 
-  it('replaces lost scouts after scoutTurnLimit while unexplored stars remain', () => {
+  it('replaces lost scouts late game while unexplored stars remain', () => {
     const state = buildState({
       turn: 50,
       exploredStarIds: [1],

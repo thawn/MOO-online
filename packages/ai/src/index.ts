@@ -5,6 +5,7 @@ import { getShipActions } from './shipStrategy.js';
 import { getDiplomacyActions } from './diplomacyStrategy.js';
 import { getOffensiveTreatyBreakActions, getOffensiveWarDeclarationActions } from './treaties.js';
 import { resolveAiConfig, type AiConfig, type DeepPartial } from './config.js';
+import { createPlanningContext, type AiPlanningContext } from './planningContext.js';
 
 /**
  * Run a complete AI turn for a player.
@@ -12,15 +13,17 @@ import { resolveAiConfig, type AiConfig, type DeepPartial } from './config.js';
  */
 export function runAITurn(
   state: AiGameState,
-  config: AiConfig | Partial<AiConfig> = resolveAiConfig()
+  config: AiConfig | Partial<AiConfig> = resolveAiConfig(),
+  existingContext?: AiPlanningContext
 ): AiAction[] {
   const resolved = resolveAiConfig(config as DeepPartial<AiConfig>);
+  const context = existingContext ?? createPlanningContext(state, resolved);
   const actions: AiAction[] = [];
 
   // Threshold-driven treaty breaks must run before any offensive actions so
   // the server cancels the non-aggression protection in the same turn.
-  const treatyBreakActions = getOffensiveTreatyBreakActions(state, resolved);
-  const warDeclarationActions = getOffensiveWarDeclarationActions(state, resolved);
+  const treatyBreakActions = getOffensiveTreatyBreakActions(context, resolved);
+  const warDeclarationActions = getOffensiveWarDeclarationActions(context, resolved);
   const handledOpponentIds = new Set<number>();
   for (const action of [...treatyBreakActions, ...warDeclarationActions]) {
     if (
@@ -33,16 +36,16 @@ export function runAITurn(
   actions.push(...treatyBreakActions, ...warDeclarationActions);
 
   // Planet slider adjustments
-  actions.push(...getPlanetSliderActions(state, resolved));
+  actions.push(...getPlanetSliderActions(context, resolved));
 
   // Research decisions
-  actions.push(...getResearchActions(state, resolved));
+  actions.push(...getResearchActions(context.state, resolved));
 
   // Ship management (designs, build, move, colonize, land colonists)
-  actions.push(...getShipActions(state, resolved));
+  actions.push(...getShipActions(context, resolved));
 
   // Diplomacy decisions (skip opponents already marked for a break this turn)
-  actions.push(...getDiplomacyActions(state, resolved, handledOpponentIds));
+  actions.push(...getDiplomacyActions(context.state, resolved, handledOpponentIds));
 
   return actions;
 }
@@ -80,3 +83,5 @@ export type {
 } from './attackCampaign.js';
 export type { DiplomaticIntentUpdate } from './diplomacyIntent.js';
 export { assessInvasionFeasibility, computeThreatLevel } from './combatEstimate.js';
+export { createPlanningContext, resolvePlanningContext } from './planningContext.js';
+export type { AiPlanningContext } from './planningContext.js';

@@ -250,6 +250,13 @@ const colonyBaseDesign = {
   components: ['colony_base'],
   owner_id: 1,
 };
+const colonyShipDesign = {
+  id: 2,
+  name: 'Colony Ship',
+  hull_size: 'large',
+  components: ['ftl_drive', 'colony_base'],
+  owner_id: 1,
+};
 
 function makeShip(
   id: number,
@@ -581,7 +588,7 @@ describe('getMovementActions — no duplicate colony ship targets', () => {
   it('sends two colony ships to different unexplored stars as fallback', () => {
     const state = buildState({
       stars: [star(1, 0.5, 0.5), star(2, 0.55, 0.55), star(3, 0.52, 0.52)],
-      ships: [makeShip(200, colonyBaseDesign), makeShip(201, colonyBaseDesign)],
+      ships: [makeShip(200, colonyShipDesign), makeShip(201, colonyShipDesign)],
     });
 
     const actions = getMovementActions(state);
@@ -593,7 +600,7 @@ describe('getMovementActions — no duplicate colony ship targets', () => {
   it('does not send a scout to a star a colony ship is already heading to', () => {
     const state = buildState({
       stars: [star(1, 0.5, 0.5), star(2, 0.55, 0.55)],
-      ships: [makeShip(200, colonyBaseDesign), makeShip(100, scoutDesign)],
+      ships: [makeShip(200, colonyShipDesign), makeShip(100, scoutDesign)],
     });
 
     const actions = getMovementActions(state);
@@ -831,9 +838,9 @@ describe('getMovementActions — troops at colony ships at planet location', () 
   it('colony ship at planet can move to neighbor star', () => {
     const colonyBaseDesign = {
       id: 1,
-      name: 'Colony Base',
+      name: 'Colony Ship',
       hull_size: 'medium',
-      components: ['colony_base'],
+      components: ['ftl_drive', 'colony_base'],
       owner_id: 1,
     };
     const targetPlanet = makePlanet({
@@ -930,9 +937,9 @@ describe('getMovementActions — ships in transit are skipped', () => {
   it('does not dispatch ships currently in transit', () => {
     const colonyBaseDesign = {
       id: 1,
-      name: 'Colony Base',
+      name: 'Colony Ship',
       hull_size: 'medium',
-      components: ['colony_base'],
+      components: ['ftl_drive', 'colony_base'],
       owner_id: 1,
     };
     const targetPlanet = makePlanet({
@@ -973,5 +980,57 @@ describe('getMovementActions — ships in transit are skipped', () => {
     const actions = getMovementActions(state);
     const moves = actions.filter((a) => a.type === 'moveShip' && a.shipId === 200);
     expect(moves.length).toBe(0);
+  });
+});
+
+describe('getMovementActions — FTL capability and fleet detachment', () => {
+  const noFtlWarshipDesign = {
+    id: 21,
+    name: 'Orbital Defender',
+    hull_size: 'small',
+    components: ['weapon_laser'],
+    owner_id: 1,
+  };
+
+  it('never emits interstellar moves for ships without an FTL drive', () => {
+    const enemyDesign = {
+      id: 22,
+      name: 'Enemy',
+      hull_size: 'small',
+      components: ['weapon_laser'],
+      owner_id: 2,
+    };
+    const state = buildState({
+      stars: [star(1, 0.5, 0.5), star(2, 0.6, 0.5)],
+      planets: { '1': makePlanet({ id: 1, star_id: 1, owner_id: 1 }) },
+      exploredStarIds: [1, 2],
+      ships: [makeShip(1, noFtlWarshipDesign, { location_type: 'star', location_id: 1 })],
+      detectedEnemyShips: [
+        makeShip(2, enemyDesign, { owner_id: 2, location_type: 'star', location_id: 2 }),
+      ],
+      shipDesigns: [noFtlWarshipDesign],
+    });
+    const actions = getMovementActions(state);
+    expect(actions.some((a) => a.shipId === 1 && a.destStarId === 2)).toBe(false);
+  });
+
+  it('marks AI ship moves as explicit fleet detachments', () => {
+    const state = buildState({
+      stars: [star(1, 0.5, 0.5), star(2, 0.6, 0.5)],
+      planets: { '1': makePlanet({ id: 1, star_id: 1, owner_id: 1 }) },
+      exploredStarIds: [1],
+      ships: [makeShip(1, warshipDesign, { location_type: 'star', location_id: 1 })],
+      detectedEnemyShips: [
+        makeShip(
+          2,
+          { id: 22, name: 'Enemy', hull_size: 'small', components: ['weapon_laser'], owner_id: 2 },
+          { owner_id: 2, location_type: 'star', location_id: 2 }
+        ),
+      ],
+      shipDesigns: [warshipDesign],
+    });
+    const actions = getMovementActions(state);
+    expect(actions.length).toBeGreaterThan(0);
+    for (const action of actions) expect(action.detachFromFleet).toBe(true);
   });
 });

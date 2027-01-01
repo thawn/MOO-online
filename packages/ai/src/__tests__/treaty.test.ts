@@ -103,7 +103,7 @@ const armedShip = (id: number, ownerId: number, starId: number): Ship =>
     owner_id: ownerId,
     location_type: 'star',
     location_id: starId,
-    design: { components: ['weapon_laser'] },
+    design: { components: ['ftl_drive', 'weapon_laser'] },
   }) as unknown as Ship;
 
 function twoStars() {

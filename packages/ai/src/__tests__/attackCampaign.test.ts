@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlanetWithStats, Player, Ship, ShipComponent, ShipHullSize } from '@mooo/shared';
 import { computeShipCost, standingValueOfPp } from '@mooo/shared';
 import { evaluateAttackCampaign } from '../attackCampaign.js';
+import { createPlanningContext } from '../planningContext.js';
 import { evaluateCampaignCanWin, reconcileAttackCampaigns } from '../attackCampaignLifecycle.js';
 import {
   getActiveCampaignNeeds,
@@ -632,5 +633,15 @@ describe('attack campaign lifecycle', () => {
     });
     const builds = getBuildActions(s, DEFAULT_AI_CONFIG).filter((a) => a.type === 'buildShip');
     expect(builds.some((a) => a.designId === 2)).toBe(true);
+  });
+});
+
+describe('planning context', () => {
+  it('evaluates all campaigns once and shares the cached results', () => {
+    const context = createPlanningContext(state());
+    expect(context.campaigns.has(2)).toBe(true);
+    const first = context.campaigns.get(2);
+    const second = context.evaluateCampaign(2);
+    expect(second).toBe(first);
   });
 });

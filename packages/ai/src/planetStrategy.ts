@@ -2,8 +2,8 @@ import type { SliderKey } from '@mooo/shared';
 import type { PlanetWithStats, Player } from '@mooo/shared';
 import { computeMinEcoPct, effectiveMaxPop } from '@mooo/shared';
 import type { AiGameState, SetPlanetSlidersAction } from './types.js';
+import { resolvePlanningContext, type AiPlanningContext } from './planningContext.js';
 import {
-  computeThreatLevel,
   getOwnedStarIds,
   isExpansionPhase,
   hasDetectedTroopShips,
@@ -200,12 +200,18 @@ function enforceMinShipAllocation(
 export function optimizePlanetSliders(
   planet: PlanetWithStats,
   _player: Player,
-  state: AiGameState,
-  config: AiConfig = DEFAULT_AI_CONFIG
+  input: AiGameState | AiPlanningContext,
+  config: AiConfig = DEFAULT_AI_CONFIG,
+  existingContext?: AiPlanningContext
 ): SliderActionValues {
+  const context = existingContext ?? resolvePlanningContext(input, config);
+  const state = context.state;
   const ctx = computePlanetScoreContext(planet);
-  const threatLevel = computeThreatLevel(state);
-  const invasionThreat = hasDetectedTroopShips(state, getTreatyBlockedOpponentIds(state, config));
+  const threatLevel = context.threatLevel;
+  const invasionThreat = hasDetectedTroopShips(
+    context,
+    getTreatyBlockedOpponentIds(context, config)
+  );
   const turn = state.turn;
   const planetMinEco = Math.ceil(ctx.minEco);
   const noDefense =
@@ -492,15 +498,17 @@ function optimizeInspiringPlanetSliders(
  * Generate planet slider actions for all owned planets.
  */
 export function getPlanetSliderActions(
-  state: AiGameState,
+  input: AiGameState | AiPlanningContext,
   config: AiConfig = DEFAULT_AI_CONFIG
 ): SetPlanetSlidersAction[] {
+  const context = resolvePlanningContext(input, config);
+  const state = context.state;
   const actions: SetPlanetSlidersAction[] = [];
 
   for (const planet of Object.values(state.planets)) {
     if (planet.owner_id !== state.player.id) continue;
 
-    const sliders = optimizePlanetSliders(planet, state.player, state, config);
+    const sliders = optimizePlanetSliders(planet, state.player, context, config, context);
 
     // Only emit action if values differ
     if (

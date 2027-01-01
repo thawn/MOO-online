@@ -1,16 +1,11 @@
 import { isEnvironmentColonizable, shipLoadedTroops } from '@mooo/shared';
 import type { AiGameState, MoveShipAction } from '../types.js';
-import {
-  getStarsById,
-  getOwnedStarIds,
-  starDistance,
-  getHomeworldStarId,
-  getReachableStarIds,
-  getEnemyArmedStarIds,
-} from '../scoring.js';
+import type { AiPlanningContext } from '../planningContext.js';
+import { resolvePlanningContext } from '../planningContext.js';
+import { getEnemyArmedStarIds } from '../military.js';
+import { getHomeworldStarId, starDistance } from '../stateView.js';
 import { getOffensiveOpponentIds, isHostileOpponent, isTreatyBlockingAttack } from '../treaties.js';
 import {
-  getExploredStarIds,
   findPlanetById,
   getShipStarId,
   sortNonFtlFirst,
@@ -20,7 +15,10 @@ import {
 import { isInitialExpansionComplete } from '../expansion.js';
 import { getColonizableTargets, getInvasionTargets } from './targets.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
-import { getActiveCampaignNeeds } from '../attackCampaignExecution.js';
+
+function shipHasFtl(ship: { design?: { components: string[] } }): boolean {
+  return ship.design?.components.includes('ftl_drive') ?? false;
+}
 
 export interface MovementReservations {
   shipIds?: Set<number>;
@@ -31,23 +29,26 @@ export interface MovementReservations {
  * Determine ship movement actions for the AI.
  */
 export function getMovementActions(
-  state: AiGameState,
+  input: AiGameState | AiPlanningContext,
   config: AiConfig = DEFAULT_AI_CONFIG,
   reservations: MovementReservations = {}
 ): MoveShipAction[] {
+  const context = resolvePlanningContext(input, config);
+  const state = context.state;
   const actions: MoveShipAction[] = [];
-  const starsById = getStarsById(state);
-  const ownedStarIds = getOwnedStarIds(state);
-  const reachableStarIds = getReachableStarIds(state);
-  const exploredStarIds = getExploredStarIds(state);
-  const armedEnemyStarIds = getEnemyArmedStarIds(state);
-  const expansionComplete = isInitialExpansionComplete(state, config);
+  const starsById = context.starsById;
+  const ownedStarIds = context.ownedStarIds;
+  const reachableStarIds = context.reachableStarIds;
+  const exploredStarIds = context.exploredStarIds;
+  const armedEnemyStarIds = getEnemyArmedStarIds(context);
+  const expansionComplete = isInitialExpansionComplete(context, config);
 
-  // Track which ships have been assigned a task
+  // Track which ships have been assigned a task (including colonize/transfer reservations)
   const usedShipIds = new Set<number>(reservations.shipIds ?? []);
+  for (const shipId of context.inventory.consumedShipIdsView()) usedShipIds.add(shipId);
 
   // Get colonizable targets for colony ships
-  const targets = getColonizableTargets(state, config);
+  const targets = getColonizableTargets(context, config);
   // Track which planets have been assigned to a ship this turn to avoid double-assigning
   const assignedPlanetIds = new Set<number>(reservations.planetIds ?? []);
 
@@ -58,7 +59,7 @@ export function getMovementActions(
       if (ship.dest_star_id != null) claimedStarIds.add(ship.dest_star_id);
       continue;
     }
-    const starId = getShipStarId(state, ship);
+    const starId = getShipStarId(context, ship);
     if (starId != null) claimedStarIds.add(starId);
   }
 
@@ -73,7 +74,7 @@ export function getMovementActions(
     .sort((a, b) => sortNonFtlFirst(a, b));
 
   for (const ship of colonyShips) {
-    const shipStarId = getShipStarId(state, ship);
+    const shipStarId = getShipStarId(context, ship);
     if (!shipStarId) continue;
     const shipStar = starsById.get(shipStarId);
     if (!shipStar) continue;
@@ -105,7 +106,7 @@ export function getMovementActions(
 
     // If no colonizable target, send to nearest unclaimed unexplored star instead
     // (skip armed enemy stars and stars already targeted by another ship)
-    if (!destStarId) {
+    if (!destStarId && shipHasFtl(ship)) {
       const unexploredReachable = state.stars.filter(
         (s) =>
           !exploredStarIds.has(s.id) &&
@@ -120,16 +121,23 @@ export function getMovementActions(
       }
     }
 
+    if (destStarId && !shipHasFtl(ship) && destStarId !== shipStarId) {
+      destStarId = null;
+      destPlanetId = null;
+    }
+
     if (destStarId) {
       if (destPlanetId) {
         actions.push({
           type: 'moveShip',
+          detachFromFleet: true,
           shipId: ship.id,
           destPlanetId,
         });
       } else {
         actions.push({
           type: 'moveShip',
+          detachFromFleet: true,
           shipId: ship.id,
           destStarId,
         });
@@ -158,11 +166,17 @@ export function getMovementActions(
 
     for (const ship of transportShips) {
       if (lowPopOwnedPlanets.length === 0) break;
-      const shipStarId = getShipStarId(state, ship);
+      const shipStarId = getShipStarId(context, ship);
 
-      if (shipStarId && shipStarId !== homeworldStarId && reachableStarIds.has(homeworldStarId)) {
+      if (
+        shipStarId &&
+        shipStarId !== homeworldStarId &&
+        reachableStarIds.has(homeworldStarId) &&
+        shipHasFtl(ship)
+      ) {
         actions.push({
           type: 'moveShip',
+          detachFromFleet: true,
           shipId: ship.id,
           destStarId: homeworldStarId,
         });
@@ -185,10 +199,10 @@ export function getMovementActions(
     })
     .sort((a, b) => sortNonFtlFirst(a, b));
 
-  const invasionTargets = getInvasionTargets(state, config);
+  const invasionTargets = getInvasionTargets(context, config);
   const assignedInvasionPlanets = new Set<number>();
-  const offensiveOpponentIds = getOffensiveOpponentIds(state, config);
-  const activeCampaigns = getActiveCampaignNeeds(state);
+  const offensiveOpponentIds = getOffensiveOpponentIds(context, config);
+  const activeCampaigns = context.activeCampaignNeeds;
   const campaignRemaining = activeCampaigns.flatMap((active) =>
     active.needs.map((need) => ({ ...need, remaining: need.requiredTroops }))
   );
@@ -218,7 +232,7 @@ export function getMovementActions(
   }
 
   for (const ship of troopTransports) {
-    const shipStarId = getShipStarId(state, ship);
+    const shipStarId = getShipStarId(context, ship);
     if (!shipStarId) continue;
     const shipStar = starsById.get(shipStarId);
     if (!shipStar) continue;
@@ -244,9 +258,19 @@ export function getMovementActions(
       if (needIndex < 0) continue;
       const need = campaignRemaining[needIndex];
       if (need.starId === shipStarId) {
-        actions.push({ type: 'moveShip', shipId: ship.id, destPlanetId: need.planet.id });
+        actions.push({
+          type: 'moveShip',
+          detachFromFleet: true,
+          shipId: ship.id,
+          destPlanetId: need.planet.id,
+        });
       } else {
-        actions.push({ type: 'moveShip', shipId: ship.id, destStarId: need.starId });
+        actions.push({
+          type: 'moveShip',
+          detachFromFleet: true,
+          shipId: ship.id,
+          destStarId: need.starId,
+        });
       }
       need.remaining = Math.max(0, need.remaining - loaded);
       assignedInvasionPlanets.add(need.planet.id);
@@ -261,8 +285,12 @@ export function getMovementActions(
     ) {
       break;
     }
+    const hasFtl = shipHasFtl(ship);
     const reachableTargets = invasionTargets.filter(
-      (t) => reachableStarIds.has(t.starId) && !assignedInvasionPlanets.has(t.planetId)
+      (t) =>
+        reachableStarIds.has(t.starId) &&
+        !assignedInvasionPlanets.has(t.planetId) &&
+        (hasFtl || t.starId === shipStarId)
     );
     const invasionDistanceWeight = 10;
     reachableTargets.sort((a, b) => {
@@ -277,12 +305,14 @@ export function getMovementActions(
       if (destStarId === shipStarId) {
         actions.push({
           type: 'moveShip',
+          detachFromFleet: true,
           shipId: ship.id,
           destPlanetId: bestTarget.planetId,
         });
       } else {
         actions.push({
           type: 'moveShip',
+          detachFromFleet: true,
           shipId: ship.id,
           destStarId,
         });
@@ -316,28 +346,28 @@ export function getMovementActions(
   const enemyStarIds = new Set<number>();
   for (const eship of state.detectedEnemyShips) {
     if (
-      !isHostileOpponent(state, eship.owner_id) ||
-      isTreatyBlockingAttack(state, eship.owner_id, config)
+      !isHostileOpponent(context, eship.owner_id) ||
+      isTreatyBlockingAttack(context, eship.owner_id, config)
     )
       continue;
     if (eship.location_type === 'star') {
       enemyStarIds.add(eship.location_id);
     } else if (eship.location_type === 'planet') {
-      const ep = findPlanetById(state, eship.location_id);
+      const ep = findPlanetById(context, eship.location_id);
       if (ep) enemyStarIds.add(ep.star_id);
     }
   }
   for (const eship of state.spottedEnemyShips) {
     if (
-      !isHostileOpponent(state, eship.owner_id) ||
-      isTreatyBlockingAttack(state, eship.owner_id, config)
+      !isHostileOpponent(context, eship.owner_id) ||
+      isTreatyBlockingAttack(context, eship.owner_id, config)
     )
       continue;
     let starId: number | null = null;
     if (eship.location_type === 'star') {
       starId = eship.location_id;
     } else if (eship.location_type === 'planet') {
-      const ep = findPlanetById(state, eship.location_id);
+      const ep = findPlanetById(context, eship.location_id);
       starId = ep?.star_id ?? eship.star_id ?? null;
     } else if (eship.star_id != null) {
       starId = eship.star_id;
@@ -348,18 +378,18 @@ export function getMovementActions(
   // Stars of visibly weaker opponents are offensive targets even when no enemy
   // ships are currently detected there — send warships to clear the system.
   for (const target of invasionTargets) {
-    const planet = findPlanetById(state, target.planetId);
+    const planet = findPlanetById(context, target.planetId);
     if (
       planet?.owner_id != null &&
       offensiveOpponentIds.has(planet.owner_id) &&
-      isHostileOpponent(state, planet.owner_id)
+      isHostileOpponent(context, planet.owner_id)
     ) {
       enemyStarIds.add(target.starId);
     }
   }
 
   for (const ship of warships) {
-    const shipStarId = getShipStarId(state, ship);
+    const shipStarId = getShipStarId(context, ship);
     if (!shipStarId) continue;
     const shipStar = starsById.get(shipStarId);
     if (!shipStar) continue;
@@ -409,9 +439,10 @@ export function getMovementActions(
       }
     }
 
-    if (bestDestStar) {
+    if (bestDestStar && shipHasFtl(ship)) {
       actions.push({
         type: 'moveShip',
+        detachFromFleet: true,
         shipId: ship.id,
         destStarId: bestDestStar.id,
       });
@@ -484,6 +515,7 @@ export function getMovementActions(
     if (bestDest) {
       actions.push({
         type: 'moveShip',
+        detachFromFleet: true,
         shipId: ship.id,
         destStarId: bestDest.id,
       });

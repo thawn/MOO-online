@@ -5,12 +5,23 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
-from src.config import MAX_PLANETS
+from src.config import (
+    MAX_PLANETS,
+    PLANET_ENVIRONMENTS,
+    PLANET_SIZES,
+    PLANET_SPECIALS,
+    SLIDER_KEYS,
+)
 from src.game_env import _to_ai_state
-from src.state_encoder import (
+from src.observation import (
     ENEMY_FEAT_DIM,
     PLANET_FEAT_DIM,
+    PLAYER_FEATURE_NAMES,
     PLAYER_FEAT_DIM,
+    validate_config_ordering,
+    validate_observation_state,
+)
+from src.state_encoder import (
     encode_player_features,
     encode_state,
 )
@@ -74,9 +85,15 @@ def _sample_state(gdp=123.0, research_points=45.0):
 
 
 def test_feature_dimensions_are_defined_and_consistent():
-    assert PLAYER_FEAT_DIM == 21
+    assert PLAYER_FEAT_DIM == len(PLAYER_FEATURE_NAMES) == 21
     assert ENEMY_FEAT_DIM == 3
     assert PLANET_FEAT_DIM == 51
+    assert len(SLIDER_KEYS) == 5
+    assert validate_config_ordering(_sample_state()) == (
+        list(PLANET_ENVIRONMENTS),
+        list(PLANET_SIZES),
+        list(PLANET_SPECIALS),
+    )
 
 
 def test_to_ai_state_unwraps_current_player():
@@ -99,6 +116,11 @@ def test_to_ai_state_unwraps_current_player():
 
 def test_to_ai_state_forwards_planet_config():
     game_data = {
+        'turn': 5,
+        'gameOver': True,
+        'victoryType': 'conquest',
+        'winner': {'id': 1, 'name': 'Winner'},
+        'pendingTreatyOffers': [{'id': 1}],
         'players': {'player': {'1': {'gdp': 1}}, 'opponents': {}},
         'planets': {'owned': {}, 'explored': {}},
         'ships': {'own': [], 'detected': [], 'spotted': []},
@@ -109,9 +131,13 @@ def test_to_ai_state_forwards_planet_config():
         },
     }
     state = _to_ai_state(game_data)
+    validate_observation_state(state)
     assert state['planetEnvironments'] == [{'environment': 'terran'}]
     assert state['planetSizes'] == [{'size': 'medium'}]
     assert state['planetSpecials'] == [{'special': 'none'}]
+    assert state['gameOver'] is True
+    assert state['winner'] == {'id': 1, 'name': 'Winner'}
+    assert state['pendingTreatyOffers'] == [{'id': 1}]
 
 
 def test_encode_state_uses_stable_dimensions_and_real_player_values():
@@ -127,24 +153,23 @@ def test_encode_state_uses_stable_dimensions_and_real_player_values():
     assert not np.array_equal(encode_player_features(state), changed)
 
 
-def test_encode_state_uses_configured_special_ordering():
-    from src.state_encoder import (
-        DEFAULT_ENV_ORDER,
-        DEFAULT_SIZE_ORDER,
-        _encoding_maps,
-    )
+def test_encode_state_rejects_ordering_that_disagrees_with_generated_config():
+    from src.state_encoder import _encoding_maps
 
-    specials = list(reversed(['none', 'ultra-poor', 'poor', 'rich', 'ultra-rich',
-                              'inspiring', 'orion', 'hostile', 'fertile', 'gaia']))
     state = _sample_state()
-    state['planetSpecials'] = [{'special': name} for name in specials]
+    state['planetSpecials'] = [{'special': name} for name in reversed(PLANET_SPECIALS)]
+    try:
+        _encoding_maps(state)
+    except ValueError as err:
+        assert 'generated schema order' in str(err)
+    else:
+        raise AssertionError('expected mismatched ordering to raise')
+
+    state = _sample_state()
+    state['planetEnvironments'] = [{'environment': name} for name in PLANET_ENVIRONMENTS]
+    state['planetSizes'] = [{'size': name} for name in PLANET_SIZES]
+    state['planetSpecials'] = [{'special': name} for name in PLANET_SPECIALS]
     _, _, special_order = _encoding_maps(state)
-    assert special_order == specials
+    assert special_order == list(PLANET_SPECIALS)
     assert 'inspiring' in special_order
     assert 'artifacts' not in special_order
-
-    player_feats, planet_feats, enemy_feats, _ = encode_state(state)
-    assert player_feats.shape == (PLAYER_FEAT_DIM,)
-    assert planet_feats.shape == (MAX_PLANETS, PLANET_FEAT_DIM)
-    assert len(DEFAULT_ENV_ORDER) == 13
-    assert len(DEFAULT_SIZE_ORDER) == 5

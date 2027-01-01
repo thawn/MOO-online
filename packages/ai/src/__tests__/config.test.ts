@@ -190,7 +190,6 @@ describe('AiConfig', () => {
     expect(DEFAULT_AI_CONFIG.military.warshipBuffer).toBe(2);
     expect(DEFAULT_AI_CONFIG.military.militaryRatioToOpponent).toBe(1);
     expect(DEFAULT_AI_CONFIG.military.offensiveMilitaryRatio).toBe(1);
-    expect(DEFAULT_AI_CONFIG.military.weakerOpponentBonus).toBe(100);
     expect(DEFAULT_AI_CONFIG.expansion.warInvasionMultiplier).toBe(1.5);
     expect(DEFAULT_AI_CONFIG.expansion.attractiveColonizeScore).toBe(20);
     expect(DEFAULT_AI_CONFIG.expansion.requiredRangeTechLevel).toBe(4);
@@ -361,7 +360,7 @@ describe('offensive behavior when opponent has less visible military', () => {
       owner_id: ownerId,
       location_type: 'star',
       location_id: starId,
-      design: { components: ['weapon_laser'] },
+      design: { components: ['ftl_drive', 'weapon_laser'] },
     }) as unknown as Ship;
 
   const twoStars = () => [

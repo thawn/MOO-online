@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { parseSchemaForConstants, generateConstants } from '../generate-constants.js';
+import {
+  parseSchemaForConstants,
+  generateConstants,
+  generateRlObservationConfig,
+} from '../generate-constants.js';
 import { readSchemaSql } from '../../src/schema.js';
 
 describe('generateConstants', () => {
@@ -98,5 +102,28 @@ describe('generateConstants', () => {
       hostile: 0.5,
       fertile: 1.5,
     });
+  });
+});
+
+describe('generateRlObservationConfig', () => {
+  it('emits canonical slider and planet ordering from the real schema', () => {
+    const parsed = parseSchemaForConstants(readSchemaSql());
+    const config = JSON.parse(generateRlObservationConfig(parsed)) as {
+      sliderKeys: string[];
+      planetEnvironments: string[];
+      planetSizes: string[];
+      planetSpecials: string[];
+    };
+    expect(config.sliderKeys).toEqual([
+      'shipResources',
+      'defenseResources',
+      'industryResources',
+      'ecoResources',
+      'researchResources',
+    ]);
+    expect(config.planetEnvironments[0]).toBe('radiated');
+    expect(config.planetEnvironments.at(-1)).toBe('gaia');
+    expect(config.planetSizes).toEqual(['tiny', 'small', 'medium', 'large', 'huge']);
+    expect(config.planetSpecials).toContain('inspiring');
   });
 });

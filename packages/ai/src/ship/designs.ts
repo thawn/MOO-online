@@ -1,6 +1,7 @@
 import { computeFTLDriveSlots, getWeaponComponentNames, hullAtLeast } from '@mooo/shared';
 import type { ShipDesign } from '@mooo/shared';
 import type { AiGameState, CreateShipDesignAction } from '../types.js';
+import { isAiStateView, type AiStateView } from '../stateView.js';
 import { isOffenseUnlocked } from '../treaties.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from '../config.js';
 
@@ -42,6 +43,12 @@ function escapeRegExp(value: string): string {
 }
 
 /** Check if a component requires a tech that the player hasn't researched */
+type DesignInput = AiGameState | AiStateView;
+
+function stateOf(input: DesignInput): AiGameState {
+  return isAiStateView(input) ? input.state : input;
+}
+
 function canBuildDesign(state: AiGameState, design: AiShipDesign): boolean {
   const compMap = new Map(state.shipComponents.map((c) => [c.name, c]));
   for (const comp of design.components) {
@@ -58,7 +65,8 @@ function canBuildDesign(state: AiGameState, design: AiShipDesign): boolean {
 }
 
 /** Pick the highest-attack weapon among researched components. */
-export function getBestAvailableWeapon(state: AiGameState): AvailableWeapon {
+export function getBestAvailableWeapon(input: DesignInput): AvailableWeapon {
+  const state = stateOf(input);
   const researched = new Set(state.research.researchedTechNames);
   const weapons = state.shipComponents
     .filter((c) => (c.effects?.attack ?? 0) > 0)
@@ -79,19 +87,21 @@ export function getBestAvailableWeapon(state: AiGameState): AvailableWeapon {
 
 /** Check whether a design's weapons are all the given weapon. */
 export function designUsesOnlyWeapon(
-  state: AiGameState,
+  input: DesignInput,
   design: { components: string[] },
   weaponName: string
 ): boolean {
+  const state = stateOf(input);
   const weapons = getWeaponComponentNames(design.components, state.shipComponents);
   return weapons.length > 0 && weapons.every((w) => w === weaponName);
 }
 
 /** Score a design's weapon loadout for build selection. */
 export function getDesignWeaponStrength(
-  state: AiGameState,
+  input: DesignInput,
   design: { components: string[] }
 ): { bestAttack: number; totalAttack: number; weaponCount: number } {
+  const state = stateOf(input);
   const compMap = new Map(state.shipComponents.map((c) => [c.name, c]));
   let bestAttack = 0;
   let totalAttack = 0;
@@ -169,11 +179,12 @@ function hasWarshipWithWeapon(state: AiGameState, weaponName: string): boolean {
  * Create ship designs that the AI needs but doesn't have yet.
  */
 export function getCreateDesignActions(
-  state: AiGameState,
+  input: DesignInput,
   config: AiConfig = DEFAULT_AI_CONFIG
 ): CreateShipDesignAction[] {
+  const state = stateOf(input);
   const actions: CreateShipDesignAction[] = [];
-  const offenseUnlocked = isOffenseUnlocked(state, config);
+  const offenseUnlocked = isOffenseUnlocked(input, config);
   const taken = getTakenDesignNames(state);
 
   for (const design of AI_DESIGNS) {

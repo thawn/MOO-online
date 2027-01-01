@@ -58,8 +58,18 @@ planetTurnCore -> terraforming` cycle.
   session adapter extracted. Regression tests cover stale trades, production
   projection parity, non-unit tech bonuses, pending reconciliation and replay
   races.
+- 5.1 AI planning context: one per-turn context caches state indexes, attack
+  campaigns, threat level, and a projected active/inbound/queued/emitted ship
+  inventory; build queues each category once without a second expansion pass.
+- 5.2 AI action boundary: shared armed/fleet primitives, explicit slider focus,
+  fleet detachment, and war attack targets applied through services; dead
+  config knobs removed.
+- 5.3 RL contracts: shared observation DTO and generated observation config JSON;
+  non-overlapping reward, server gameOver/winner termination/evaluation,
+  pending-offer/non-advancing turn handling, and corrected categorical PPO
+  action sampling/log-prob/ratio accounting.
 
-Remaining: E2E local row-type cleanup from 2.4 and Phases 5-6.
+Remaining: E2E local row-type cleanup from 2.4 and Phase 6 (not started by request).
 
 ## Objective
 

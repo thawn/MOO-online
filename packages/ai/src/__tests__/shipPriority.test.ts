@@ -690,7 +690,7 @@ describe('getMovementActions — non-FTL priority', () => {
     }
   });
 
-  it('dispatches non-FTL troop transport before FTL for invasion targets', () => {
+  it('only dispatches FTL troop transport for interstellar invasion targets', () => {
     const enemyPlanet = makePlanet({
       id: 10,
       star_id: 2,
@@ -787,8 +787,8 @@ describe('getMovementActions — non-FTL priority', () => {
       (a) => a.type === 'moveShip' && (a.shipId === 500 || a.shipId === 600)
     );
     expect(troopMoves.length).toBeGreaterThanOrEqual(1);
-    // Non-FTL troop transport (id 600) should be dispatched first
-    expect(troopMoves[0]?.shipId).toBe(600);
+    // Non-FTL troop transport cannot make an interstellar move; only the FTL ship is ordered.
+    expect(troopMoves.map((a) => a.shipId)).toEqual([500]);
   });
 
   it('FTL ships are still dispatched when non-FTL cant reach target', () => {
@@ -875,14 +875,9 @@ describe('getMovementActions — non-FTL priority', () => {
     const colonyMoves = actions.filter(
       (a) => a.type === 'moveShip' && (a.shipId === 100 || a.shipId === 200)
     );
-    // The non-FTL colony base will try star 2 but the AI assigns planet 10 to it,
-    // then marks ship 200 used. The FTL colony ship (100) won't get the planet
-    // since it's already assigned. The non-FTL ship will get the inter-star
-    // move command (which the server will reject, but the AI still orders it).
-    // Both ships are at the same star — the non-FTL is processed first and
-    // claims the target, so only one colony move should exist.
+    // Only the FTL colony ship can take the interstellar target.
     expect(colonyMoves.length).toBeGreaterThanOrEqual(1);
-    expect(colonyMoves[0]?.shipId).toBe(200);
+    expect(colonyMoves[0]?.shipId).toBe(100);
   });
 });
 

@@ -17,6 +17,35 @@ import time
 import urllib.request
 
 from .config import MODEL_DIR, GAME_SERVER_URL, TRUNCATION_TURNS, DEFAULT_NUM_STARS
+from .game_env import explicit_difficulties
+
+
+def _post_json(server_url, path, payload, timeout=30):
+    body = json.dumps(payload).encode()
+    req = urllib.request.Request(
+        f'{server_url}{path}',
+        data=body,
+        headers={'Content-Type': 'application/json'},
+        method='POST',
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read())
+
+
+def _resolve_pending_offers(server_url, player_id, data):
+    guard = 0
+    while data.get('pendingTreatyOffers'):
+        guard += 1
+        if guard > 50:
+            raise RuntimeError("Too many pending treaty offers")
+        offer = data['pendingTreatyOffers'][0]
+        action = 'acknowledge' if offer.get('informational') else 'decline'
+        data = _post_json(
+            server_url,
+            '/api/resolve_treaty_offer',
+            {'currentPlayer': player_id, 'offerId': offer['id'], 'action': action},
+        )
+    return data
 
 
 def query_health(server_url, timeout=1):
@@ -38,49 +67,51 @@ def wait_for_server(url, max_wait=30):
 
 def start_games(server_url, num_games, player_id=1):
     """Run multiple complete games and report stats per game."""
-    total_reward = 0
+    total_planets = 0
     total_turns = 0
     wins = 0
     completed = 0
 
     for g in range(num_games):
+        turn = 0
+        owned = {}
+        won = False
         try:
-            body = json.dumps({
-                'currentPlayer': player_id,
-                'num_stars': DEFAULT_NUM_STARS,
-                'num_players': 2,
-            }).encode()
-            req = urllib.request.Request(
-                f'{server_url}/api/new_galaxy',
-                data=body,
-                headers={'Content-Type': 'application/json'},
-                method='POST',
+            data = _post_json(
+                server_url,
+                '/api/new_galaxy',
+                {
+                    'currentPlayer': player_id,
+                    'num_stars': DEFAULT_NUM_STARS,
+                    'num_players': 2,
+                    'difficulties': explicit_difficulties(2, player_id),
+                },
             )
-            with urllib.request.urlopen(req, timeout=30):
-                pass
+            owned = data.get('planets', {}).get('owned', {})
 
-            turn = 0
-            owned = {}
             while turn < TRUNCATION_TURNS:
-                body = json.dumps({'currentPlayer': player_id}).encode()
-                req = urllib.request.Request(
-                    f'{server_url}/api/next_turn',
-                    data=body,
-                    headers={'Content-Type': 'application/json'},
-                    method='POST',
+                previous_turn = turn
+                data = _post_json(
+                    server_url,
+                    '/api/next_turn',
+                    {'currentPlayer': player_id},
                 )
-                with urllib.request.urlopen(req, timeout=30) as resp:
-                    data = json.loads(resp.read())
-
-                turn = data.get('turn', turn + 1)
+                data = _resolve_pending_offers(server_url, player_id, data)
+                turn = data.get('turn', turn)
                 owned = data.get('planets', {}).get('owned', {})
-                if not owned:
+                if data.get('gameOver'):
+                    winner = data.get('winner')
+                    won = isinstance(winner, dict) and winner.get('id') == player_id
                     break
+                if turn <= previous_turn:
+                    raise RuntimeError(
+                        f"Turn did not advance after next_turn (stayed at turn {turn})"
+                    )
 
-            total_reward += len(owned)
+            total_planets += len(owned)
             total_turns += turn
             completed += 1
-            if owned:
+            if won:
                 wins += 1
             print(f"  Game {g+1}: {len(owned)} planets, {turn} turns")
 
@@ -89,7 +120,7 @@ def start_games(server_url, num_games, player_id=1):
 
     return {
         'games': num_games,
-        'avg_planets': total_reward / max(1, num_games),
+        'avg_planets': total_planets / max(1, num_games),
         'avg_turns': total_turns / max(1, num_games),
         'win_rate': wins / completed if completed > 0 else 0,
     }

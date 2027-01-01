@@ -1,8 +1,24 @@
 import type { Star } from '@mooo/shared';
 import type { AiGameState } from './types.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
-import { getReachableStarIds, scoreColonizePlanet } from './scoring.js';
-import { getExploredStarIds, isScoutDesign } from './helpers.js';
+import { scoreColonizePlanet } from './expansionScoring.js';
+import {
+  getExploredStarIds,
+  isAiStateView,
+  resolveStateView,
+  type AiStateView,
+} from './stateView.js';
+import { isScoutDesign } from './helpers.js';
+
+type ExpansionInput = AiGameState | AiStateView;
+
+function stateOf(input: ExpansionInput): AiGameState {
+  return isAiStateView(input) ? input.state : input;
+}
+
+function viewOf(input: ExpansionInput): AiStateView {
+  return resolveStateView(input);
+}
 
 export interface ColonizeTarget {
   planetId: number;
@@ -12,9 +28,10 @@ export interface ColonizeTarget {
 
 /** True when the AI has the configured minimum range/propulsion technology. */
 export function hasRequiredRangeTech(
-  state: AiGameState,
+  input: ExpansionInput,
   config: AiConfig = DEFAULT_AI_CONFIG
 ): boolean {
+  const state = stateOf(input);
   const requiredLevel = config.expansion.requiredRangeTechLevel;
   const propulsionLevel = state.research.maxLevels.propulsion ?? 0;
   if (propulsionLevel >= requiredLevel) return true;
@@ -23,10 +40,11 @@ export function hasRequiredRangeTech(
 
 /** Unowned, colonizable explored planets with an attractive score at reachable stars. */
 export function getReachableAttractiveColonyTargets(
-  state: AiGameState,
+  input: ExpansionInput,
   config: AiConfig = DEFAULT_AI_CONFIG
 ): ColonizeTarget[] {
-  const reachableStarIds = getReachableStarIds(state);
+  const state = stateOf(input);
+  const reachableStarIds = viewOf(input).reachableStarIds;
   const targets: ColonizeTarget[] = [];
 
   const seenPlanetIds = new Set<number>();
@@ -49,23 +67,25 @@ export function getReachableAttractiveColonyTargets(
 }
 
 export function hasReachableAttractiveColony(
-  state: AiGameState,
+  input: ExpansionInput,
   config: AiConfig = DEFAULT_AI_CONFIG
 ): boolean {
-  return getReachableAttractiveColonyTargets(state, config).length > 0;
+  return getReachableAttractiveColonyTargets(input, config).length > 0;
 }
 
 /** Reachable star systems not yet marked as explored by the server. */
-export function getReachableUnexploredStars(state: AiGameState): Star[] {
-  const reachableStarIds = getReachableStarIds(state);
-  const exploredStarIds = getExploredStarIds(state);
+export function getReachableUnexploredStars(input: ExpansionInput): Star[] {
+  const state = stateOf(input);
+  const reachableStarIds = viewOf(input).reachableStarIds;
+  const exploredStarIds = getExploredStarIds(input);
   return state.stars.filter(
     (star) => reachableStarIds.has(star.id) && !exploredStarIds.has(star.id)
   );
 }
 
 /** True when the AI owns a scout design or can create one from available components. */
-export function hasScoutCapability(state: AiGameState): boolean {
+export function hasScoutCapability(input: ExpansionInput): boolean {
+  const state = stateOf(input);
   if (state.shipDesigns.some((d) => d.owner_id === state.player.id && isScoutDesign(d))) {
     return true;
   }
@@ -83,12 +103,12 @@ export function hasScoutCapability(state: AiGameState): boolean {
  * unexplored (unless scouting is impossible).
  */
 export function isInitialExpansionComplete(
-  state: AiGameState,
+  input: ExpansionInput,
   config: AiConfig = DEFAULT_AI_CONFIG
 ): boolean {
-  if (!hasRequiredRangeTech(state, config)) return false;
-  if (hasReachableAttractiveColony(state, config)) return false;
-  if (getReachableUnexploredStars(state).length > 0 && hasScoutCapability(state)) {
+  if (!hasRequiredRangeTech(input, config)) return false;
+  if (hasReachableAttractiveColony(input, config)) return false;
+  if (getReachableUnexploredStars(input).length > 0 && hasScoutCapability(input)) {
     return false;
   }
   return true;

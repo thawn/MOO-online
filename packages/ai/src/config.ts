@@ -90,14 +90,10 @@ export interface AiMilitaryConfig {
   militaryRatioToOpponent: number;
   /** Required own/visible-enemy military ratio before going on offense. */
   offensiveMilitaryRatio: number;
-  /** Score bonus for invading planets of visibly weaker opponents. */
-  weakerOpponentBonus: number;
   /** Warship target multiplier while at war. */
   warWarshipMultiplier: number;
   /** Minimum desired troop transport count. */
   minTroopShips: number;
-  /** Desired troop transport count while at war. */
-  warTroopShips: number;
   /** Maximum colony ships maintained while at war. */
   warColonyShipCap: number;
   /** Extra colony ships built on top of known targets. */
@@ -106,12 +102,8 @@ export interface AiMilitaryConfig {
   minColonyShips: number;
   /** Maximum active scouts early game. */
   maxScouts: number;
-  /** Turn cutoff for building scouts. */
-  scoutTurnLimit: number;
   /** Multiplier on invasion target desirability. */
   aggression: number;
-  /** Multiplier on non-viable invasion score penalty. */
-  invasionRiskAversion: number;
   /** Maximum invasion targets assigned per turn. 0 = unlimited. */
   maxInvasionTargets: number;
   /** Turns of lost trade income counted as an attack cost. */
@@ -269,17 +261,13 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
     warshipBuffer: 2,
     militaryRatioToOpponent: 1,
     offensiveMilitaryRatio: 1,
-    weakerOpponentBonus: 100,
     warWarshipMultiplier: 1,
     minTroopShips: 2,
-    warTroopShips: 5,
     warColonyShipCap: 2,
     colonyShipBuffer: 2,
     minColonyShips: 3,
     maxScouts: 2,
-    scoutTurnLimit: 10,
     aggression: 1,
-    invasionRiskAversion: 1,
     maxInvasionTargets: 0,
     attackTradeHorizonTurns: 10,
     attackProfitMargin: 0.1,

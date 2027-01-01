@@ -170,6 +170,8 @@ export interface MoveShipAction {
   shipId: number;
   destStarId?: number;
   destPlanetId?: number;
+  /** Move/redirect only this ship and remove it from its fleet. */
+  detachFromFleet?: boolean;
 }
 
 export interface ColonizeAction {

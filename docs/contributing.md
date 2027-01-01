@@ -539,31 +539,34 @@ Validation functions live in `packages/shared/` and are reused in both server an
 
 ### `packages/ai/src/`
 
-| File                              | Purpose                                                                                     |
-| --------------------------------- | ------------------------------------------------------------------------------------------- |
-| `index.ts`                        | `runAITurn()` — orchestrates planet, research, ship, and diplomacy strategies               |
-| `types.ts`                        | `AiGameState` interface, `AiAction` discriminated union types                               |
-| `config.ts`                       | Typed `AiConfig`, defaults, and partial-config resolution                                   |
-| `difficulty.ts`                   | `easy` / `medium` / `hard` / `impossible` difficulty presets                                |
-| `treaties.ts`                     | Treaty-aware attack thresholds, war declarations, and break targets                         |
-| `scoring.ts`                      | Evaluation helpers: distance, ownership, reachability, threat detection, blockade awareness |
-| `planetStrategy.ts`               | Per-planet slider allocation via grid search optimization                                   |
-| `researchStrategy.ts`             | Tech scoring and research allocation by category                                            |
-| `shipStrategy.ts`                 | Ship design creation, build queue management, movement, colonization, invasion targeting    |
-| `diplomacyStrategy.ts`            | Treaty offers/breaks, tribute, trade, and tech/credit sharing                               |
-| `combatEstimate.ts`               | Invasion feasibility and threat-level estimation helpers                                    |
-| `allocation.ts` / `gridSearch.ts` | Slider allocation optimization helpers                                                      |
-| `ship/`                           | Ship strategy submodules (movement, production, invasion, etc.)                             |
+| File                              | Purpose                                                                                  |
+| --------------------------------- | ---------------------------------------------------------------------------------------- |
+| `index.ts`                        | `runAITurn()` — orchestrates planet, research, ship, and diplomacy strategies            |
+| `types.ts`                        | `AiGameState` interface, `AiAction` discriminated union types                            |
+| `config.ts`                       | Typed `AiConfig`, defaults, and partial-config resolution                                |
+| `difficulty.ts`                   | `easy` / `medium` / `hard` / `impossible` difficulty presets                             |
+| `treaties.ts`                     | Treaty-aware attack thresholds, war declarations, and break targets                      |
+| `planningContext.ts`              | Per-turn context: state indexes, campaign cache, threat level, projected ship inventory  |
+| `scoring.ts`                      | Barrel for state-view, expansion-scoring, and military-scoring helpers                   |
+| `stateView.ts` / `military.ts`    | Shared state lookups, threat/fleet scoring, and capability predicates                    |
+| `planetStrategy.ts`               | Per-planet slider allocation via grid search optimization                                |
+| `researchStrategy.ts`             | Tech scoring and research allocation by category                                         |
+| `shipStrategy.ts`                 | Ship design creation, build queue management, movement, colonization, invasion targeting |
+| `diplomacyStrategy.ts`            | Treaty offers/breaks, tribute, trade, and tech/credit sharing                            |
+| `combatEstimate.ts`               | Invasion feasibility and threat-level estimation helpers                                 |
+| `allocation.ts` / `gridSearch.ts` | Slider allocation optimization helpers                                                   |
+| `ship/`                           | Ship strategy submodules (movement, production, invasion, etc.)                          |
 
 ### `packages/ai-rl/src/`
 
 | File                | Purpose                                                                             |
 | ------------------- | ----------------------------------------------------------------------------------- |
-| `config.py`         | Hyperparameters: model architecture, PPO training config, environment settings      |
-| `state_encoder.py`  | Encodes `AiGameState` JSON into fixed-size numpy tensors                            |
+| `config.py`         | Hyperparameters, generated slider/planet ordering, PPO settings                     |
+| `observation.py`    | Shared observation DTO, feature names/dimensions, validation                        |
+| `state_encoder.py`  | Encodes the observation DTO into fixed-size numpy tensors                           |
 | `model.py`          | PyTorch `SliderModel`: Transformer encoder with per-planet slider head + value head |
-| `action_decoder.py` | Decodes model output logits to `SetPlanetSliders` actions                           |
-| `reward.py`         | Shaped reward: empire growth, expansion, research bonuses, pollution penalties      |
+| `action_decoder.py` | Categorical slider-key sampling/log-probs and shared index decoding                 |
+| `reward.py`         | Non-overlapping component growth minus one pollution penalty                        |
 | `game_env.py`       | Gymnasium-compatible environment wrapping the game server HTTP API                  |
 | `train.py`          | PPO training loop with parallel game server subprocesses                            |
 | `eval.py`           | Evaluation script: runs games against heuristic AI, reports win rate                |
