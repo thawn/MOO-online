@@ -13,6 +13,8 @@ export interface TreatyRecord {
   createdTurn: number;
   goodwillTarget: number;
   goodwillTurnsRemaining: number;
+  goodwillRemaining1To2: number;
+  goodwillRemaining2To1: number;
 }
 
 function parseTreatyRow(row: RowDataPacket): TreatyRecord {
@@ -27,6 +29,8 @@ function parseTreatyRow(row: RowDataPacket): TreatyRecord {
     createdTurn: row.created_turn as number,
     goodwillTarget: Number(row.goodwill_target ?? 0),
     goodwillTurnsRemaining: Number(row.goodwill_turns_remaining ?? 0),
+    goodwillRemaining1To2: Number(row.goodwill_remaining_1_to_2 ?? 0),
+    goodwillRemaining2To1: Number(row.goodwill_remaining_2_to_1 ?? 0),
   };
 }
 
@@ -84,7 +88,7 @@ async function getTrackingField(
 export const TreatiesRepo = {
   async getAll(): Promise<TreatyRecord[]> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT player1_id, player2_id, treaty_type, trade_active, joint_research_active, last_proposal_turn, last_standing_improved_turn, created_turn, goodwill_target, goodwill_turns_remaining FROM player_treaties'
+      'SELECT player1_id, player2_id, treaty_type, trade_active, joint_research_active, last_proposal_turn, last_standing_improved_turn, created_turn, goodwill_target, goodwill_turns_remaining, goodwill_remaining_1_to_2, goodwill_remaining_2_to_1 FROM player_treaties'
     );
     return rows.map(parseTreatyRow);
   },
@@ -92,7 +96,7 @@ export const TreatiesRepo = {
   async getPlayerTreaty(playerId: number, opponentId: number): Promise<TreatyRecord | null> {
     const [p1, p2] = orderByPlayerIds(playerId, opponentId);
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT player1_id, player2_id, treaty_type, trade_active, joint_research_active, last_proposal_turn, last_standing_improved_turn, created_turn, goodwill_target, goodwill_turns_remaining FROM player_treaties WHERE player1_id = ? AND player2_id = ?',
+      'SELECT player1_id, player2_id, treaty_type, trade_active, joint_research_active, last_proposal_turn, last_standing_improved_turn, created_turn, goodwill_target, goodwill_turns_remaining, goodwill_remaining_1_to_2, goodwill_remaining_2_to_1 FROM player_treaties WHERE player1_id = ? AND player2_id = ?',
       [p1, p2]
     );
     return rows[0] ? parseTreatyRow(rows[0]) : null;
@@ -100,7 +104,7 @@ export const TreatiesRepo = {
 
   async getPlayerTreaties(playerId: number): Promise<Map<number, TreatyRecord>> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT player1_id, player2_id, treaty_type, trade_active, joint_research_active, last_proposal_turn, last_standing_improved_turn, created_turn, goodwill_target, goodwill_turns_remaining FROM player_treaties WHERE (player1_id = ? OR player2_id = ?) AND player1_id != player2_id',
+      'SELECT player1_id, player2_id, treaty_type, trade_active, joint_research_active, last_proposal_turn, last_standing_improved_turn, created_turn, goodwill_target, goodwill_turns_remaining, goodwill_remaining_1_to_2, goodwill_remaining_2_to_1 FROM player_treaties WHERE (player1_id = ? OR player2_id = ?) AND player1_id != player2_id',
       [playerId, playerId]
     );
     return new Map(
@@ -130,7 +134,7 @@ export const TreatiesRepo = {
         );
       } else {
         await pool.execute(
-          'UPDATE player_treaties SET treaty_type = ?, trade_active = ?, joint_research_active = ?, last_proposal_turn = ?, created_turn = ?, goodwill_target = 0, goodwill_turns_remaining = 0 WHERE player1_id = ? AND player2_id = ?',
+          'UPDATE player_treaties SET treaty_type = ?, trade_active = ?, joint_research_active = ?, last_proposal_turn = ?, created_turn = ? WHERE player1_id = ? AND player2_id = ?',
           [
             treatyType,
             treatyType === 'war' ? 0 : Number(existing.tradeActive),
@@ -163,31 +167,37 @@ export const TreatiesRepo = {
     player1Id: number,
     player2Id: number,
     target: number,
-    turnsRemaining: number
+    turnsRemaining: number,
+    remaining1To2: number,
+    remaining2To1: number
   ): Promise<void> {
     const [p1, p2] = orderByPlayerIds(player1Id, player2Id);
+    const firstToSecond = player1Id < player2Id ? remaining1To2 : remaining2To1;
+    const secondToFirst = player1Id < player2Id ? remaining2To1 : remaining1To2;
     await pool.execute(
-      'UPDATE player_treaties SET goodwill_target = ?, goodwill_turns_remaining = ? WHERE player1_id = ? AND player2_id = ?',
-      [target, turnsRemaining, p1, p2]
+      'UPDATE player_treaties SET goodwill_target = ?, goodwill_turns_remaining = ?, goodwill_remaining_1_to_2 = ?, goodwill_remaining_2_to_1 = ? WHERE player1_id = ? AND player2_id = ?',
+      [target, turnsRemaining, firstToSecond, secondToFirst, p1, p2]
     );
   },
 
-  async updateGoodwillTurnsRemaining(
+  async updateGoodwill(
     player1Id: number,
     player2Id: number,
-    turnsRemaining: number
+    turnsRemaining: number,
+    remaining1To2: number,
+    remaining2To1: number
   ): Promise<void> {
     const [p1, p2] = orderByPlayerIds(player1Id, player2Id);
     await pool.execute(
-      'UPDATE player_treaties SET goodwill_turns_remaining = ? WHERE player1_id = ? AND player2_id = ?',
-      [turnsRemaining, p1, p2]
+      'UPDATE player_treaties SET goodwill_turns_remaining = ?, goodwill_remaining_1_to_2 = ?, goodwill_remaining_2_to_1 = ? WHERE player1_id = ? AND player2_id = ?',
+      [turnsRemaining, remaining1To2, remaining2To1, p1, p2]
     );
   },
 
   async clearGoodwill(player1Id: number, player2Id: number): Promise<void> {
     const [p1, p2] = orderByPlayerIds(player1Id, player2Id);
     await pool.execute(
-      'UPDATE player_treaties SET goodwill_target = 0, goodwill_turns_remaining = 0 WHERE player1_id = ? AND player2_id = ?',
+      'UPDATE player_treaties SET goodwill_target = 0, goodwill_turns_remaining = 0, goodwill_remaining_1_to_2 = 0, goodwill_remaining_2_to_1 = 0 WHERE player1_id = ? AND player2_id = ?',
       [p1, p2]
     );
   },
@@ -250,7 +260,7 @@ export const TreatiesRepo = {
     if (keepTrade || keepResearch) {
       const nextType = keepTrade ? 'trade' : 'joint_research';
       await pool.execute(
-        'UPDATE player_treaties SET treaty_type = ?, goodwill_target = 0, goodwill_turns_remaining = 0 WHERE player1_id = ? AND player2_id = ?',
+        'UPDATE player_treaties SET treaty_type = ?, goodwill_target = 0, goodwill_turns_remaining = 0, goodwill_remaining_1_to_2 = 0, goodwill_remaining_2_to_1 = 0 WHERE player1_id = ? AND player2_id = ?',
         [nextType, p1, p2]
       );
       return;

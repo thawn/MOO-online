@@ -816,12 +816,11 @@ describe('treaty goodwill ramp', () => {
     expect(treatyBlocksCombat('alliance')).toBe(true);
   });
 
-  it('spreads the gap across the remaining turns and finishes exactly at target', () => {
-    expect(goodwillStandingDelta(0, 17, 5)).toBe(3.4);
-    expect(goodwillStandingDelta(17, 17, 5)).toBe(0);
-    expect(goodwillStandingDelta(20, 17, 5)).toBe(0);
-    expect(goodwillStandingDelta(0, 17, 0)).toBe(0);
-    expect(goodwillStandingDelta(16.5, 17, 1)).toBe(0.5);
+  it('spreads the stored remaining delta across the remaining turns', () => {
+    expect(goodwillStandingDelta(17, 5)).toBe(3.4);
+    expect(goodwillStandingDelta(0, 5)).toBe(0);
+    expect(goodwillStandingDelta(17, 0)).toBe(0);
+    expect(goodwillStandingDelta(0.5, 1)).toBe(0.5);
   });
 });
 

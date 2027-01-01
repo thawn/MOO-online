@@ -492,6 +492,8 @@ CREATE TABLE IF NOT EXISTS player_treaties (
      created_turn INT NOT NULL,
      goodwill_target DECIMAL(6,2) NOT NULL DEFAULT 0.00,
      goodwill_turns_remaining INT NOT NULL DEFAULT 0,
+     goodwill_remaining_1_to_2 DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+     goodwill_remaining_2_to_1 DECIMAL(6,2) NOT NULL DEFAULT 0.00,
      PRIMARY KEY (player1_id, player2_id)
    );
 

@@ -117,6 +117,8 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
     ],
     "player_treaties": [
       "created_turn",
+      "goodwill_remaining_1_to_2",
+      "goodwill_remaining_2_to_1",
       "goodwill_target",
       "goodwill_turns_remaining",
       "joint_research_active",
@@ -429,6 +431,8 @@ export const TABLE_COLUMN_TYPES: Record<string, Record<string, 'text' | 'number'
     },
     "player_treaties": {
       "created_turn": "number",
+      "goodwill_remaining_1_to_2": "number",
+      "goodwill_remaining_2_to_1": "number",
       "goodwill_target": "number",
       "goodwill_turns_remaining": "number",
       "joint_research_active": "number",
@@ -743,6 +747,8 @@ export interface PlayerTechsRow {
 }
 export interface PlayerTreatiesRow {
   'created_turn': number;
+  'goodwill_remaining_1_to_2': number;
+  'goodwill_remaining_2_to_1': number;
   'goodwill_target': number;
   'goodwill_turns_remaining': number;
   'joint_research_active': number;

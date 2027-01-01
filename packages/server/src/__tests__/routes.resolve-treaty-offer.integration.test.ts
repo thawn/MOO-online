@@ -318,15 +318,16 @@ describe('POST /api/resolve_treaty_offer', () => {
     expect(treaty?.treatyType).toBe('non_aggression');
     expect(treaty?.goodwillTurnsRemaining).toBe(0);
     expect(treaty?.goodwillTarget).toBe(0);
-    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(17);
-    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(17);
+    // The fixed 5-turn ramp adds 3.4 per turn; passive decay applies independently on top.
+    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(16.67);
+    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(16.67);
   });
 
   it('prevents the AI from breaking a treaty during its goodwill lock', async () => {
     const { star1, star2 } = await seedMinimalGame();
     await DiplomaticStatesRepo.ensureExists(2, 1);
     await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 0, 0);
-    await TreatiesRepo.setGoodwill(1, 2, 17, 5);
+    await TreatiesRepo.setGoodwill(1, 2, 17, 5, 17, 17);
 
     // P1's standing toward P2 is what the AI reads. Make it a steep drop that
     // would normally trigger a break, but the lock must suppress it.
@@ -555,7 +556,7 @@ describe('POST /api/resolve_treaty_offer', () => {
       });
       expect(res.statusCode).toBe(200);
     }
-    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(0);
+    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(0.73);
   });
 
   it('accepts a counter-offer with higher treaty and player compensation in return', async () => {

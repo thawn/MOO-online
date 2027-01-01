@@ -134,6 +134,7 @@ export async function applyWarDeclaration(
     currentTurn + 1,
     currentTurn + 1
   );
+  await TreatiesRepo.clearGoodwill(proposerId, recipientId);
   let standingDelta = 0;
   const oppStandingTowardPlayer = await DiplomaticStatesRepo.getStanding(recipientId, proposerId);
   const warPenalty = -Math.max(0, Math.floor((oppStandingTowardPlayer + 50) / 2));
@@ -279,7 +280,20 @@ export async function finalizeAcceptedAgreement(
         treatyType,
         proposer ? getPlayerTreatyThresholdFactor(proposer) : 1
       );
-      await TreatiesRepo.setGoodwill(proposerId, recipientId, target, TREATY_GOODWILL_TURNS);
+      const [proposerStanding, recipientStanding] = await Promise.all([
+        DiplomaticStatesRepo.getStanding(proposerId, recipientId),
+        DiplomaticStatesRepo.getStanding(recipientId, proposerId),
+      ]);
+      const proposerGap = Math.max(0, round2(target - proposerStanding));
+      const recipientGap = Math.max(0, round2(target - recipientStanding));
+      await TreatiesRepo.setGoodwill(
+        proposerId,
+        recipientId,
+        target,
+        TREATY_GOODWILL_TURNS,
+        proposerGap,
+        recipientGap
+      );
       cancelledAttacks = await cancelAttacksAgainst(recipientId, proposerId);
     } else {
       formationBonus = getTreatyFormationBonus(treatyType);
