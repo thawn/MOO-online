@@ -7,6 +7,7 @@ export interface TributeRecord {
   amountPerTurn: number;
   duration: number;
   turnsRemaining: number;
+  remainingPayments: number;
   totalStandingDelta: number;
   standingTurnShare: number;
   standingAppliedSoFar: number;
@@ -25,13 +26,14 @@ export const TributesRepo = {
     createdTurn: number
   ): Promise<void> {
     await pool.execute(
-      'INSERT INTO player_tributes (payer_id, recipient_id, amount_per_turn, duration, turns_remaining, total_standing_delta, standing_turn_share, standing_applied_so_far, created_turn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO player_tributes (payer_id, recipient_id, amount_per_turn, duration, turns_remaining, remaining_payments, total_standing_delta, standing_turn_share, standing_applied_so_far, created_turn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         payerId,
         recipientId,
         amountPerTurn,
         duration,
         duration,
+        Math.max(0, duration - 1),
         totalStandingDelta,
         standingTurnShare,
         immediateDelta,
@@ -42,7 +44,7 @@ export const TributesRepo = {
 
   async get(payerId: number, recipientId: number): Promise<TributeRecord | null> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT payer_id, recipient_id, amount_per_turn, duration, turns_remaining, total_standing_delta, standing_turn_share, standing_applied_so_far, created_turn FROM player_tributes WHERE payer_id = ? AND recipient_id = ?',
+      'SELECT payer_id, recipient_id, amount_per_turn, duration, turns_remaining, remaining_payments, total_standing_delta, standing_turn_share, standing_applied_so_far, created_turn FROM player_tributes WHERE payer_id = ? AND recipient_id = ?',
       [payerId, recipientId]
     );
     if (rows.length === 0) return null;
@@ -52,6 +54,7 @@ export const TributesRepo = {
       amountPerTurn: rows[0].amount_per_turn as number,
       duration: rows[0].duration as number,
       turnsRemaining: rows[0].turns_remaining as number,
+      remainingPayments: rows[0].remaining_payments as number,
       totalStandingDelta: rows[0].total_standing_delta as number,
       standingTurnShare: rows[0].standing_turn_share as number,
       standingAppliedSoFar: rows[0].standing_applied_so_far as number,
@@ -61,7 +64,7 @@ export const TributesRepo = {
 
   async getForPlayer(playerId: number): Promise<Map<number, TributeRecord>> {
     const [rows] = await pool.execute<RowDataPacket[]>(
-      'SELECT payer_id, recipient_id, amount_per_turn, duration, turns_remaining, total_standing_delta, standing_turn_share, standing_applied_so_far, created_turn FROM player_tributes WHERE payer_id = ? OR recipient_id = ?',
+      'SELECT payer_id, recipient_id, amount_per_turn, duration, turns_remaining, remaining_payments, total_standing_delta, standing_turn_share, standing_applied_so_far, created_turn FROM player_tributes WHERE payer_id = ? OR recipient_id = ?',
       [playerId, playerId]
     );
     return new Map(
@@ -73,6 +76,7 @@ export const TributesRepo = {
           amountPerTurn: r.amount_per_turn as number,
           duration: r.duration as number,
           turnsRemaining: r.turns_remaining as number,
+          remainingPayments: r.remaining_payments as number,
           totalStandingDelta: r.total_standing_delta as number,
           standingTurnShare: r.standing_turn_share as number,
           standingAppliedSoFar: r.standing_applied_so_far as number,
@@ -87,6 +91,13 @@ export const TributesRepo = {
       payerId,
       recipientId,
     ]);
+  },
+
+  async decrementPayments(payerId: number, recipientId: number): Promise<void> {
+    await pool.execute(
+      'UPDATE player_tributes SET remaining_payments = remaining_payments - 1 WHERE payer_id = ? AND recipient_id = ?',
+      [payerId, recipientId]
+    );
   },
 
   async decrementTurns(payerId: number, recipientId: number): Promise<void> {

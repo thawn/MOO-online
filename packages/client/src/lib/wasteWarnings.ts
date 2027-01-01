@@ -1,7 +1,7 @@
 import type { WasteWarning, SliderKey } from '@mooo/shared';
 import {
   detectResourceWaste,
-  calculateResearchOutput,
+  computeEmpireResearchBreakdown,
   computeTechBonuses,
   applySliderChange,
   ensureSliderSum,
@@ -53,12 +53,15 @@ export function detectWasteWarnings(params: WasteDetectionParams): WasteWarning[
       .filter(([, allocation]) => allocation.governed)
       .map(([id]) => Number(id))
   );
-  const researchMultiplier = techBonusesR['research'] ?? 1;
   const researchFactors = researchState.jointResearchFactorsByPlanet ?? {};
-  const researchPerTurn = effectivePlanets.reduce((total, planet) => {
-    const output = calculateResearchOutput(planet, currentPlayerData, planetSpecials, techBonusesR);
-    return total + output * (1 + (researchFactors[String(planet.id)] ?? 0)) * researchMultiplier;
-  }, 0);
+  const researchBreakdown = computeEmpireResearchBreakdown(
+    effectivePlanets,
+    currentPlayerData,
+    planetSpecials,
+    techBonusesR,
+    researchFactors
+  );
+  const researchPerTurn = researchBreakdown.total;
   return detectResourceWaste({
     planets: effectivePlanets,
     player: currentPlayerData,

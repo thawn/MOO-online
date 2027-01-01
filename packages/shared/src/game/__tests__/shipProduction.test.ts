@@ -434,6 +434,67 @@ describe('advanceBuildQueue', () => {
     expect(shipB!.position).toBeGreaterThan(repeat!.position);
   });
 
+  it('does not double-spend PP onto items after a credit-bought repeat chain', () => {
+    const itemA = makeQueueItem({
+      id: 1,
+      position: 0,
+      total_cost: 50,
+      production_points_invested: 50,
+    });
+    const repeatItem = makeRepeatItem({ position: 1 });
+    const itemB = makeQueueItem({
+      id: 2,
+      position: 2,
+      total_cost: 100,
+      production_points_invested: 0,
+    });
+
+    const { updated, completed } = advanceBuildQueue([itemA, repeatItem, itemB], 30, [], []);
+
+    expect(completed).toHaveLength(1);
+    expect(findSyntheticSpawn(updated)!.production_points_invested).toBe(30);
+    expect(updated.find((u) => u.id === 2)!.production_points_invested).toBe(0);
+  });
+
+  it('does not double-spend PP onto items after a repeat chain exhausts excess', () => {
+    const itemA = makeQueueItem({ id: 1, position: 0, total_cost: 50 });
+    const repeatItem = makeRepeatItem({ position: 1 });
+    const itemB = makeQueueItem({
+      id: 2,
+      position: 2,
+      total_cost: 100,
+      production_points_invested: 0,
+    });
+
+    const { updated, completed } = advanceBuildQueue([itemA, repeatItem, itemB], 130, [], []);
+
+    expect(completed).toHaveLength(2);
+    expect(findSyntheticSpawn(updated)!.production_points_invested).toBe(30);
+    expect(updated.find((u) => u.id === 2)!.production_points_invested).toBe(0);
+  });
+
+  it('passes only unconsumed PP to items after a blocked repeat chain', () => {
+    const itemA = makeQueueItem({ id: 1, position: 0, total_cost: 10 });
+    const repeatItem = makeRepeatItem({ position: 1 });
+    const itemB = makeQueueItem({
+      id: 2,
+      position: 2,
+      total_cost: 100,
+      production_points_invested: 0,
+    });
+
+    const { updated } = advanceBuildQueue(
+      [itemA, repeatItem, itemB],
+      30,
+      [],
+      [],
+      (item) => item.id !== -1
+    );
+
+    expect(findSyntheticSpawn(updated)!.production_points_invested).toBe(9);
+    expect(updated.find((u) => u.id === 2)!.production_points_invested).toBe(11);
+  });
+
   it('repeat spawns when credit-bought item completes before repeat', () => {
     const item1 = makeQueueItem({
       id: 1,

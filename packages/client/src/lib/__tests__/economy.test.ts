@@ -191,12 +191,25 @@ vi.mock('@mooo/shared', async (importOriginal) => {
       _hullSizes: ShipHullSize[],
       _shipComponents: ShipComponent[]
     ): number => 30,
-    calculateResearchOutput: (
-      _planet: PlanetWithStats,
+    computeEmpireResearchBreakdown: (
+      planets: PlanetWithStats[],
       _player: Player,
       _planetSpecials: PlanetSpecialBonus[],
-      _techBonuses: any
-    ): number => 10,
+      _techBonuses: any,
+      factors?: Map<number, number> | Record<string, number>
+    ) => {
+      let base = 0;
+      let joint = 0;
+      for (const planet of planets) {
+        base += 10;
+        const factor =
+          factors && 'get' in factors
+            ? ((factors as Map<number, number>).get(planet.id) ?? 0)
+            : ((factors as Record<string, number> | undefined)?.[String(planet.id)] ?? 0);
+        joint += 10 * factor;
+      }
+      return { base, joint, total: base + joint };
+    },
     computeShipUpkeep: (
       _ship: Ship,
       isOwnStar: boolean,

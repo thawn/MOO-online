@@ -212,9 +212,9 @@ describe('POST /api/import_game', () => {
     );
     await currentPool.execute(
       `INSERT INTO player_tributes (payer_id, recipient_id, amount_per_turn, duration,
-         turns_remaining, total_standing_delta, standing_turn_share,
+         turns_remaining, remaining_payments, total_standing_delta, standing_turn_share,
          standing_applied_so_far, created_turn)
-       VALUES (1, 2, 10, 3, 2, 5.0, 1.5, 2.0, 1)`
+       VALUES (1, 2, 10, 3, 2, 7, 5.0, 1.5, 2.0, 1)`
     );
     await currentPool.execute(
       `INSERT INTO battle_results (id, turn_number, owner_id, json_blob)

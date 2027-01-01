@@ -18,6 +18,15 @@ export interface PoolWithTransactions {
 
 const transactionContext = new AsyncLocalStorage<TransactionConnection>();
 
+export class TransactionRollback<T = unknown> {
+  constructor(public readonly value: T) {}
+}
+
+/** Roll back the enclosing transaction and return `value` from `withTransaction`. */
+export function rollbackTransaction<T>(value: T): never {
+  throw new TransactionRollback(value);
+}
+
 export function getActiveTransactionConnection(): TransactionConnection | undefined {
   return transactionContext.getStore();
 }
@@ -39,6 +48,9 @@ export async function withTransaction<T>(
     return result;
   } catch (err) {
     await conn.rollback();
+    if (err instanceof TransactionRollback) {
+      return err.value as T;
+    }
     throw err;
   } finally {
     conn.release();

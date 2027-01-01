@@ -49,6 +49,15 @@ describe('POST /api/toggle_defend_only', () => {
     expect(body.star_updated).toBe(1);
   });
 
+  it('rejects defend_only toggles at a star where the player is not present', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/toggle_defend_only',
+      payload: { currentPlayer: 1, star_id: 2, active: true },
+    });
+    expect(res.statusCode).toBe(403);
+  });
+
   it('rejects invalid currentPlayer', async () => {
     const res = await app.inject({
       method: 'POST',

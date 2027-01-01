@@ -3,6 +3,7 @@ import { createTestDb } from './testDb.js';
 import { buildApp, seedMinimalGame, PlayersRepo } from './integrationFixtures.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TributesRepo } from '../db/repositories/TributesRepo.js';
+import { processTributePhase } from '../services/nextTurn/diplomacy/tributes.js';
 import type { FastifyInstance } from 'fastify';
 
 // ----------------------------------------------------------------
@@ -238,6 +239,27 @@ describe('tribute processing in nextTurn', () => {
     // Turns decremented
     const tribute = await TributesRepo.get(1, 2);
     expect(tribute!.turnsRemaining).toBe(4);
+  });
+
+  it('releases only funded installments and never debits the payer twice', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/offer_tribute',
+      payload: { currentPlayer: 1, opponentId: 2, amountPerTurn: 5, duration: 3 },
+    });
+    expect(res.statusCode).toBe(200);
+
+    expect((await PlayersRepo.getById(1))!.credits).toBeCloseTo(10000 - 15);
+    expect((await PlayersRepo.getById(2))!.credits).toBeCloseTo(1000 + 5);
+    expect((await TributesRepo.get(1, 2))!.remainingPayments).toBe(2);
+
+    for (let turn = 2; turn <= 4; turn++) {
+      await processTributePhase(await PlayersRepo.getAll(), turn);
+    }
+
+    expect((await PlayersRepo.getById(1))!.credits).toBeCloseTo(10000 - 15);
+    expect((await PlayersRepo.getById(2))!.credits).toBeCloseTo(1000 + 15);
+    expect(await TributesRepo.get(1, 2)).toBeNull();
   });
 
   it('expires tribute when turns run out', async () => {

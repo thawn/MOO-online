@@ -16,13 +16,22 @@ import { StarsRepo } from '../db/repositories/StarsRepo.js';
 import { ShipsRepo } from '../db/repositories/ShipsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { pool } from '../db/connection.js';
-import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
+import {
+  rollbackTransaction,
+  withTransaction,
+  type PoolWithTransactions,
+} from '../db/transaction.js';
 import { fail, ok } from './types.js';
 import {
   applyGovernorAssignments,
   captureEffectivePlanetAllocations,
 } from './applyGovernorAssignments.js';
+import { playerHasStarPresence } from './starAccess.js';
 import type { ServiceResult } from './types.js';
+
+function failTx(status: number, message: string): never {
+  return rollbackTransaction(fail(status, message));
+}
 
 const NUMERIC_SLIDER_COLUMNS = new Set<string>(SLIDER_KEYS);
 const DEFENSE_TARGET_COLUMNS = new Set<string>([
@@ -96,9 +105,9 @@ export async function storeUserInput(
           const hasSliderUpdate = SLIDER_KEYS.some((k) => k in updateRecord);
           if (hasSliderUpdate) {
             const existingPlanet = await PlanetsRepo.getById(id);
-            if (!existingPlanet) return fail(404, `Planet ${id} not found`);
+            if (!existingPlanet) return failTx(404, `Planet ${id} not found`);
             if (existingPlanet.owner_id !== currentPlayer) {
-              return fail(403, `Planet ${id} does not belong to player ${currentPlayer}`);
+              return failTx(403, `Planet ${id} does not belong to player ${currentPlayer}`);
             }
 
             const candidateSliders: Sliders = {
@@ -113,7 +122,7 @@ export async function storeUserInput(
               if (key in updateRecord) {
                 const value = updateRecord[key];
                 const err = validateSliderValue(key, value);
-                if (err) return fail(400, err);
+                if (err) return failTx(400, err);
                 candidateSliders[key] = value as number;
               }
             }
@@ -122,7 +131,7 @@ export async function storeUserInput(
               ensureSliderSum(candidateSliders);
             } catch (err) {
               const message = err instanceof Error ? err.message : 'Invalid slider allocation';
-              return fail(400, `Slider values for planet ${id} are invalid: ${message}`);
+              return failTx(400, `Slider values for planet ${id} are invalid: ${message}`);
             }
           }
         }
@@ -140,9 +149,13 @@ export async function storeUserInput(
           if (table === 'stars') {
             const starPlanets = await PlanetsRepo.getByStarId(id);
             if (!starPlanets.some((p) => p.owner_id === currentPlayer)) {
-              return fail(403, `Player ${currentPlayer} does not own a planet in star ${id}`);
+              return failTx(403, `Player ${currentPlayer} does not own a planet in star ${id}`);
             }
           }
+        }
+
+        if (table === 'stars' && !(await playerHasStarPresence(currentPlayer, id))) {
+          return failTx(403, `Player ${currentPlayer} has no presence at star ${id}`);
         }
 
         for (const [col, value] of Object.entries(updateRecord)) {
@@ -150,18 +163,18 @@ export async function storeUserInput(
 
           if (col === 'governor') {
             if (!isGovernorAssignment(value as string)) {
-              return fail(400, `Invalid governor assignment: ${String(value)}`);
+              return failTx(400, `Invalid governor assignment: ${String(value)}`);
             }
             if (isGovernorType(value as string) && (actingPlayer?.governors_enabled ?? 0) <= 0) {
-              return fail(403, 'Administrative Governors (Sociology level 6) required');
+              return failTx(403, 'Administrative Governors (Sociology level 6) required');
             }
           }
           if (col === 'empire_governor') {
             if (!isGovernorAssignment(value as string) || value === 'inherit') {
-              return fail(400, `Invalid empire governor assignment: ${String(value)}`);
+              return failTx(400, `Invalid empire governor assignment: ${String(value)}`);
             }
             if (isGovernorType(value as string) && (actingPlayer?.governors_enabled ?? 0) <= 0) {
-              return fail(403, 'Administrative Governors (Sociology level 6) required');
+              return failTx(403, 'Administrative Governors (Sociology level 6) required');
             }
           }
 
@@ -173,21 +186,21 @@ export async function storeUserInput(
               target < 0 ||
               target > 100000
             ) {
-              return fail(400, `Invalid defense target: ${String(value)}`);
+              return failTx(400, `Invalid defense target: ${String(value)}`);
             }
             if ((actingPlayer?.governors_enabled ?? 0) <= 0) {
-              return fail(403, 'Administrative Governors (Sociology level 6) required');
+              return failTx(403, 'Administrative Governors (Sociology level 6) required');
             }
           }
 
           if (NUMERIC_SLIDER_COLUMNS.has(col)) {
             const err = validateSliderValue(col, value);
-            if (err) return fail(400, err);
+            if (err) return failTx(400, err);
           }
 
           if (col === 'lockedSliders') {
             const err = validateLockedSliders(value);
-            if (err) return fail(400, err);
+            if (err) return failTx(400, err);
           }
 
           let affected = 0;
@@ -199,7 +212,7 @@ export async function storeUserInput(
               value as string | number
             );
             if (affected === 0) {
-              return fail(403, `Planet ${id} does not belong to player ${currentPlayer}`);
+              return failTx(403, `Planet ${id} does not belong to player ${currentPlayer}`);
             }
           } else if (table === 'stars') {
             affected = await StarsRepo.updateColumn(id, col, value as string | null);
@@ -211,7 +224,7 @@ export async function storeUserInput(
               value as string | number | boolean
             );
             if (affected === 0) {
-              return fail(403, `Ship ${id} does not belong to player ${currentPlayer}`);
+              return failTx(403, `Ship ${id} does not belong to player ${currentPlayer}`);
             }
           } else if (table === 'players') {
             affected = await PlayersRepo.updateColumnForOwner(
@@ -221,7 +234,7 @@ export async function storeUserInput(
               value as string | number
             );
             if (affected === 0) {
-              return fail(403, `Player ${id} does not belong to player ${currentPlayer}`);
+              return failTx(403, `Player ${id} does not belong to player ${currentPlayer}`);
             }
           }
 
@@ -231,12 +244,12 @@ export async function storeUserInput(
       }
     }
 
+    if (governorAssignmentChanged) {
+      await applyGovernorAssignments(currentPlayer, frozenAllocations);
+    }
+
     return ok({ totalUpdated, details });
   });
-
-  if (result.ok && governorAssignmentChanged) {
-    await applyGovernorAssignments(currentPlayer, frozenAllocations);
-  }
 
   return result;
 }

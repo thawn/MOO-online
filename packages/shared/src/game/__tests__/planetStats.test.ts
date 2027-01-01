@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   calculatePlanetStats,
   calculateResearchOutput,
+  computeEmpireResearchBreakdown,
   computeMinEcoPct,
   effectiveMaxPop,
 } from '../planetStats.js';
@@ -260,6 +261,46 @@ describe('calculateResearchOutput', () => {
     // research_resources(1.0) * pop(5) * research_per_capita(2) * tech_research_per_capita(1)
     // * player.research(1.5) * tech_research(1.25) * inspiring(2) = 1 * 5 * 2 * 1 * 1.5 * 1.25 * 2 = 37.5
     expect(r).toBeCloseTo(37.5);
+  });
+});
+
+describe('computeEmpireResearchBreakdown', () => {
+  it('applies the research tech multiplier exactly once and adds joint factors', () => {
+    const p = planet({ researchResources: 100, population: 5, industryResources: 0 });
+    const techBonuses = { research: 1.25 };
+    const expectedBase = calculateResearchOutput(
+      p,
+      BASE_PLAYER,
+      DEFAULT_PLANET_SPECIALS,
+      techBonuses
+    );
+
+    const breakdown = computeEmpireResearchBreakdown(
+      [p],
+      BASE_PLAYER,
+      DEFAULT_PLANET_SPECIALS,
+      techBonuses,
+      new Map([[p.id, 0.5]])
+    );
+
+    expect(breakdown.base).toBeCloseTo(expectedBase);
+    expect(breakdown.base).not.toBeCloseTo(expectedBase * 1.25);
+    expect(breakdown.joint).toBeCloseTo(expectedBase * 0.5);
+    expect(breakdown.total).toBeCloseTo(expectedBase * 1.5);
+  });
+
+  it('accepts plain-object joint factor maps', () => {
+    const p = planet({ researchResources: 100, population: 5, industryResources: 0 });
+    const breakdown = computeEmpireResearchBreakdown(
+      [p],
+      BASE_PLAYER,
+      DEFAULT_PLANET_SPECIALS,
+      {},
+      { [String(p.id)]: 0.75 }
+    );
+
+    expect(breakdown.joint).toBeCloseTo(breakdown.base * 0.75);
+    expect(breakdown.total).toBeCloseTo(breakdown.base * 1.75);
   });
 });
 

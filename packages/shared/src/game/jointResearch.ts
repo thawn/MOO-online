@@ -28,9 +28,10 @@ export interface JointResearchBonus {
 
 /**
  * Calculate each player's bonus research from active joint research agreements.
- * Bonus research is a share of each planet's own research output, based on the
- * fastest FTL speed researched by either partner and the nearest partner planet.
- * The returned values are before the global `research` tech multiplier.
+ * Bonus research is a share of each planet's fully effective research output,
+ * based on the fastest FTL speed researched by either partner and the nearest
+ * partner planet. The global `research` tech multiplier is already included via
+ * `calculateResearchOutput` and must not be applied again by callers.
  */
 export function computeJointResearchBonuses(
   planets: Planet[],

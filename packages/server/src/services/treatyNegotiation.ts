@@ -33,7 +33,7 @@ import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
-import { applyTechToPlayer } from './techEffects.js';
+import { grantTechToPlayer } from './techEffects.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { computeOpponentIncome, computeOpponentMaxLevels } from './playerStats.js';
 import { cancelAttacksAgainst } from './treatyAttackCancellation.js';
@@ -298,9 +298,9 @@ export async function applySweeteners(
     for (const techId of sweeteners.techIds) {
       const tech = techsById.get(techId);
       if (!tech) throw new Error(`Technology ${techId} is not transferable`);
-      await PlayerTechsRepo.addTech(recipientId, techId);
       const techDef = await TechRepo.getById(techId);
-      if (techDef) await applyTechToPlayer(recipientId, techDef);
+      if (!techDef) throw new Error(`Technology ${techId} is not transferable`);
+      await grantTechToPlayer(recipientId, techDef);
       await DiplomaticStatesRepo.markTechShared(giverId, recipientId, techId);
       if (tech.standingValue > 0) {
         await DiplomaticStatesRepo.modifyStanding(recipientId, giverId, tech.standingValue);

@@ -12,14 +12,17 @@ export async function processTributePhase(players: Player[], turnNumber: number)
     for (const tribute of tributes.values()) {
       if (tribute.payerId !== player.id) continue;
 
-      const payerBalance = await PlayersRepo.adjustCredits(tribute.payerId, -tribute.amountPerTurn);
-      player.credits = payerBalance;
-      const recipient = playersById.get(tribute.recipientId);
-      if (recipient) {
-        recipient.credits = await PlayersRepo.adjustCredits(
-          tribute.recipientId,
-          tribute.amountPerTurn
-        );
+      // The full tribute value was deducted from the payer when the agreement
+      // was created. Later turns only release already-funded installments.
+      if (tribute.remainingPayments > 0) {
+        const recipient = playersById.get(tribute.recipientId);
+        if (recipient) {
+          recipient.credits = await PlayersRepo.adjustCredits(
+            tribute.recipientId,
+            tribute.amountPerTurn
+          );
+        }
+        await TributesRepo.decrementPayments(tribute.payerId, tribute.recipientId);
       }
 
       const isLastTurn = tribute.turnsRemaining === 1;

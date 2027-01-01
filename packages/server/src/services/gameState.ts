@@ -16,7 +16,7 @@ import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { listPendingTreatyOffersForPlayer } from './pendingTreatyOffers.js';
 import {
   calculatePlanetStats,
-  calculateResearchOutput,
+  computeEmpireResearchBreakdown,
   computeVisibleShips,
   computeTechBonuses,
   computeVisibleTechIds,
@@ -92,7 +92,6 @@ interface GameStateBase {
   tradeIncomeByPlanet: Record<string, number>;
   jointResearch: ReturnType<typeof computeJointResearchBonuses>;
   jointResearchBonusByPlanet: Record<string, number>;
-  jointResearchTechMultipliers: Map<number, number>;
   playerFleets: Awaited<ReturnType<typeof FleetsRepo.getByOwner>>;
   shipBuildQueues: Record<string, Awaited<ReturnType<typeof ShipBuildQueueRepo.getByStar>>>;
   config: Awaited<ReturnType<typeof loadConfigSnapshot>>;
@@ -179,14 +178,13 @@ async function loadGameStateBase(currentPlayerId: number): Promise<GameStateBase
 
   const exploredPlanets = allNonOwnedPlanets.filter((p) => exploredStarIds.has(p.star_id));
   const ownedWithStats: Record<string, PlanetWithStats> = {};
-  let researchPerTurn = 0;
+  const baseResearchPerTurn = computeEmpireResearchBreakdown(
+    ownedPlanets,
+    currentPlayer,
+    config.planetSpecials,
+    techBonuses
+  ).base;
   for (const planet of ownedPlanets) {
-    researchPerTurn += calculateResearchOutput(
-      planet,
-      currentPlayer,
-      config.planetSpecials,
-      techBonuses
-    );
     ownedWithStats[planet.id] = {
       ...planet,
       stats: calculatePlanetStats(planet, currentPlayer, config.planetSpecials, techBonuses),
@@ -310,22 +308,10 @@ async function loadGameStateBase(currentPlayerId: number): Promise<GameStateBase
     config.planetSpecials,
     agreementTechBonuses
   );
-  const jointResearchTechMultipliers = new Map(
-    agreementPlayers.map((player) => [
-      player.id,
-      agreementTechBonuses.get(player.id)?.['research'] ?? 1,
-    ])
-  );
-  const currentResearchMultiplier = jointResearchTechMultipliers.get(currentPlayerId) ?? 1;
-  const baseResearchPerTurn = researchPerTurn * currentResearchMultiplier;
-  const jointResearchBonusPerTurn =
-    (jointResearch.byPlayer.get(currentPlayerId) ?? 0) * currentResearchMultiplier;
+  const jointResearchBonusPerTurn = jointResearch.byPlayer.get(currentPlayerId) ?? 0;
   const totalResearchPerTurn = baseResearchPerTurn + jointResearchBonusPerTurn;
   const jointResearchBonusByPlanet = Object.fromEntries(
-    [...(jointResearch.byPlanet.get(currentPlayerId) ?? [])].map(([planetId, value]) => [
-      planetId,
-      value * currentResearchMultiplier,
-    ])
+    jointResearch.byPlanet.get(currentPlayerId) ?? []
   );
   const jointResearchFactorsByPlanet = Object.fromEntries(
     jointResearch.factorByPlanet.get(currentPlayerId) ?? []
@@ -366,7 +352,6 @@ async function loadGameStateBase(currentPlayerId: number): Promise<GameStateBase
     tradeIncomeByPlanet,
     jointResearch,
     jointResearchBonusByPlanet,
-    jointResearchTechMultipliers,
     playerFleets,
     shipBuildQueues,
     config,
@@ -385,7 +370,6 @@ export async function buildResearchStateForPlayer(
     | 'baseResearchPerTurn'
     | 'jointResearchBonusPerTurn'
     | 'jointResearchFactorsByPlanet'
-    | 'jointResearchTechMultipliers'
     | 'jointResearch'
     | 'allTechsResolved'
     | 'researchedTechIds'
@@ -416,8 +400,7 @@ export async function buildResearchStateForPlayer(
     const populationFactors = Object.fromEntries(
       config.planetEnvironments.map((env) => [env.environment, env.population_factor])
     );
-    let rawResearch = 0;
-    for (const storedPlanet of storedOwnedPlanets) {
+    const effectivePlanets = storedOwnedPlanets.map((storedPlanet) => {
       const terraforming = planetTerraformingParams(
         storedPlanet,
         currentPlayer,
@@ -432,16 +415,14 @@ export async function buildResearchStateForPlayer(
         starsById.get(storedPlanet.star_id),
         terraforming
       );
-      const planet = { ...storedPlanet, ...allocation.sliders, focus: allocation.focus };
-      rawResearch += calculateResearchOutput(
-        planet,
-        currentPlayer,
-        config.planetSpecials,
-        techBonuses
-      );
-    }
-    const researchMultiplier = techBonuses['research'] ?? 1;
-    baseResearchPerTurn = rawResearch * researchMultiplier;
+      return { ...storedPlanet, ...allocation.sliders, focus: allocation.focus };
+    });
+    baseResearchPerTurn = computeEmpireResearchBreakdown(
+      effectivePlanets,
+      currentPlayer,
+      config.planetSpecials,
+      techBonuses
+    ).base;
     const jointPairs = [...playerTreaties.entries()]
       .filter(([, treaty]) => treaty.jointResearchActive)
       .map(([opponentId]) => ({
@@ -465,7 +446,7 @@ export async function buildResearchStateForPlayer(
       config.planetSpecials,
       bonusesByPlayer
     );
-    jointResearchBonusPerTurn = (joint.byPlayer.get(currentPlayerId) ?? 0) * researchMultiplier;
+    jointResearchBonusPerTurn = joint.byPlayer.get(currentPlayerId) ?? 0;
     jointResearchFactorsByPlanet = Object.fromEntries(
       joint.factorByPlanet.get(currentPlayerId) ?? []
     );
@@ -552,7 +533,6 @@ async function buildDiplomaticStates(
     playerTreaties,
     tradeIncome,
     jointResearch,
-    jointResearchTechMultipliers,
   } = base;
   const spaceBattles = battles.filter(
     (b) => !('battleType' in b) || b.battleType !== 'ground'
@@ -628,12 +608,8 @@ async function buildDiplomaticStates(
       ownTradeIncome: tradeIncome.byPartner.get(currentPlayerId)?.get(oppId) ?? 0,
       partnerTradeIncome: tradeIncome.byPartner.get(oppId)?.get(currentPlayerId) ?? 0,
       jointResearchActive: treatyRecord?.jointResearchActive ?? false,
-      ownJointResearchBonus:
-        (jointResearch.byPartner.get(currentPlayerId)?.get(oppId) ?? 0) *
-        (jointResearchTechMultipliers.get(currentPlayerId) ?? 1),
-      partnerJointResearchBonus:
-        (jointResearch.byPartner.get(oppId)?.get(currentPlayerId) ?? 0) *
-        (jointResearchTechMultipliers.get(oppId) ?? 1),
+      ownJointResearchBonus: jointResearch.byPartner.get(currentPlayerId)?.get(oppId) ?? 0,
+      partnerJointResearchBonus: jointResearch.byPartner.get(oppId)?.get(currentPlayerId) ?? 0,
       lastProposalTurn: tracking ?? treatyRecord?.lastProposalTurn,
     };
   });

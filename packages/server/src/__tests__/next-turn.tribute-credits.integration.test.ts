@@ -81,8 +81,8 @@ describe('next_turn tribute credits', () => {
       state.config.planetSpecials,
       state.config.techBonuses
     );
-    expect(state.players.player['1'].credits).toBeCloseTo(
-      startingCredits + planetCredits - 10 - 20
-    );
+    // Tribute funds were deducted when each agreement was created; later turns
+    // release recipient installments without debiting the payer again.
+    expect(state.players.player['1'].credits).toBeCloseTo(startingCredits + planetCredits);
   });
 });

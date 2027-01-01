@@ -2,7 +2,7 @@ import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
-import { applyTechToPlayer } from './techEffects.js';
+import { grantTechToPlayer } from './techEffects.js';
 import {
   computeTradeStandingDelta,
   computeMeanNextLevelCost,
@@ -181,8 +181,8 @@ export async function tradeTech(
         if (!spend.ok) return { ok: false, credits: spend.credits };
         await PlayersRepo.adjustCredits(opponentId, creditsSpent);
       }
-      await PlayerTechsRepo.addTech(currentPlayer, techIdWanted);
-      await PlayerTechsRepo.addTech(opponentId, techIdOffered);
+      await grantTechToPlayer(currentPlayer, askedTech);
+      await grantTechToPlayer(opponentId, offeredTech);
       await DiplomaticStatesRepo.markTechShared(currentPlayer, opponentId, techIdWanted);
       await DiplomaticStatesRepo.markTechShared(currentPlayer, opponentId, techIdOffered);
       await DiplomaticStatesRepo.modifyStanding(currentPlayer, opponentId, effectiveDelta);
@@ -202,11 +202,6 @@ export async function tradeTech(
       `Insufficient credits: need ${creditsSpent}, have ${execution.credits.toFixed(1)}`
     );
   }
-
-  const wantedTech = allTechs.find((t) => t.id === techIdWanted);
-  const offeredTechDef = allTechs.find((t) => t.id === techIdOffered);
-  if (wantedTech) await applyTechToPlayer(currentPlayer, wantedTech);
-  if (offeredTechDef) await applyTechToPlayer(opponentId, offeredTechDef);
 
   return ok({
     accepted: true,

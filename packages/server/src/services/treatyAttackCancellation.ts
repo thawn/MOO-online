@@ -13,7 +13,10 @@ export async function findAttackOrdersAgainst(
   playerId: number,
   opponentId: number
 ): Promise<AttackOrdersAgainst> {
-  const [ships, stars] = await Promise.all([ShipsRepo.getByOwner(playerId), StarsRepo.getAll()]);
+  const [ships, stars] = await Promise.all([
+    ShipsRepo.getByOwner(playerId),
+    StarsRepo.getByPlanetOwner(playerId),
+  ]);
   const shipIds = ships
     .filter((ship) => parseAttackTargets(ship.attack_targets)?.includes(opponentId))
     .map((ship) => ship.id);
@@ -29,7 +32,10 @@ export async function findAttackOrdersAgainst(
  * Returns the number of orders updated.
  */
 export async function cancelAttacksAgainst(playerId: number, opponentId: number): Promise<number> {
-  const [ships, stars] = await Promise.all([ShipsRepo.getByOwner(playerId), StarsRepo.getAll()]);
+  const [ships, stars] = await Promise.all([
+    ShipsRepo.getByOwner(playerId),
+    StarsRepo.getByPlanetOwner(playerId),
+  ]);
   let updated = 0;
 
   for (const ship of ships) {

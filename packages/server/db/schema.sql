@@ -427,6 +427,7 @@ CREATE TABLE IF NOT EXISTS battle_results (
     amount_per_turn      INT NOT NULL,
     duration             INT NOT NULL,
     turns_remaining      INT NOT NULL,
+    remaining_payments   INT NOT NULL,
     total_standing_delta DECIMAL(6,2) NOT NULL,
     standing_turn_share  DECIMAL(6,2) NOT NULL,
     standing_applied_so_far DECIMAL(6,2) NOT NULL DEFAULT 0.00,

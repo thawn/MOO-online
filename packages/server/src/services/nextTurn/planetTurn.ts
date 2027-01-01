@@ -2,11 +2,11 @@ import { PlayersRepo } from '../../db/repositories/PlayersRepo.js';
 import { PlanetsRepo } from '../../db/repositories/PlanetsRepo.js';
 import { TechRepo } from '../../db/repositories/TechRepo.js';
 import { PlayerResearchAllocationRepo } from '../../db/repositories/PlayerResearchAllocationRepo.js';
-import { PlayerTechsRepo } from '../../db/repositories/PlayerTechsRepo.js';
 import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
+import { grantTechsToPlayer } from '../techEffects.js';
 import {
   applyTurnForPlayer,
-  calculateResearchOutput,
+  computeEmpireResearchBreakdown,
   computeTechBonuses,
   computeJointResearchBonuses,
   TECH_CATEGORIES,
@@ -57,25 +57,12 @@ export interface JointResearchTurnBonuses {
   byPlayer: Map<number, number>;
   byPartner: Map<number, Map<number, number>>;
   byPlanet: Map<number, Map<number, number>>;
+  factorByPlanet: Map<number, Map<number, number>>;
 }
 
 export interface ResearchTurnResult {
   completedTechs: CompletedTechInfo[];
   jointResearch: JointResearchTurnBonuses;
-}
-
-function scaleBonusMap(
-  source: Map<number, Map<number, number>>,
-  multipliers: Map<number, number>
-): Map<number, Map<number, number>> {
-  const result = new Map<number, Map<number, number>>();
-  for (const [playerId, values] of source) {
-    const multiplier = multipliers.get(playerId) ?? 1;
-    const scaled = new Map<number, number>();
-    for (const [key, value] of values) scaled.set(key, value * multiplier);
-    result.set(playerId, scaled);
-  }
-  return result;
 }
 
 export async function processResearch(
@@ -93,7 +80,7 @@ export async function processResearch(
   const techBonusesByPlayer = new Map(
     players.map((player) => [player.id, playerTechData.get(player.id)?.techBonuses ?? {}])
   );
-  const rawJointBonuses = computeJointResearchBonuses(
+  const jointResearch: JointResearchTurnBonuses = computeJointResearchBonuses(
     allPlanets,
     players,
     sharedConfig.stars,
@@ -101,34 +88,18 @@ export async function processResearch(
     planetSpecials,
     techBonusesByPlayer
   );
-  const researchMultipliers = new Map(
-    players.map((player) => [player.id, techBonusesByPlayer.get(player.id)?.['research'] ?? 1])
-  );
-  const jointResearch: JointResearchTurnBonuses = {
-    byPlayer: new Map(
-      [...rawJointBonuses.byPlayer.entries()].map(([playerId, value]) => [
-        playerId,
-        value * (researchMultipliers.get(playerId) ?? 1),
-      ])
-    ),
-    byPartner: scaleBonusMap(rawJointBonuses.byPartner, researchMultipliers),
-    byPlanet: scaleBonusMap(rawJointBonuses.byPlanet, researchMultipliers),
-  };
 
   for (const player of players) {
     const techBonuses = playerTechData.get(player.id)?.techBonuses ?? {};
     const planets = await PlanetsRepo.getByOwner(player.id);
-
-    let productionResearch = 0;
-    for (const p of planets) {
-      productionResearch += calculateResearchOutput(p, player, planetSpecials, techBonuses);
-    }
-
-    const jointBonus = jointResearch.byPlayer.get(player.id) ?? 0;
-    if (productionResearch <= 0 && jointBonus <= 0) continue;
-
-    const researchBonus = techBonuses['research'] ?? 1;
-    const effectiveResearch = productionResearch * researchBonus + jointBonus;
+    const effectiveResearch = computeEmpireResearchBreakdown(
+      planets,
+      player,
+      planetSpecials,
+      techBonuses,
+      jointResearch.factorByPlanet.get(player.id)
+    ).total;
+    if (effectiveResearch <= 0) continue;
 
     await PlayersRepo.addResearchPoints(player.id, effectiveResearch);
 
@@ -167,17 +138,7 @@ export async function processResearch(
           lucky: result.completionChance < 0.05,
         });
 
-        if (result.setUpdates) {
-          for (const [col, val] of Object.entries(result.setUpdates)) {
-            await PlayersRepo.updateColumnForOwner(player.id, player.id, col, val as string);
-          }
-        }
-
-        for (const append of result.appendUpdates) {
-          await PlayersRepo.appendJsonColumn(player.id, append.column, append.value);
-        }
-
-        await PlayerTechsRepo.addTechsForLevel(player.id, levelTechs);
+        await grantTechsToPlayer(player.id, levelTechs);
 
         await PlayerResearchAllocationRepo.setCurrentTechLevel(player.id, cat, 0);
 

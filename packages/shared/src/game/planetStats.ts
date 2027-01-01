@@ -91,6 +91,48 @@ export function calculateResearchOutput(
   );
 }
 
+export type JointResearchFactorLookup =
+  ReadonlyMap<number, number> | Readonly<Record<string, number>>;
+
+export interface EmpireResearchBreakdown {
+  base: number;
+  joint: number;
+  total: number;
+}
+
+/**
+ * Compute an empire's per-turn research breakdown from fully effective
+ * planetary output. `calculateResearchOutput` owns all per-planet multipliers,
+ * including the global `research` tech multiplier, so no multiplier is applied
+ * again here. Joint research factors are applied once per planet.
+ */
+export function computeEmpireResearchBreakdown(
+  planets: ReadonlyArray<Planet>,
+  player: Player,
+  planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
+  techBonuses?: Record<string, number>,
+  jointResearchFactorsByPlanet?: JointResearchFactorLookup
+): EmpireResearchBreakdown {
+  const factorFor = (planetId: number): number => {
+    if (!jointResearchFactorsByPlanet) return 0;
+    if ('get' in jointResearchFactorsByPlanet) {
+      return (jointResearchFactorsByPlanet as ReadonlyMap<number, number>).get(planetId) ?? 0;
+    }
+    return (
+      (jointResearchFactorsByPlanet as Readonly<Record<string, number>>)[String(planetId)] ?? 0
+    );
+  };
+
+  let base = 0;
+  let joint = 0;
+  for (const planet of planets) {
+    const output = calculateResearchOutput(planet, player, planetSpecials, techBonuses);
+    base += output;
+    joint += output * factorFor(planet.id);
+  }
+  return { base, joint, total: base + joint };
+}
+
 /**
  * Returns the minimum eco slider percentage (0-100) required to avoid
  * accumulating pollution this turn.  Returns 0 when current_gdp is 0.

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { RowDataPacket } from 'mysql2/promise';
 import { createTestDb } from './testDb.js';
-import { withTransaction } from '../db/transaction.js';
+import { rollbackTransaction, withTransaction } from '../db/transaction.js';
 
 let pool: ReturnType<typeof createTestDb>;
 
@@ -40,6 +40,18 @@ describe('SQLite transactions', () => {
       })
     ).rejects.toThrow('boom');
 
+    expect(await techIds()).toEqual([1]);
+  });
+
+  it('rolls back and returns a result when the callback uses rollbackTransaction', async () => {
+    await pool.execute('INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)', [1, 1]);
+
+    const result = await withTransaction(pool, async (conn) => {
+      await conn.execute('INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)', [1, 2]);
+      return rollbackTransaction({ ok: false as const, message: 'aborted' });
+    });
+
+    expect(result).toEqual({ ok: false, message: 'aborted' });
     expect(await techIds()).toEqual([1]);
   });
 

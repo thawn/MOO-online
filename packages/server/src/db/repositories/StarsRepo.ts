@@ -10,6 +10,15 @@ export const StarsRepo = {
     return rows as Star[];
   },
 
+  /** Stars where the given player owns at least one planet. */
+  async getByPlanetOwner(playerId: number): Promise<Star[]> {
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      'SELECT DISTINCT s.id, s.type, s.name, s.x, s.y, s.system_focus, s.governor, s.governor_defense_target, s.deployment_target_star_id, s.deployment_attack_targets, s.defend_only_owners, s.pd_attack_targets FROM stars s JOIN planets p ON p.star_id = s.id WHERE p.owner_id = ?',
+      [playerId]
+    );
+    return rows as Star[];
+  },
+
   async deleteAll(): Promise<void> {
     await pool.execute('DELETE FROM stars');
     await resetAutoIncrement('stars');

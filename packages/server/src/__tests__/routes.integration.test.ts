@@ -203,6 +203,48 @@ describe('POST /api/store_user_input', () => {
     expect(res.json().data).toBe(0);
   });
 
+  it('rejects star mutations when the player has no presence at the star', async () => {
+    const [extraStar] = await StarsRepo.insertMany([
+      {
+        type: 'yellow',
+        name: 'Remote',
+        x: 0.9,
+        y: 0.9,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+        deployment_attack_targets: null,
+        pd_attack_targets: '',
+      },
+    ]);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: {
+        currentPlayer: 1,
+        stars: { [extraStar.id]: { name: 'Hijacked' } },
+      },
+    });
+    expect(res.statusCode).toBe(403);
+    const stars = await StarsRepo.getAll();
+    expect(stars.find((star) => star.id === extraStar.id)!.name).toBe('Remote');
+  });
+
+  it('rolls back earlier writes when a later column in the same request is invalid', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/store_user_input',
+      payload: {
+        currentPlayer: 1,
+        planets: {
+          [planetId]: { name: 'Should Roll Back', lockedSliders: 'not-a-category' },
+        },
+      },
+    });
+    expect(res.statusCode).toBe(400);
+    const [planet] = await PlanetsRepo.getAll();
+    expect(planet.name).not.toBe('Should Roll Back');
+  });
+
   it('updates a writable star column', async () => {
     const [star] = await StarsRepo.getAll();
     const res = await app.inject({

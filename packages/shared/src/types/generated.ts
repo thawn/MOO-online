@@ -139,6 +139,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
       "duration",
       "payer_id",
       "recipient_id",
+      "remaining_payments",
       "standing_applied_so_far",
       "standing_turn_share",
       "total_standing_delta",
@@ -452,6 +453,7 @@ export interface PlayerTributesRow {
   'duration': number;
   'payer_id': number;
   'recipient_id': number;
+  'remaining_payments': number;
   'standing_applied_so_far': number;
   'standing_turn_share': number;
   'total_standing_delta': number;

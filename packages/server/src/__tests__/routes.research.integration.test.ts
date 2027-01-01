@@ -80,6 +80,27 @@ describe('POST /api/store_research', () => {
     expect(res.json().message).toContain('does not exist');
   });
 
+  it('does not persist allocation changes when level validation fails', async () => {
+    await seedPlayerForResearch();
+    const before = await PlayerResearchAllocationRepo.getPlayerAllocation(1);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/store_research',
+      payload: {
+        currentPlayer: 1,
+        allocation: { industry: 77, research: 23 },
+        category: 'industry',
+        level: 99999,
+      },
+    });
+
+    expect(res.statusCode).toBe(400);
+    const after = await PlayerResearchAllocationRepo.getPlayerAllocation(1);
+    expect(after.industry).toBe(before.industry);
+    expect(after.research).toBe(before.research);
+  });
+
   it('selects a level for a category', async () => {
     await seedPlayerForResearch();
 

@@ -25,7 +25,7 @@ import {
   computeStarShipOutputs,
   computePpBreakdown,
   applyShipRepairs,
-  calculateResearchOutput,
+  computeEmpireResearchBreakdown,
 } from '@mooo/shared';
 
 /** Check if planet environment is colonizable by the current player. */
@@ -251,27 +251,18 @@ export function computeLiveResearchBreakdown(
     researchState.researchedTechIds.includes(t.id)
   );
   const techBonuses = computeTechBonuses(studiedTechs);
-  const researchMultiplier = techBonuses['research'] ?? 1;
   const factors = researchState.jointResearchFactorsByPlanet ?? {};
-  let rawBase = 0;
-  let rawJoint = 0;
-  for (const planet of ownedPlanets) {
+  const effectivePlanets = ownedPlanets.map((planet) => {
     const overrides = livePlanetSliders[planet.id];
-    const effective = overrides
-      ? { ...planet, researchResources: overrides.researchResources }
-      : planet;
-    const output = calculateResearchOutput(
-      effective,
-      currentPlayerData,
-      planetSpecials,
-      techBonuses
-    );
-    rawBase += output;
-    rawJoint += output * (factors[String(planet.id)] ?? 0);
-  }
-  const base = rawBase * researchMultiplier;
-  const joint = rawJoint * researchMultiplier;
-  return { base, joint, total: base + joint };
+    return overrides ? { ...planet, researchResources: overrides.researchResources } : planet;
+  });
+  return computeEmpireResearchBreakdown(
+    effectivePlanets,
+    currentPlayerData,
+    planetSpecials,
+    techBonuses,
+    factors
+  );
 }
 
 export function computeLiveResearchPerTurn(

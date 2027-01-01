@@ -18,6 +18,10 @@ import { processShipProduction } from './nextTurn/shipProduction.js';
 import { advanceShipMovement } from './nextTurn/shipMovement.js';
 import { resolveAndPersistBattles } from './nextTurn/battles.js';
 import { processDiplomacy } from './nextTurn/diplomacy.js';
+import { pool } from '../db/connection.js';
+import { withTransaction, type PoolWithTransactions } from '../db/transaction.js';
+
+let turnChain: Promise<unknown> = Promise.resolve();
 
 /**
  * Load shared config data once before the turn pipeline.
@@ -114,7 +118,22 @@ function pausedTurnResult(players: Player[] = []): NextTurnResult {
   };
 }
 
-export async function executeNextTurn(
+export function executeNextTurn(
+  currentPlayer: number,
+  options: NextTurnOptions = {}
+): Promise<NextTurnResult> {
+  const run = turnChain.then(
+    () => executeNextTurnInternal(currentPlayer, options),
+    () => executeNextTurnInternal(currentPlayer, options)
+  );
+  turnChain = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
+async function executeNextTurnInternal(
   currentPlayer: number,
   options: NextTurnOptions = {}
 ): Promise<NextTurnResult> {
@@ -145,102 +164,119 @@ export async function executeNextTurn(
   );
   if (createdPending > 0) return pausedTurnResult(players);
 
-  // Clear dispatched_this_turn flags now that the turn is actually starting.
-  await ShipsRepo.clearDispatchedFlags();
+  const turnResult = await withTransaction(
+    pool as unknown as PoolWithTransactions,
+    async (): Promise<{
+      treatyBreakEvents: import('@mooo/shared').TreatyBreakEvent[];
+      playerCompletedTechs: CompletedTechInfo[];
+      battlesWithRowId: (BattleResult | GroundBattleResult)[];
+      allPlanets: import('@mooo/shared').Planet[];
+      shipsAfterMovement: import('@mooo/shared').Ship[];
+    }> => {
+      // Clear dispatched_this_turn flags now that the turn is actually starting.
+      await ShipsRepo.clearDispatchedFlags();
 
-  // Phase 0b: apply planned AI turns
-  const treatyBreakEvents = await applyPlannedAiTurns(aiPlans, currentPlayer, {
-    onAiActionApplied: options.onAiActionApplied,
-  });
+      // Phase 0b: apply planned AI turns
+      const treatyBreakEvents = await applyPlannedAiTurns(aiPlans, currentPlayer, {
+        onAiActionApplied: options.onAiActionApplied,
+      });
 
-  // Phase 1: Planet turns
-  await applyPlanetTurns(players, playerTechData, sharedConfig, popFactorMap);
+      // Phase 1: Planet turns
+      await applyPlanetTurns(players, playerTechData, sharedConfig, popFactorMap);
 
-  // Phase 1b: Research processing
-  const { completedTechs: playerCompletedTechs, jointResearch } = await processResearch(
-    players,
-    currentPlayer,
-    playerTechData,
-    sharedConfig,
-    sharedConfig.planetSpecials
-  );
-  const meanNextLevelCostByPlayer = new Map<number, number>();
-  for (const player of players) {
-    const maxLevels = {
-      industry: 0,
-      research: 0,
-      defense: 0,
-      planetology: 0,
-      propulsion: 0,
-      sociology: 0,
-    };
-    const techIds = playerTechData.get(player.id)?.techIds ?? [];
-    for (const tech of sharedConfig.allTechs) {
-      if (!techIds.includes(tech.id)) continue;
-      maxLevels[tech.category] = Math.max(maxLevels[tech.category] ?? 0, tech.level);
+      // Phase 1b: Research processing
+      const { completedTechs: playerCompletedTechs, jointResearch } = await processResearch(
+        players,
+        currentPlayer,
+        playerTechData,
+        sharedConfig,
+        sharedConfig.planetSpecials
+      );
+      const meanNextLevelCostByPlayer = new Map<number, number>();
+      for (const player of players) {
+        const maxLevels = {
+          industry: 0,
+          research: 0,
+          defense: 0,
+          planetology: 0,
+          propulsion: 0,
+          sociology: 0,
+        };
+        const techIds = playerTechData.get(player.id)?.techIds ?? [];
+        for (const tech of sharedConfig.allTechs) {
+          if (!techIds.includes(tech.id)) continue;
+          maxLevels[tech.category] = Math.max(maxLevels[tech.category] ?? 0, tech.level);
+        }
+        meanNextLevelCostByPlayer.set(
+          player.id,
+          computeMeanNextLevelCost(sharedConfig.allTechs, maxLevels)
+        );
+      }
+
+      // Phase 1c: Credits
+      const { playerPpConsumedForCredits, tradeIncome, creditIncomeByPlayer } =
+        await processCredits(players, sharedConfig, playerTechData);
+
+      // Phase 2: Ship production
+      await processShipProduction(
+        players,
+        sharedConfig,
+        playerTechData,
+        playerPpConsumedForCredits
+      );
+
+      // Phase 3: Ship movement
+      await advanceShipMovement(players, sharedConfig);
+
+      // Phase 4+5: Combat, invasion, orphan cleanup
+      const allPlanets = await PlanetsRepo.getAll();
+      const shipsAfterMovement = await ShipsRepo.getAll();
+
+      // First resolve battles for persistence
+      const { battlesWithRowId, allBattles } = await resolveAndPersistBattles(
+        currentPlayer,
+        players,
+        allPlanets,
+        sharedConfig,
+        playerTechData,
+        shipsAfterMovement
+      );
+
+      // Clear one-turn attack orders for ships that resolved combat (keep transit orders)
+      await ShipsRepo.clearResolvedAttackTargets();
+      await StarsRepo.clearResolvedPdAttackTargets();
+
+      // Phase 6: Diplomacy
+      await processDiplomacy(
+        allBattles,
+        players,
+        allPlanets,
+        shipsAfterMovement,
+        sharedConfig,
+        currentPlayer,
+        tradeIncome,
+        creditIncomeByPlayer,
+        jointResearch.byPartner,
+        meanNextLevelCostByPlayer
+      );
+
+      // Increment turn counter for all players
+      await PlayersRepo.incrementTurnForAll();
+      await PendingTreatyOffersRepo.deleteForTurn(currentTurn);
+
+      return {
+        treatyBreakEvents,
+        playerCompletedTechs,
+        battlesWithRowId,
+        allPlanets,
+        shipsAfterMovement,
+      };
     }
-    meanNextLevelCostByPlayer.set(
-      player.id,
-      computeMeanNextLevelCost(sharedConfig.allTechs, maxLevels)
-    );
-  }
-
-  // Phase 1c: Credits
-  const { playerPpConsumedForCredits, tradeIncome, creditIncomeByPlayer } = await processCredits(
-    players,
-    sharedConfig,
-    playerTechData
   );
-
-  // Phase 2: Ship production
-  await processShipProduction(players, sharedConfig, playerTechData, playerPpConsumedForCredits);
-
-  // Phase 3: Ship movement
-  await advanceShipMovement(players, sharedConfig);
-
-  // Phase 4+5: Combat, invasion, orphan cleanup
-  const allPlanets = await PlanetsRepo.getAll();
-  const shipsAfterMovement = await ShipsRepo.getAll();
-
-  // First resolve battles for persistence
-  const { battlesWithRowId, allBattles } = await resolveAndPersistBattles(
-    currentPlayer,
-    players,
-    allPlanets,
-    sharedConfig,
-    playerTechData,
-    shipsAfterMovement
-  );
-
-  // Clear one-turn attack orders for ships that resolved combat (keep transit orders)
-  await ShipsRepo.clearResolvedAttackTargets();
-  await StarsRepo.clearResolvedPdAttackTargets();
-
-  // Phase 6: Diplomacy
-  await processDiplomacy(
-    allBattles,
-    players,
-    allPlanets,
-    shipsAfterMovement,
-    sharedConfig,
-    currentPlayer,
-    tradeIncome,
-    creditIncomeByPlayer,
-    jointResearch.byPartner,
-    meanNextLevelCostByPlayer
-  );
-
-  // Increment turn counter for all players
-  await PlayersRepo.incrementTurnForAll();
-  await PendingTreatyOffersRepo.deleteForTurn(currentTurn);
 
   return {
     paused: false,
-    playerCompletedTechs,
-    battlesWithRowId,
-    treatyBreakEvents,
-    shipsAfterMovement,
-    allPlanets,
+    ...turnResult,
     players,
   };
 }

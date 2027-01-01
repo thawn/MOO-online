@@ -26,6 +26,8 @@ export interface RepeatSpawnEntry extends ShipBuildQueueItem {
 export interface RepeatChainResult {
   inlineCompletions: ShipDesign[];
   partialSpawn: RepeatSpawnEntry;
+  /** Production points not consumed by this repeat chain, available to later items. */
+  remainingPp: number;
 }
 
 export interface ProductionAdvanceResult {
@@ -151,6 +153,7 @@ export function advanceBuildQueue(
           for (const d of chain.inlineCompletions) {
             completed.push({ design: d, position: item.position });
           }
+          pointsLeft = chain.remainingPp;
           // Insert partial spawn, then repeat marker.
           remaining.push(chain.partialSpawn);
           // The repeat marker (sorted[i+1]) will be pushed on next iteration.
@@ -187,6 +190,7 @@ export function advanceBuildQueue(
           for (const d of chain.inlineCompletions) {
             completed.push({ design: d, position: item.position });
           }
+          pointsLeft = chain.remainingPp;
           remaining.push(chain.partialSpawn);
           // The repeat marker (sorted[i+1]) will be pushed on next iteration.
         } else {
@@ -237,7 +241,7 @@ function processRepeatSpawns(
       design,
       total_cost: 0 as number,
     };
-    return { inlineCompletions, partialSpawn: spawn };
+    return { inlineCompletions, partialSpawn: spawn, remainingPp };
   }
 
   const maxIterations = Math.floor(remainingPp / totalCost) + 2;
@@ -272,7 +276,7 @@ function processRepeatSpawns(
           design,
           total_cost: totalCost,
         };
-        return { inlineCompletions, partialSpawn: spawn };
+        return { inlineCompletions, partialSpawn: spawn, remainingPp };
       }
       inlineCompletions.push(design);
       remainingPp -= totalCost;
@@ -290,7 +294,7 @@ function processRepeatSpawns(
         design,
         total_cost: totalCost,
       };
-      return { inlineCompletions, partialSpawn: spawn };
+      return { inlineCompletions, partialSpawn: spawn, remainingPp: 0 };
     }
   }
 
@@ -308,5 +312,5 @@ function processRepeatSpawns(
     design,
     total_cost: totalCost,
   };
-  return { inlineCompletions, partialSpawn: fallback };
+  return { inlineCompletions, partialSpawn: fallback, remainingPp };
 }
