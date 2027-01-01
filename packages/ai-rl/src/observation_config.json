@@ -21,7 +21,13 @@
     "terran",
     "gaia"
   ],
-  "planetSizes": ["tiny", "small", "medium", "large", "huge"],
+  "planetSizes": [
+    "tiny",
+    "small",
+    "medium",
+    "large",
+    "huge"
+  ],
   "planetSpecials": [
     "none",
     "ultra-poor",
