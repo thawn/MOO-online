@@ -33,6 +33,12 @@ def test_termination_uses_server_game_over():
     assert compute_termination(_state(planets={}, game_over=True)) is True
 
 
+def test_termination_ends_when_controlled_player_is_eliminated():
+    assert compute_termination(_state(planets={}, game_over=False), controlled_player_id=1) is True
+    assert compute_termination(_state(game_over=False), controlled_player_id=1) is False
+    assert compute_termination(_state(planets={}, game_over=True), controlled_player_id=1) is True
+
+
 def test_reward_handles_missing_and_none_values():
     prev = _state(planets={'1': {'population': None, 'pollution': None, 'max_pop': None}})
     curr = _state(planets={'1': {'population': 2, 'pollution': 1, 'max_pop': 10}})
@@ -180,3 +186,39 @@ def test_game_env_reports_non_advancing_turn_explicitly():
     assert truncated is False
     assert reward < 0
     assert 'did not advance' in info['error']
+
+
+def test_apply_and_advance_turn_uses_generated_slider_keys():
+    from unittest.mock import patch as mock_patch
+    from src import game_env
+    from src.config import SLIDER_KEYS
+
+    calls = []
+
+    def fake_post(url, payload, timeout=30):
+        calls.append((url, payload))
+        if url.endswith('/api/store_user_input'):
+            return {'message': 'ok'}
+        return {
+            'turn': 2,
+            'currentPlayer': 1,
+            'players': {'player': {'1': {'gdp': 1}}, 'opponents': {}},
+            'planets': {'owned': {}, 'explored': {}},
+            'ships': {'own': [], 'detected': [], 'spotted': []},
+            'research': {},
+            'config': {},
+        }
+
+    action = {
+        'type': 'setPlanetSliders',
+        'planetId': 1,
+        **{key: 20 for key in SLIDER_KEYS},
+        'focus': SLIDER_KEYS[0],
+    }
+    with mock_patch.object(game_env, '_post_json', side_effect=fake_post):
+        game_env._apply_and_advance_turn('http://test', 1, [action])
+
+    store_call = next(call for call in calls if call[0].endswith('/api/store_user_input'))
+    planet_updates = store_call[1]['planets']['1']
+    for key in SLIDER_KEYS:
+        assert planet_updates[key] == 20

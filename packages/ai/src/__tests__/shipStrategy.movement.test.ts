@@ -549,6 +549,42 @@ describe('getMovementActions — no duplicate colony ship targets', () => {
   });
 });
 
+describe('getMovementActions — non-FTL colony target filtering', () => {
+  it('falls back to a valid same-star target when a cross-star target is more attractive', () => {
+    const state = buildState({
+      stars: [star(1, 0.5, 0.5), star(2, 0.55, 0.55)],
+      exploredStarIds: [1, 2],
+      exploredPlanets: {
+        '10': makePlanet({
+          id: 10,
+          star_id: 2,
+          name: 'Better World',
+          environment: 'terran',
+          owner_id: null,
+          max_pop: 10,
+          population: 0,
+          industry: 0,
+        }),
+        '11': makePlanet({
+          id: 11,
+          star_id: 1,
+          name: 'Local World',
+          environment: 'desert',
+          owner_id: null,
+          max_pop: 5,
+          population: 0,
+          industry: 0,
+        }),
+      },
+      ships: [makeShip(200, colonyBaseDesign)],
+    });
+
+    const actions = getMovementActions(state);
+    const move = actions.find((a) => a.type === 'moveShip' && a.shipId === 200);
+    expect(move).toMatchObject({ type: 'moveShip', destPlanetId: 11 });
+  });
+});
+
 describe('getMovementActions — colony ship at same star as target', () => {
   it('moves colony ship directly to planet when target is at same star', () => {
     const colonyBaseDesign = {

@@ -75,10 +75,17 @@ PLANET_BASE_FEATURE_NAMES: Tuple[str, ...] = (
     "bonus_gdp",
     "bonus_research",
     "bonus_pop_growth",
-    "owned",
 )
+PLANET_TAIL_FEATURE_NAMES: Tuple[str, ...] = ("owned",)
 PLANET_FEAT_BASE = len(PLANET_BASE_FEATURE_NAMES)
-PLANET_FEAT_DIM = PLANET_FEAT_BASE + ENV_DIM + SIZE_DIM + SPECIAL_DIM + FOCUS_DIM
+PLANET_FEAT_DIM = (
+    PLANET_FEAT_BASE
+    + ENV_DIM
+    + SIZE_DIM
+    + SPECIAL_DIM
+    + FOCUS_DIM
+    + len(PLANET_TAIL_FEATURE_NAMES)
+)
 
 REQUIRED_STATE_KEYS = (
     "player",
@@ -148,11 +155,16 @@ def validate_config_ordering(
         if not isinstance(rows, list):
             raise ValueError(f"Observation config {field} rows must be a list")
         actual = [row.get(field) for row in rows]
-        if actual != list(expected):
+        if (
+            len(actual) != len(expected)
+            or any(not isinstance(name, str) for name in actual)
+            or set(actual) != set(expected)
+        ):
             raise ValueError(
-                f"Observation config ordering for {field} does not match generated schema order"
+                f"Observation config {field} rows do not match generated schema order"
             )
-        return actual
+        # Preserve canonical generated order regardless of DB response order.
+        return list(expected)
 
     env_order = names(env_rows, "environment", ENV_ORDER)
     size_order = names(size_rows, "size", SIZE_ORDER)

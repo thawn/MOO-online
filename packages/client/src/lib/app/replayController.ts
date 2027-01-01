@@ -17,9 +17,12 @@ async function loadTurn(index: number, reason: ReplayNavigationReason): Promise<
   if (reason === 'manual' && state.playing) {
     replayStore.pause();
   }
-  replayStore.goTo(index);
   const request = beginGameStateRequest('replay');
-  return loadReplaySnapshot(snapshot, currentPlayerViewId(), request);
+  const loaded = await loadReplaySnapshot(snapshot, currentPlayerViewId(), request);
+  if (loaded) {
+    replayStore.goTo(index);
+  }
+  return loaded;
 }
 
 export function goToReplayTurn(
@@ -43,6 +46,7 @@ export function stepReplay(
 export function toggleReplayPlayback(): Promise<boolean> | void {
   const state = get(replayStore);
   if (state.playing) {
+    invalidateGameStateRequests();
     replayStore.pause();
     return;
   }
@@ -80,4 +84,25 @@ export async function deactivateReplay(currentPlayer: number): Promise<void> {
 
 export function loadReplaySnapshots(snapshots: GameSnapshot[]) {
   replayStore.loadSnapshots(snapshots);
+}
+
+/**
+ * Activate replay and load its first snapshot for the first replay player.
+ * On initial load failure, deactivate replay so the prior live state and live
+ * player identity remain in place.
+ */
+export async function startReplay(
+  snapshots: GameSnapshot[],
+  _livePlayerId: number
+): Promise<boolean> {
+  loadReplaySnapshots(snapshots);
+  try {
+    const loaded = await goToReplayTurn(0, 'manual');
+    if (!loaded) throw new Error('Failed to load replay snapshot');
+    return true;
+  } catch (err) {
+    invalidateGameStateRequests();
+    replayStore.deactivate();
+    throw err;
+  }
 }

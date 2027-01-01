@@ -1,6 +1,6 @@
 <script lang="ts">
   // ── Imports ──────────────────────────────────────────────────────────────────
-  import { onMount, untrack, tick } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { flushSync } from 'svelte';
   import {
     gameState,
@@ -22,36 +22,25 @@
     spottedShips,
     fleets,
     diplomaticStates as diplomaticStatesStore,
-    tradeIncomeByPlanet,
     treatyBreakEvents as treatyBreakEventsStore,
     pendingTreatyOffers as pendingTreatyOffersStore,
     treatyOfferResolution as treatyOfferResolutionStore,
   } from './stores/gameState.js';
-  import { currentPlayerId } from './stores/sessionState.js';
+  import { activePlayerId, currentPlayerId } from './stores/sessionState.js';
   import {
     queueStarUpdate,
     queuePlanetUpdate,
     pendingPlanetUpdates,
   } from './stores/pendingInput.js';
-  import {
-    selectPlanet,
-    getSelectedPlanetForStar,
-    markBattleRead,
-    setLocalBattles,
-  } from './stores/localViewState.js';
+  import { selectPlanet, markBattleRead, setLocalBattles } from './stores/localViewState.js';
   import { replayStore } from './stores/replayState.js';
   import {
     loadGame,
     newGalaxy,
-    endTurn,
     resolveTreatyOffer,
     reloadGameData,
   } from './lib/app/gameController.js';
-  import {
-    loadReplaySnapshots,
-    goToReplayTurn,
-    deactivateReplay,
-  } from './lib/app/replayController.js';
+  import { startReplay, deactivateReplay } from './lib/app/replayController.js';
   import { activeShipMove, clearShipMove } from './stores/shipMoveState.js';
   import GameMap from './lib/GameMap.svelte';
   import DetectedShipWrapper from './lib/DetectedShipWrapper.svelte';
@@ -336,7 +325,7 @@
       ownedStarIds,
       maxRange,
       $detectedShips,
-      $currentPlayerId,
+      $activePlayerId,
       $gameConfig.shipComponents
     );
   });
@@ -359,7 +348,7 @@
   const viewContext = $derived(
     buildGameViewContext({
       game: $gameState,
-      playerId: $currentPlayerId,
+      playerId: $activePlayerId,
       livePlanetSliders,
       pendingPlanetUpdates: $pendingPlanetUpdates,
     })
@@ -378,15 +367,11 @@
   const interceptTargets = $derived(selectInterceptTargets(viewContext, interceptingShipId));
 
   const effectivePlanetAllocations = $derived(viewContext.allocations);
-  const effectivePlanetSliders = $derived(viewContext.effectiveSliders);
-  const governedPlanetIds = $derived(viewContext.governedPlanetIds);
-  const effectiveOwnedPlanets = $derived(viewContext.effectiveOwnedPlanets);
 
   const financeView = $derived(selectFinanceView(viewContext));
   const tradeIncomePerTurn = $derived(financeView.totalTradeIncome);
   const creditsIncomePerTurn = $derived(financeView.creditsIncomePerTurn);
   const emergencyFundingPpByStar = $derived(financeView.emergencyFundingPpByStar);
-  const tradeGoodsIncomePerTurn = $derived(financeView.totalTradeGoodsCredits);
   const effectiveCreditsIncome = $derived(financeView.effectiveCreditsIncome);
 
   const liveResearchBreakdown = $derived(selectResearchView(viewContext));
@@ -576,7 +561,7 @@
     const current = untrack(() => landPodCounts);
     const next: Record<number, number> = {};
     if (selectedStar !== null) {
-      const owned = starPlanets.filter((p) => p.owner_id === $currentPlayerId);
+      const owned = starPlanets.filter((p) => p.owner_id === $activePlayerId);
       for (const p of owned) {
         const existing = current[p.id] ?? 1;
         next[p.id] = Math.min(Math.max(1, existing), max > 0 ? max : 1);
@@ -727,12 +712,8 @@
     try {
       const text = await file.text();
       const snapshots = parseReplayFile(text);
-      // First load the game state, then activate replay
-      const firstPlayerId = snapshots[0]?.players?.[0]?.id ?? 1;
       settingsOpen = false;
-      currentPlayerId.set(firstPlayerId);
-      loadReplaySnapshots(snapshots);
-      await goToReplayTurn(0, 'manual');
+      await startReplay(snapshots, $currentPlayerId);
       navActions.selectHomeworld(session);
     } catch (err) {
       console.error('[replay] ERROR:', err);
@@ -1015,7 +996,7 @@
       winner={$winner}
       victoryType={$victoryType}
       turn={$turn}
-      currentPlayerId={$currentPlayerId}
+      currentPlayerId={$activePlayerId}
       onDismiss={() => (victoryDismissed = true)}
       onNewGalaxy={handleNewGalaxy}
     />
@@ -1070,7 +1051,7 @@
           <div class="map-content" class:content-hidden={!showPlanetList}>
             <PlanetsModal
               planets={[...$ownedPlanets, ...$exploredPlanets]}
-              currentPlayerId={$currentPlayerId}
+              currentPlayerId={$activePlayerId}
               currentPlayerData={$currentPlayerData}
               planetSpecials={$gameConfig.planetSpecials}
               planetEnvironments={$gameConfig.planetEnvironments}
@@ -1123,7 +1104,7 @@
           detectedShips={$detectedShips}
           diplomaticStates={$diplomaticStatesStore}
           fleets={$fleets}
-          currentPlayerId={$currentPlayerId}
+          currentPlayerId={$activePlayerId}
           currentPlayerData={$currentPlayerData}
           opponents={$opponents}
           {movingShipId}
@@ -1339,7 +1320,7 @@
       liveBaseResearchPerTurn={liveResearchBreakdown.base}
       liveJointResearchBonusPerTurn={liveResearchBreakdown.joint}
       researchChance={$currentPlayerData!.research_chance}
-      currentPlayer={$currentPlayerId!}
+      currentPlayer={$activePlayerId!}
       onClose={() => (researchOpen = false)}
       onOpenTechTree={(cat: TechCategory) => {
         techTreeCategory = cat;
@@ -1351,7 +1332,7 @@
   {#if techTreeCategory && researchOpen && $currentPlayerData}
     <TechTreeModal
       research={$researchState}
-      currentPlayer={$currentPlayerId!}
+      currentPlayer={$activePlayerId!}
       category={techTreeCategory}
       onClose={() => (techTreeCategory = null)}
     />
@@ -1368,7 +1349,7 @@
       shipDesigns={$gameConfig.shipDesigns}
       researchedTechIds={$researchState.researchedTechIds}
       researchedTechNames={$researchState.researchedTechNames}
-      currentPlayer={$currentPlayerId!}
+      currentPlayer={$activePlayerId!}
       onClose={() => (shipsListOpen = false)}
       onselectstar={(starId) => {
         navActions.handleSelectStar(session, starId);

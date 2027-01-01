@@ -9,6 +9,7 @@ import { GameConfigRepo } from '../db/repositories/GameConfigRepo.js';
 import { buildGameStateResponse } from './gameState.js';
 import { resetRuntimeBeforeSeed, setStartingResearchLevels, spawnShip } from './galaxySetup.js';
 import { grantTechsToPlayers } from './techEffects.js';
+import { clearStaleStarAttackOrders } from './treatyAttackCancellation.js';
 import { TECH_CATEGORIES } from '@mooo/shared';
 import type { TechCategory } from '@mooo/shared';
 import type { GameStateResponse } from '@mooo/shared';
@@ -428,10 +429,14 @@ export async function seedTestGalaxy(body: Record<string, unknown>): Promise<Gam
   // Remove planets and ships for eliminated players so the victory condition triggers.
   if (eliminatePlayers && Array.isArray(eliminatePlayers)) {
     for (const pid of eliminatePlayers) {
+      const ownedStars = await StarsRepo.getByPlanetOwner(pid);
       await pool.execute(
         'UPDATE planets SET owner_id = NULL, population = 0, industry = 0, troops = 0 WHERE owner_id = ?',
         [pid]
       );
+      for (const star of ownedStars) {
+        await clearStaleStarAttackOrders(star.id, pid);
+      }
       await pool.execute('DELETE FROM ships WHERE owner_id = ?', [pid]);
     }
   }

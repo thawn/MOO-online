@@ -19,6 +19,7 @@ import {
   beginGameStateRequest,
   commitGameState,
   invalidateGameStateRequests,
+  isGameStateRequestCurrent,
 } from '../../stores/gameState.js';
 import {
   clearPendingInput,
@@ -34,10 +35,13 @@ let taskQueue: Promise<unknown> = Promise.resolve();
 
 function commitLiveState(
   request: ReturnType<typeof beginGameStateRequest>,
-  data: GameStateResponse
+  data: GameStateResponse,
+  playerId: number
 ): boolean {
   if (get(replayStore).active) return false;
-  return commitGameState(request, data);
+  if (!commitGameState(request, data)) return false;
+  syncPendingInputContext(data, playerId);
+  return true;
 }
 
 function enqueueGameTask<T>(task: () => Promise<T>): Promise<T> {
@@ -49,16 +53,20 @@ function enqueueGameTask<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-async function fetchLiveGame(currentPlayer: number, commit = true): Promise<GameStateResponse> {
+async function fetchLiveGame(
+  currentPlayer: number,
+  commit = true
+): Promise<GameStateResponse | null> {
+  if (get(replayStore).active) return null;
   const request = beginGameStateRequest('live');
   const data = await api.getPlayerGameData(currentPlayer);
-  syncPendingInputContext(data, currentPlayer);
-  if (commit) commitLiveState(request, data);
+  if (commit) commitLiveState(request, data, currentPlayer);
   return data;
 }
 
 export function loadGame(currentPlayer: number): Promise<void> {
   return enqueueGameTask(async () => {
+    if (get(replayStore).active) return;
     await fetchLiveGame(currentPlayer);
   });
 }
@@ -78,6 +86,7 @@ export function newGalaxy(
   mode?: string
 ): Promise<void> {
   return enqueueGameTask(async () => {
+    if (get(replayStore).active) return;
     clearPendingInput();
     clearSelectedPlanets();
     const request = beginGameStateRequest('live');
@@ -93,17 +102,21 @@ export function newGalaxy(
     );
     resetGovernorTutorialSeen();
     const playerId = Number(Object.keys(data.players.player)[0]);
-    if (!Number.isNaN(playerId)) {
+    const committed = commitLiveState(
+      request,
+      data,
+      Number.isNaN(playerId) ? currentPlayer : playerId
+    );
+    if (committed && !Number.isNaN(playerId)) {
       currentPlayerId.set(playerId);
       persistPlayerId(playerId);
-      syncPendingInputContext(data, playerId);
     }
-    commitLiveState(request, data);
   });
 }
 
 export function endTurn(currentPlayer: number): Promise<void> {
   return enqueueGameTask(async () => {
+    if (get(replayStore).active) return;
     let pending = getPendingInput();
     if (hasPendingInput(pending)) {
       const current = await api.getPlayerGameData(currentPlayer);
@@ -118,8 +131,7 @@ export function endTurn(currentPlayer: number): Promise<void> {
     }
     const request = beginGameStateRequest('live');
     const data = await api.nextTurn(currentPlayer);
-    syncPendingInputContext(data, currentPlayer);
-    commitLiveState(request, data);
+    commitLiveState(request, data, currentPlayer);
   });
 }
 
@@ -138,14 +150,14 @@ export function resolveTreatyOffer(
   counter?: CounterTreatyOffer
 ): Promise<void> {
   return enqueueGameTask(async () => {
+    if (get(replayStore).active) return;
     const request: ResolveTreatyOfferRequest =
       action === 'counter'
         ? { currentPlayer, offerId, action: 'counter', counter: counter ?? defaultCounter() }
         : { currentPlayer, offerId, action };
     const stateRequest = beginGameStateRequest('live');
     const data = await api.resolveTreatyOffer(request);
-    syncPendingInputContext(data, currentPlayer);
-    commitLiveState(stateRequest, data);
+    commitLiveState(stateRequest, data, currentPlayer);
   });
 }
 
@@ -154,16 +166,22 @@ export function loadReplaySnapshot(
   playerId: number,
   request = beginGameStateRequest('replay')
 ): Promise<boolean> {
-  return (async () => {
+  return enqueueGameTask(async () => {
+    if (!isGameStateRequestCurrent(request)) return false;
     if (!isValidGameSnapshot(snapshot)) {
       throw new Error('Invalid replay snapshot');
     }
     clearPendingInput();
     await api.importGame(snapshot);
+    if (!isGameStateRequestCurrent(request)) return false;
     const data = await api.getPlayerGameData(playerId);
-    syncPendingInputContext(data, playerId);
-    return commitGameState(request, data);
-  })();
+    if (!isGameStateRequestCurrent(request)) return false;
+    const committed = commitGameState(request, data);
+    if (committed) {
+      syncPendingInputContext(data, playerId);
+    }
+    return committed;
+  });
 }
 
 export function deactivateReplayAndLoad(currentPlayer: number): Promise<void> {

@@ -11,10 +11,11 @@ import { AiDiplomaticIntentsRepo } from '../../db/repositories/AiDiplomaticInten
 import { AiAttackCampaignsRepo } from '../../db/repositories/AiAttackCampaignsRepo.js';
 import { totalSweetenerCapacity } from '../treatyNegotiation.js';
 import {
-  calculateResearchOutput,
+  computeEmpireResearchBreakdown,
   computeTechBonuses,
   computeTotalCreditGeneration,
   computeTradeIncome,
+  computeJointResearchBonuses,
   computeVisibleShips,
   stateFromStanding,
   parseAttackTargets,
@@ -24,9 +25,13 @@ import type { Player, Planet, Ship, BattleReport } from '@mooo/shared';
 import type { AiGameState, AiOpponent } from '@mooo/ai';
 import type { SharedConfig, PlayerTechData } from './types.js';
 import { enrichShips } from '../shipView.js';
-import { projectOwnedPlanets, withPlanetStats } from '../planetProjection.js';
-import { recordExplorationForPlayer } from '../exploration.js';
-import { buildTradePairs } from '../agreementInputs.js';
+import {
+  projectOwnedPlanets,
+  projectPlanetsForPlayers,
+  withPlanetStats,
+} from '../planetProjection.js';
+import { recordExplorationForPlayer, visibleStarIdsForPlayer } from '../exploration.js';
+import { buildJointResearchPairs, buildTradePairs } from '../agreementInputs.js';
 
 export async function buildAiGameState(
   aiPlayer: Player,
@@ -34,7 +39,8 @@ export async function buildAiGameState(
   playerTechData: Map<number, PlayerTechData>,
   prevBattlesByOwnerId: Map<number, BattleReport[]>,
   allPlanets: Planet[],
-  allPlayers: Player[]
+  allPlayers: Player[],
+  options: { persistExploration?: boolean } = {}
 ): Promise<AiGameState> {
   const techBonusesMap = playerTechData.get(aiPlayer.id);
   const techBonuses = techBonusesMap
@@ -55,12 +61,19 @@ export async function buildAiGameState(
   const aiShips = await ShipsRepo.getByOwner(aiPlayer.id);
   const allShips = await ShipsRepo.getAll();
 
-  await recordExplorationForPlayer(aiPlayer.id, {
-    planets: allPlanets,
-    ships: allShips,
-  });
-
-  const exploredStarIds = await ExploredStarsRepo.getByPlayer(aiPlayer.id);
+  const visibleStarIds = visibleStarIdsForPlayer(aiPlayer.id, allPlanets, allShips);
+  const persistedExploredStarIds =
+    options.persistExploration === false
+      ? await ExploredStarsRepo.getByPlayer(aiPlayer.id)
+      : (await recordExplorationForPlayer(aiPlayer.id, {
+          planets: allPlanets,
+          ships: allShips,
+        }),
+        await ExploredStarsRepo.getByPlayer(aiPlayer.id));
+  const exploredStarIds =
+    options.persistExploration === false
+      ? [...new Set([...persistedExploredStarIds, ...visibleStarIds])]
+      : persistedExploredStarIds;
 
   const aiPlanetsMap = withPlanetStats(
     aiPlanets,
@@ -96,15 +109,34 @@ export async function buildAiGameState(
   const aiAllocation = await PlayerResearchAllocationRepo.getPlayerAllocation(aiPlayer.id);
   const aiPlayerTechs = playerTechData.get(aiPlayer.id)?.techIds ?? aiPlayerTechsArr;
 
-  let aiResearchPerTurn = 0;
-  for (const p of aiPlanets) {
-    aiResearchPerTurn += calculateResearchOutput(
-      p,
-      aiPlayer,
-      sharedConfig.planetSpecials,
-      techBonuses
-    );
-  }
+  const aiTreaties = await TreatiesRepo.getPlayerTreaties(aiPlayer.id);
+  const techBonusesByPlayer = new Map(
+    allPlayers.map((player) => [player.id, playerTechData.get(player.id)?.techBonuses ?? {}])
+  );
+  const playersById = new Map(allPlayers.map((player) => [player.id, player]));
+  const projectedAllPlanets = projectPlanetsForPlayers(
+    allPlanets,
+    playersById,
+    techBonusesByPlayer,
+    sharedConfig,
+    sharedConfig.starsById
+  );
+  const jointPairs = buildJointResearchPairs(aiPlayer.id, aiTreaties);
+  const jointResearch = computeJointResearchBonuses(
+    projectedAllPlanets,
+    allPlayers,
+    sharedConfig.stars,
+    jointPairs,
+    sharedConfig.planetSpecials,
+    techBonusesByPlayer
+  );
+  const aiResearchPerTurn = computeEmpireResearchBreakdown(
+    aiPlanets,
+    aiPlayer,
+    sharedConfig.planetSpecials,
+    techBonuses,
+    jointResearch.factorByPlanet.get(aiPlayer.id)
+  ).total;
 
   const {
     maxLevels: aiMaxLevels,
@@ -129,11 +161,7 @@ export async function buildAiGameState(
     sharedConfig.planetSpecials,
     techBonuses
   );
-  const aiTreaties = await TreatiesRepo.getPlayerTreaties(aiPlayer.id);
   const tradePairs = buildTradePairs(aiPlayer.id, aiTreaties);
-  const techBonusesByPlayer = new Map(
-    allPlayers.map((player) => [player.id, playerTechData.get(player.id)?.techBonuses ?? {}])
-  );
   const aiTradeIncome = computeTradeIncome(
     allPlanets,
     allPlayers,
@@ -197,6 +225,7 @@ export async function buildAiGameState(
   return {
     turn: aiPlayer.turn,
     player: aiPlayer,
+    techBonuses,
     opponents,
     stars: sharedConfig.stars,
     planets: aiPlanetsMap,

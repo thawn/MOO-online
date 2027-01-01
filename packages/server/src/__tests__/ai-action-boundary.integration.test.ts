@@ -3,12 +3,16 @@ import {
   applyAiAction,
   FleetsRepo,
   PlanetsRepo,
+  PlayersRepo,
   ShipDesignsRepo,
   ShipsRepo,
   seedCloseStars,
   seedMinimalGame,
 } from './integrationFixtures.js';
 import { AiAttackCampaignsRepo } from '../db/repositories/AiAttackCampaignsRepo.js';
+import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
+import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
+import { getTestPool } from './testDb.js';
 
 describe('AI action boundary', () => {
   it('persists slider focus through setPlanetSliders', async () => {
@@ -118,5 +122,70 @@ describe('AI action boundary', () => {
     if (result && !result.ok) expect(result.status).toBe(400);
     const campaign = await AiAttackCampaignsRepo.get(1, 2);
     expect(campaign).toBeNull();
+  });
+
+  it('rolls back treaty and sweetener writes when an AI sweetener fails', async () => {
+    await seedMinimalGame();
+    // Recipient standing 8 vs non-aggression threshold 10 → bundle needs a credit sweetener.
+    await DiplomaticStatesRepo.modifyStanding(2, 1, 8);
+    const credits1Before = (await PlayersRepo.getById(1))!.credits;
+    const credits2Before = (await PlayersRepo.getById(2))!.credits;
+
+    await getTestPool().execute(`
+      CREATE TRIGGER fail_sweetener_recipient_credits
+      BEFORE UPDATE OF credits ON players
+      WHEN NEW.id = 2
+      BEGIN
+        SELECT RAISE(ABORT, 'injected sweetener failure');
+      END;
+    `);
+
+    const result = await applyAiAction(1, {
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'non_aggression',
+    });
+
+    expect(result).toBeNull();
+    expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toBeNull();
+    expect((await PlayersRepo.getById(1))!.credits).toBeCloseTo(credits1Before);
+    expect((await PlayersRepo.getById(2))!.credits).toBeCloseTo(credits2Before);
+  });
+});
+
+describe('AI war declaration atomicity', () => {
+  it('rolls back the war treaty and standing if campaign recording fails', async () => {
+    await seedMinimalGame();
+    const targetPlanet = (await PlanetsRepo.getAll()).find((planet) => planet.owner_id === 2)!;
+    const standingBefore = await DiplomaticStatesRepo.getStanding(1, 2);
+    const standingBeforeOpp = await DiplomaticStatesRepo.getStanding(2, 1);
+
+    await getTestPool().execute(`
+      CREATE TRIGGER fail_attack_campaign_insert
+      BEFORE INSERT ON ai_attack_campaigns
+      BEGIN
+        SELECT RAISE(ABORT, 'injected campaign failure');
+      END;
+    `);
+
+    const result = await applyAiAction(1, {
+      type: 'offerTreaty',
+      opponentId: 2,
+      treatyType: 'war',
+      attackTargets: [
+        {
+          planetId: targetPlanet.id,
+          starId: targetPlanet.star_id,
+          origin: 'initial',
+          addedTurn: 1,
+        },
+      ],
+    });
+
+    expect(result).toBeNull();
+    expect(await TreatiesRepo.getPlayerTreaty(1, 2)).toBeNull();
+    expect(await DiplomaticStatesRepo.getStanding(1, 2)).toBe(standingBefore);
+    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(standingBeforeOpp);
+    expect(await AiAttackCampaignsRepo.get(1, 2)).toBeNull();
   });
 });

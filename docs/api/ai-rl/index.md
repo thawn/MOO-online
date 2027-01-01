@@ -53,9 +53,19 @@ Transformer encoder with planet-level attention:
 
 `observation_config.json` is generated from shared schema data and is the
 single source of truth for slider keys and environment/size/special ordering.
+Config rows returned by the server are mapped by name into this canonical
+ordering, so a reordered database response produces the same encoding; missing
+or unknown names fail with a deterministic validation error.
 The environment and RL server share the same decoding path; training stores
 sampled indices and old log-probabilities, while inference uses argmax indices
 through that same decoder.
+
+## Training episodes
+
+Training terminates when the server reports `gameOver` or when the controlled
+player has been eliminated (no owned planets remaining), even if other players
+continue the multi-player game. Truncation still ends an ongoing episode after
+the configured turn limit.
 
 ## Usage
 

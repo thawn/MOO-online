@@ -46,7 +46,11 @@ import type {
   Star,
 } from '@mooo/shared';
 import { loadConfigSnapshot } from './configSnapshot.js';
-import { projectOwnedPlanets, withPlanetStats } from './planetProjection.js';
+import {
+  projectOwnedPlanets,
+  projectPlanetsForPlayers,
+  withPlanetStats,
+} from './planetProjection.js';
 import { buildJointResearchPairs, buildTradePairs } from './agreementInputs.js';
 import { enrichShips } from './shipView.js';
 import { loadTreatyMap } from './treaties.js';
@@ -260,6 +264,15 @@ async function loadGameStateBase(currentPlayerId: number): Promise<GameStateBase
         );
       })
   );
+  const storedAllPlanets = [...storedOwnedPlanets, ...allNonOwnedPlanets];
+  const agreementPlayersById = new Map(agreementPlayers.map((player) => [player.id, player]));
+  const researchPlanets = projectPlanetsForPlayers(
+    storedAllPlanets,
+    agreementPlayersById,
+    agreementTechBonuses,
+    config,
+    starsById
+  );
   const tradeIncome = computeTradeIncome(
     allPlanets,
     agreementPlayers,
@@ -270,7 +283,7 @@ async function loadGameStateBase(currentPlayerId: number): Promise<GameStateBase
   );
   const tradeIncomeByPlanet = Object.fromEntries(tradeIncome.byPlanet.get(currentPlayerId) ?? []);
   const jointResearch = computeJointResearchBonuses(
-    allPlanets,
+    researchPlanets,
     agreementPlayers,
     stars,
     jointPairs,
@@ -355,42 +368,49 @@ export async function buildResearchStateForPlayer(
   let jointResearchBonusPerTurn = base?.jointResearchBonusPerTurn;
   let jointResearchFactorsByPlanet = base?.jointResearchFactorsByPlanet;
   if (baseResearchPerTurn === undefined || jointResearchBonusPerTurn === undefined) {
-    const [storedOwnedPlanets, config, stars, playerTreaties, allPlanets] = await Promise.all([
-      PlanetsRepo.getByOwner(currentPlayerId),
+    const [config, stars, playerTreaties, storedAllPlanets, allPlayers] = await Promise.all([
       loadConfigSnapshot(),
       StarsRepo.getAll(),
       TreatiesRepo.getPlayerTreaties(currentPlayerId),
       PlanetsRepo.getAll(),
+      PlayersRepo.getAll(),
     ]);
     const techBonuses = computeTechBonuses(
       allTechsResolved.filter((t) => researchedTechIds.includes(t.id))
     );
     const starsById = new Map(stars.map((star) => [star.id, star]));
-    const effectivePlanets = projectOwnedPlanets(
-      storedOwnedPlanets,
-      currentPlayer,
-      config,
-      techBonuses,
-      starsById
-    );
-    baseResearchPerTurn = computeEmpireResearchBreakdown(
-      effectivePlanets,
-      currentPlayer,
-      config.planetSpecials,
-      techBonuses
-    ).base;
-    const jointPairs = buildJointResearchPairs(currentPlayerId, playerTreaties);
-    const allPlayers = await PlayersRepo.getAll();
     const bonusesByPlayer = new Map<number, Record<string, number>>();
     for (const player of allPlayers) {
+      if (player.id === currentPlayerId) {
+        bonusesByPlayer.set(player.id, techBonuses);
+        continue;
+      }
       const techIds = await PlayerTechsRepo.getPlayerTechs(player.id);
       bonusesByPlayer.set(
         player.id,
         computeTechBonuses(allTechsResolved.filter((tech) => techIds.includes(tech.id)))
       );
     }
+    const playersById = new Map(allPlayers.map((player) => [player.id, player]));
+    const effectiveAllPlanets = projectPlanetsForPlayers(
+      storedAllPlanets,
+      playersById,
+      bonusesByPlayer,
+      config,
+      starsById
+    );
+    const effectiveOwnedPlanets = effectiveAllPlanets.filter(
+      (planet) => planet.owner_id === currentPlayerId
+    );
+    baseResearchPerTurn = computeEmpireResearchBreakdown(
+      effectiveOwnedPlanets,
+      currentPlayer,
+      config.planetSpecials,
+      techBonuses
+    ).base;
+    const jointPairs = buildJointResearchPairs(currentPlayerId, playerTreaties);
     const joint = computeJointResearchBonuses(
-      allPlanets,
+      effectiveAllPlanets,
       allPlayers,
       stars,
       jointPairs,

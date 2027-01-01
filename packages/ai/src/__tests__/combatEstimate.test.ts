@@ -456,6 +456,43 @@ describe('assessInvasionFeasibility', () => {
     expect(assessInvasionFeasibility(makeState(1), 1).viable).toBe(false);
   });
 
+  it('applies the AI own troop_attack tech bonus exactly once', () => {
+    const makeState = (troopAttackTech: number) =>
+      buildState({
+        techBonuses: { troop_attack: troopAttackTech },
+        planets: {
+          '1': planetWithProps({
+            owner_id: 99,
+            population: 5,
+            max_pop: 10,
+            industry: 0,
+            troops: 5,
+          }),
+        },
+        ships: [
+          armedAiShip('star', 1),
+          makeShip('star', 1, {
+            owner_id: 2,
+            design: { components: ['weapon_laser', 'troop_pod', 'troop_pod'] },
+          }),
+        ],
+        opponents: {
+          '99': makeOpponent({ troop_regeneration: 0 }),
+        },
+        shipComponents: [
+          { id: 1, name: 'weapon_laser', effects: { attack: 3 } },
+          { id: 5, name: 'troop_pod', effects: { troops: 2 } },
+        ] as any,
+      });
+
+    expect(assessInvasionFeasibility(makeState(1), 1).viable).toBe(false);
+    const boosted = assessInvasionFeasibility(makeState(2), 1);
+    expect(boosted.viable).toBe(true);
+    // Double-applying the multiplier would give 4x attack and different survivors.
+    const doubled = assessInvasionFeasibility(makeState(4), 1);
+    expect(boosted.attackerSurvivors).not.toBeCloseTo(doubled.attackerSurvivors);
+  });
+
   it('applies defender troop_attack tech bonuses', () => {
     const makeState = (troopAttackTech: number) =>
       buildState({

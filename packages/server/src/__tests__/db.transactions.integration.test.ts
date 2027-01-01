@@ -71,4 +71,70 @@ describe('SQLite transactions', () => {
 
     expect(await techIds()).toEqual([4]);
   });
+
+  it('commits nested transaction writes with the outer transaction', async () => {
+    await withTransaction(getTestPool(), async () => {
+      await getTestPool().execute(
+        'INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)',
+        [1, 1]
+      );
+      await withTransaction(getTestPool(), async () => {
+        await getTestPool().execute(
+          'INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)',
+          [1, 2]
+        );
+      });
+    });
+
+    expect(await techIds()).toEqual([1, 2]);
+  });
+
+  it('rolls back only nested writes when a nested transaction throws', async () => {
+    await withTransaction(getTestPool(), async () => {
+      await getTestPool().execute(
+        'INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)',
+        [1, 1]
+      );
+      await expect(
+        withTransaction(getTestPool(), async () => {
+          await getTestPool().execute(
+            'INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)',
+            [1, 2]
+          );
+          throw new Error('nested boom');
+        })
+      ).rejects.toThrow('nested boom');
+      await getTestPool().execute(
+        'INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)',
+        [1, 3]
+      );
+    });
+
+    expect(await techIds()).toEqual([1, 3]);
+  });
+
+  it('rolls back nested writes and returns the marker for rollbackTransaction', async () => {
+    const result = await withTransaction(getTestPool(), async () => {
+      await getTestPool().execute(
+        'INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)',
+        [1, 1]
+      );
+      const inner = await withTransaction(getTestPool(), async () => {
+        await getTestPool().execute(
+          'INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)',
+          [1, 2]
+        );
+        return rollbackTransaction({ ok: false as const, message: 'inner abort' });
+      });
+      expect(inner).toEqual({ ok: false, message: 'inner abort' });
+      await getTestPool().execute(
+        'INSERT INTO player_techs (player_id, tech_id) VALUES (?, ?)',
+        [1, 3]
+      );
+      return 'outer ok';
+    });
+
+    expect(result).toBe('outer ok');
+    expect(await techIds()).toEqual([1, 3]);
+  });
 });

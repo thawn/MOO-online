@@ -105,7 +105,10 @@ export function assessInvasionFeasibility(
 
   if (defenderOwnerId === state.player.id) {
     defenderPlayer = state.player;
-    defenderTroopAttack = state.player.troop_attack;
+    defenderTechBonuses = state.techBonuses;
+    defenderTroopAttack =
+      (state.player.troop_attack ?? DEFAULT_TROOP_ATTACK) *
+      (state.techBonuses?.['troop_attack'] ?? 1);
   } else {
     const defender = state.opponents[String(defenderOwnerId)];
     if (defender) {
@@ -131,9 +134,12 @@ export function assessInvasionFeasibility(
     planetDefense = projected.defense;
   }
 
+  const attackerTroopAttack =
+    (state.player.troop_attack ?? DEFAULT_TROOP_ATTACK) *
+    (state.techBonuses?.['troop_attack'] ?? 1);
   const estimate = estimateInvasionFeasibility(
     aiTroopsAtStar,
-    state.player.troop_attack,
+    attackerTroopAttack,
     effectiveTroops,
     defenderTroopAttack,
     planetDefense

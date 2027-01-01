@@ -16,7 +16,17 @@ export interface PoolWithTransactions {
   getConnection(): Promise<TransactionConnection>;
 }
 
-const transactionContext = new AsyncLocalStorage<TransactionConnection>();
+interface TransactionState {
+  connection: TransactionConnection;
+}
+
+const transactionContext = new AsyncLocalStorage<TransactionState>();
+let savepointCounter = 0;
+
+function nextSavepointName(): string {
+  savepointCounter += 1;
+  return `mooo_sp_${savepointCounter}`;
+}
 
 export class TransactionRollback<T = unknown> {
   constructor(public readonly value: T) {}
@@ -28,7 +38,7 @@ export function rollbackTransaction<T>(value: T): never {
 }
 
 export function getActiveTransactionConnection(): TransactionConnection | undefined {
-  return transactionContext.getStore();
+  return transactionContext.getStore()?.connection;
 }
 
 export async function withTransaction<T>(
@@ -37,13 +47,14 @@ export async function withTransaction<T>(
 ): Promise<T> {
   const active = getActiveTransactionConnection();
   if (active) {
-    return fn(active);
+    return withSavepoint(active, fn);
   }
 
   const conn = await pool.getConnection();
+  const state: TransactionState = { connection: conn };
   try {
     await conn.beginTransaction();
-    const result = await transactionContext.run(conn, () => fn(conn));
+    const result = await transactionContext.run(state, () => fn(conn));
     await conn.commit();
     return result;
   } catch (err) {
@@ -54,5 +65,26 @@ export async function withTransaction<T>(
     throw err;
   } finally {
     conn.release();
+  }
+}
+
+async function withSavepoint<T>(
+  conn: TransactionConnection,
+  fn: (conn: TransactionConnection) => Promise<T>
+): Promise<T> {
+  const savepoint = nextSavepointName();
+  await conn.execute(`SAVEPOINT ${savepoint}`);
+  const state: TransactionState = { connection: conn };
+  try {
+    const result = await transactionContext.run(state, () => fn(conn));
+    await conn.execute(`RELEASE SAVEPOINT ${savepoint}`);
+    return result;
+  } catch (err) {
+    await conn.execute(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+    await conn.execute(`RELEASE SAVEPOINT ${savepoint}`);
+    if (err instanceof TransactionRollback) {
+      return err.value as T;
+    }
+    throw err;
   }
 }

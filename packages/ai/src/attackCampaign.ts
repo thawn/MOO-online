@@ -167,6 +167,12 @@ function defenderAttackValue(defender: AiOpponent | undefined): number {
   );
 }
 
+function attackerAttackValue(state: AiGameState): number {
+  return (
+    (state.player.troop_attack ?? DEFAULT_TROOP_ATTACK) * (state.techBonuses?.['troop_attack'] ?? 1)
+  );
+}
+
 function evaluateDiplomaticDefender(
   planet: PlanetWithStats,
   ownerId: number,
@@ -211,7 +217,7 @@ export function estimatePlanetGroundRequirement(
 ): PlanetGroundRequirement | null {
   const defender = evaluateDiplomaticDefender(planet, ownerId, state);
   const ground = estimateMinimumInvasionTroops(
-    state.player.troop_attack ?? DEFAULT_TROOP_ATTACK,
+    attackerAttackValue(state),
     defender.troops,
     defender.troopAttack,
     defender.defense
@@ -291,7 +297,7 @@ function evaluateAttackCampaignUncached(
     for (const planet of system.planets) {
       const defender = evaluateDiplomaticDefender(planet, opponentId, state);
       const ground = estimateMinimumInvasionTroops(
-        state.player.troop_attack ?? DEFAULT_TROOP_ATTACK,
+        attackerAttackValue(state),
         defender.troops,
         defender.troopAttack,
         defender.defense

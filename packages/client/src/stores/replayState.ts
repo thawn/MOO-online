@@ -26,11 +26,12 @@ export const replayStore = {
   ...replayState,
   loadSnapshots(snapshots: GameSnapshot[]) {
     const validated = validateReplayFile(snapshots);
+    const firstPlayer = validated[0]?.players?.[0] as { id?: number } | undefined;
     replayState.set({
       snapshots: validated,
       currentTurnIndex: 0,
       active: true,
-      viewPlayerId: 1,
+      viewPlayerId: typeof firstPlayer?.id === 'number' ? firstPlayer.id : 1,
       speed: 2,
       playing: false,
       userPaused: false,

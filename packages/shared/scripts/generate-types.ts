@@ -4,7 +4,8 @@
  * Uses @rmp135/sql-ts (node API) to introspect a temporary in-memory SQLite
  * database seeded from schema.sql, then writes TypeScript interfaces.
  *
- * Run via: tsx scripts/generate-types.ts
+ * Run via: tsx scripts/generate-types.ts --schema ../server/db/schema.sql
+ *         (or set MOOO_SCHEMA_PATH)
  */
 
 import { writeFileSync, unlinkSync } from 'fs';

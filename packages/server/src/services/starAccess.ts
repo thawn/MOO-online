@@ -14,7 +14,6 @@ export async function playerHasStarPresence(playerId: number, starId: number): P
     PlanetsRepo.getByStarId(starId),
     ShipsRepo.getByOwner(playerId),
   ]);
-  if (planets.length === 0) return false;
   if (planets.some((p) => p.owner_id === playerId)) return true;
   const planetIds = new Set(planets.map((p) => p.id));
   return ships.some(

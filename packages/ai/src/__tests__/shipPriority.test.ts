@@ -13,6 +13,7 @@ import {
 } from '../shipStrategy.js';
 import type { AiGameState } from '../types.js';
 import type { PlanetWithStats } from '@mooo/shared';
+import { DEFAULT_AI_CONFIG } from '../config.js';
 
 const BASE_PLAYER = makePlayer();
 
@@ -938,5 +939,180 @@ describe('getBuildActions — homeworld colonist transport queue cap precedence'
     const transportBuilds = actions.filter((a) => a.designId === colonistTransportDesign.id);
     expect(transportBuilds.length).toBe(1);
     expect(transportBuilds[0].starId).toBe(2);
+  });
+});
+
+function expansionCompleteState(overrides: Partial<AiGameState> = {}): AiGameState {
+  const base = buildState();
+  return buildState({
+    research: {
+      ...base.research,
+      maxLevels: { ...base.research.maxLevels, propulsion: 5 },
+    },
+    ...overrides,
+  });
+}
+
+function colonyPodTransitShip(
+  id: number,
+  design: typeof colonistTransportDesign | typeof interstellarColonistDesign,
+  destStarId: number
+) {
+  return makeFixtureShip({
+    id,
+    owner_id: 1,
+    name: design.name,
+    design_id: design.id,
+    location_type: 'transit',
+    location_id: 1,
+    dest_star_id: destStarId,
+    transit_progress: 0.5,
+    origin_x: 0.5,
+    origin_y: 0.5,
+    hp: 30,
+    max_hp: 30,
+    design,
+  }) as AiGameState['ships'][number];
+}
+
+describe('getBuildActions — low-pop homeworld colony pods', () => {
+  it('counts an inbound colony pod only when it is headed to the homeworld', () => {
+    const lowPopPlanet = makePlanet({
+      id: 1,
+      star_id: 1,
+      name: 'Earth',
+      owner_id: 1,
+      population: 0.5,
+      max_pop: 9.6,
+    });
+    const designs = [colonistTransportDesign, interstellarColonistDesign];
+
+    const inboundHome = expansionCompleteState({
+      planets: { '1': lowPopPlanet },
+      shipDesigns: designs,
+      ships: [colonyPodTransitShip(10, interstellarColonistDesign, 1)],
+    });
+    const homeActions = getBuildActions(inboundHome).filter(
+      (a) => a.type === 'buildShip' && designs.some((d) => d.id === a.designId)
+    );
+    expect(homeActions).toHaveLength(0);
+
+    const inboundElsewhere = expansionCompleteState({
+      planets: { '1': lowPopPlanet },
+      shipDesigns: designs,
+      ships: [colonyPodTransitShip(10, interstellarColonistDesign, 2)],
+    });
+    const otherActions = getBuildActions(inboundElsewhere).filter(
+      (a) => a.type === 'buildShip' && designs.some((d) => d.id === a.designId)
+    );
+    expect(otherActions).toHaveLength(1);
+  });
+
+  it('counts queued colony pods across all colony-pod designs', () => {
+    const lowPopPlanet = makePlanet({
+      id: 1,
+      star_id: 1,
+      name: 'Earth',
+      owner_id: 1,
+      population: 0.5,
+      max_pop: 9.6,
+    });
+    const state = expansionCompleteState({
+      planets: { '1': lowPopPlanet },
+      shipDesigns: [colonistTransportDesign, interstellarColonistDesign],
+      shipBuildQueues: {
+        '1': [
+          {
+            id: 1,
+            planet_id: 1,
+            design_id: interstellarColonistDesign.id,
+            production_points_invested: 0,
+            position: 1,
+            is_trade_goods: 0,
+            is_repeat: 0,
+            credits_allocated: 0,
+          } as never,
+        ],
+      },
+    });
+    const actions = getBuildActions(state).filter(
+      (a) =>
+        a.type === 'buildShip' &&
+        (a.designId === colonistTransportDesign.id || a.designId === interstellarColonistDesign.id)
+    );
+    expect(actions).toHaveLength(0);
+  });
+});
+
+describe('getBuildActions — expansion build order', () => {
+  it('queues attractive colony bases, then scouts, then colony ships before military', () => {
+    const state = buildState({
+      player: { ...BASE_PLAYER, max_ship_range: 0.5 },
+      stars: [
+        {
+          id: 1,
+          type: 'yellow',
+          name: 'Sol',
+          x: 0.5,
+          y: 0.5,
+          system_focus: null,
+          deployment_target_star_id: null,
+          defend_only_owners: '',
+        },
+        {
+          id: 2,
+          type: 'blue',
+          name: 'Near',
+          x: 0.55,
+          y: 0.55,
+          system_focus: null,
+          deployment_target_star_id: null,
+          defend_only_owners: '',
+        },
+        {
+          id: 3,
+          type: 'blue',
+          name: 'Far',
+          x: 0.6,
+          y: 0.6,
+          system_focus: null,
+          deployment_target_star_id: null,
+          defend_only_owners: '',
+        },
+      ],
+      exploredStarIds: [1, 2],
+      exploredPlanets: {
+        '10': makePlanet({
+          id: 10,
+          star_id: 1,
+          owner_id: null,
+          max_pop: 10,
+          environment: 'terran',
+        }),
+        '11': makePlanet({
+          id: 11,
+          star_id: 2,
+          owner_id: null,
+          max_pop: 10,
+          environment: 'terran',
+        }),
+      },
+      shipDesigns: [
+        colonyBaseDesign,
+        colonyShipDesign,
+        { id: 9, name: 'AI Scout', hull_size: 'small', components: ['ftl_drive'], owner_id: 1 },
+      ],
+      shipComponents: [{ id: 1, name: 'ftl_drive', effects: { ftl: true } }] as never,
+    });
+    const config = {
+      ...DEFAULT_AI_CONFIG,
+      military: { ...DEFAULT_AI_CONFIG.military, maxQueueItems: 5, maxScouts: 1 },
+    };
+    const actions = getBuildActions(state, config).filter((a) => a.type === 'buildShip');
+    expect(actions.slice(0, 3).map((a) => a.designId)).toEqual([
+      colonyBaseDesign.id,
+      9,
+      colonyShipDesign.id,
+    ]);
   });
 });

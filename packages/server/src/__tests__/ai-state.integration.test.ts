@@ -8,6 +8,8 @@ const { PlanetsRepo } = await import('../db/repositories/PlanetsRepo.js');
 const { ShipDesignsRepo } = await import('../db/repositories/ShipDesignsRepo.js');
 const { ExploredStarsRepo } = await import('../db/repositories/ExploredStarsRepo.js');
 const { AiAttackCampaignsRepo } = await import('../db/repositories/AiAttackCampaignsRepo.js');
+const { TreatiesRepo } = await import('../db/repositories/TreatiesRepo.js');
+const { calculateResearchOutput } = await import('@mooo/shared');
 
 describe('buildAiGameState', () => {
   it('passes exploredStarIds into the AI game state', async () => {
@@ -100,5 +102,101 @@ describe('buildAiGameState', () => {
       status: 'active',
       targetPlanets: [{ planetId: 10, starId: exploredStar.id }],
     });
+  });
+
+  it('exposes own tech bonuses and computes research with shared breakdown and joint factors', async () => {
+    const players = await PlayersRepo.createPlayers(2);
+    const [star] = await StarsRepo.insertMany([
+      {
+        type: 'yellow',
+        name: 'Sol',
+        x: 0.1,
+        y: 0.1,
+        deployment_target_star_id: null,
+        defend_only_owners: '',
+      },
+    ]);
+    await PlanetsRepo.insertMany([
+      {
+        star_id: star.id,
+        name: 'Partner World',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 1,
+        population: 5,
+        industry: 50,
+        troops: 0,
+      },
+      {
+        star_id: star.id,
+        name: 'AI World',
+        environment: 'terran',
+        size: 'medium',
+        special: 'none',
+        max_pop: 9.6,
+        owner_id: 2,
+        population: 5,
+        industry: 50,
+        troops: 0,
+      },
+    ]);
+    const aiPlanet = (await PlanetsRepo.getByOwner(2))[0];
+    await PlanetsRepo.updateColumn(aiPlanet.id, 'researchResources', 100);
+    await PlanetsRepo.updateColumn(aiPlanet.id, 'industryResources', 0);
+    await PlanetsRepo.updateColumn(aiPlanet.id, 'ecoResources', 0);
+    await PlanetsRepo.updateColumn(aiPlanet.id, 'focus', 'researchResources');
+    await TreatiesRepo.createOrReplace(1, 2, 'non_aggression', 1, 1);
+    await TreatiesRepo.createOrReplace(1, 2, 'joint_research', 1, 1);
+
+    const config = await loadConfigSnapshot();
+    const [stars, allDesigns, allPlanets] = await Promise.all([
+      StarsRepo.getAll(),
+      ShipDesignsRepo.getAll(),
+      PlanetsRepo.getAll(),
+    ]);
+    const sharedConfig = {
+      planetSpecials: config.planetSpecials,
+      planetEnvironments: config.planetEnvironments,
+      planetSizes: config.planetSizes,
+      allTechs: config.allTechs,
+      hullConfigs: config.hullConfigs,
+      componentConfigs: config.componentConfigs,
+      starTypes: config.starTypes,
+      stars,
+      starsById: new Map(stars.map((s) => [s.id, s])),
+      allDesigns,
+      allDesignsById: new Map(allDesigns.map((d) => [d.id, d])),
+    };
+    const playerTechData = new Map(
+      players.map((p) => [
+        p.id,
+        {
+          techBonuses: p.id === 2 ? { research: 1.2 } : {},
+          techIds: [],
+          techNames: [],
+        },
+      ])
+    );
+    const aiPlayer = players.find((p) => p.id === 2)!;
+    const state = await buildAiGameState(
+      aiPlayer,
+      sharedConfig,
+      playerTechData as never,
+      new Map(),
+      allPlanets,
+      players
+    );
+
+    expect(state.techBonuses).toEqual({ research: 1.2 });
+    const ownedPlanets = Object.values(state.planets);
+    const base = ownedPlanets.reduce(
+      (sum, planet) =>
+        sum + calculateResearchOutput(planet, aiPlayer, state.planetSpecials, state.techBonuses),
+      0
+    );
+    expect(base).toBeGreaterThan(0);
+    expect(state.research.researchPerTurn).toBeCloseTo(base * 1.75);
   });
 });

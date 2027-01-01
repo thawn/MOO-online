@@ -174,18 +174,11 @@ export function ensureSliderSum(planet: {
   );
 }
 
-export type SliderKey =
-  'shipResources' | 'defenseResources' | 'industryResources' | 'ecoResources' | 'researchResources';
+import { SLIDER_KEYS, type SliderKey } from '../config/sliderKeys.js';
+
+export { SLIDER_KEYS, type SliderKey };
 
 export type Sliders = Record<SliderKey, number>;
-
-export const SLIDER_KEYS: SliderKey[] = [
-  'shipResources',
-  'defenseResources',
-  'industryResources',
-  'ecoResources',
-  'researchResources',
-];
 
 function parseLockedSet<T extends string>(raw: string, validKeys: readonly T[]): Set<T> {
   if (!raw) return new Set();

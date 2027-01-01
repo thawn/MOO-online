@@ -1,8 +1,41 @@
 import type { Planet, PlanetStats } from '../types/planet.js';
 import type { Player } from '../types/player.js';
-import { ENVIRONMENT_TIERS } from '../config/generatedConstants.js';
+import { ENVIRONMENT_TIERS, MIN_POPULATION } from '../config/generatedConstants.js';
 
 export type PlanetSpecialAppliedTo = 'gdp' | 'research' | 'pop_growth';
+
+export type MultiplyTechTarget =
+  | 'research'
+  | 'defense_cost'
+  | 'troop_attack'
+  | 'pop_growth'
+  | 'waste'
+  | 'waste_cost'
+  | 'additional_pop_cost'
+  | 'colony_multiplier';
+
+/**
+ * Look up a tech-derived multiplier for a player column. This is the single
+ * reader for `computeTechBonuses()` output; multiply effects are never
+ * persisted into base player columns.
+ */
+export function getTechBonus(
+  techBonuses: Readonly<Record<string, number>> | undefined,
+  column: string
+): number {
+  return techBonuses?.[column] ?? 1;
+}
+
+/**
+ * Return a player stat with its multiply tech factor applied exactly once.
+ */
+export function effectivePlayerStat(
+  player: Pick<Player, MultiplyTechTarget>,
+  column: MultiplyTechTarget,
+  techBonuses?: Readonly<Record<string, number>>
+): number {
+  return player[column] * getTechBonus(techBonuses, column);
+}
 
 export interface PlanetSpecialBonus {
   special: string;
@@ -22,7 +55,7 @@ export function calculatePlanetStats(
   planetSpecials: ReadonlyArray<PlanetSpecialBonus>,
   techBonuses?: Record<string, number>
 ): PlanetStats {
-  const techBonus = (col: string) => techBonuses?.[col] ?? 1;
+  const techBonus = (col: string) => getTechBonus(techBonuses, col);
 
   const useable_industry = Math.min(
     planet.industry,
@@ -81,8 +114,8 @@ export function calculateResearchOutput(
   techBonuses?: Record<string, number>
 ): number {
   const stats = calculatePlanetStats(planet, player, planetSpecials, techBonuses);
-  const techBonus = (col: string) => techBonuses?.[col] ?? 1;
-  const effectiveResearchPerCapita = player.research_per_capita * techBonus('research_per_capita');
+  const effectiveResearchPerCapita =
+    player.research_per_capita * getTechBonus(techBonuses, 'research_per_capita');
   return (
     (planet.researchResources / 100) *
     planet.population *
@@ -153,8 +186,8 @@ export function rawEffectiveMaxPop(planet: Planet): number {
 /**
  * Returns the effective maximum population of a planet, accounting for
  * pollution reducing capacity. Each 10 pollution reduces capacity by 1.
- * Minimum floor is 0.1.
+ * Minimum floor is the generated MIN_POPULATION.
  */
 export function effectiveMaxPop(planet: Planet): number {
-  return Math.max(0.1, rawEffectiveMaxPop(planet));
+  return Math.max(MIN_POPULATION, rawEffectiveMaxPop(planet));
 }

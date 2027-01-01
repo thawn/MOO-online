@@ -71,6 +71,34 @@ export function projectOwnedPlanets(
   );
 }
 
+/**
+ * Project every owned planet using its owner's effective allocation and tech
+ * bonuses. Used by joint research so both base and partner outputs come from
+ * the same projected planet set.
+ */
+export function projectPlanetsForPlayers(
+  planets: Planet[],
+  playersById: ReadonlyMap<number, Player>,
+  techBonusesByPlayer: ReadonlyMap<number, Record<string, number>>,
+  config: PlanetProjectionConfig,
+  starsById: ReadonlyMap<number, Star>
+): Planet[] {
+  const populationFactors = buildPopulationFactors(config);
+  return planets.map((planet) => {
+    if (planet.owner_id == null) return planet;
+    const owner = playersById.get(planet.owner_id);
+    if (!owner) return planet;
+    return resolveEffectivePlanet(
+      planet,
+      owner,
+      config,
+      techBonusesByPlayer.get(planet.owner_id) ?? {},
+      starsById.get(planet.star_id),
+      populationFactors
+    );
+  });
+}
+
 /** Attach calculated stats (with the player's tech bonuses) to a planet list. */
 export function withPlanetStats(
   planets: Planet[],

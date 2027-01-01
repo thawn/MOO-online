@@ -3,8 +3,15 @@ import { BattleResultsRepo } from '../../db/repositories/BattleResultsRepo.js';
 import { DiplomaticStatesRepo } from '../../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../../db/repositories/TreatiesRepo.js';
 import { PendingTreatyOffersRepo } from '../../db/repositories/PendingTreatyOffersRepo.js';
-import { AiDiplomaticIntentsRepo } from '../../db/repositories/AiDiplomaticIntentsRepo.js';
-import { AiAttackCampaignsRepo } from '../../db/repositories/AiAttackCampaignsRepo.js';
+import {
+  AiDiplomaticIntentsRepo,
+  type AiDiplomaticIntentRecord,
+} from '../../db/repositories/AiDiplomaticIntentsRepo.js';
+import {
+  AiAttackCampaignsRepo,
+  type AiAttackCampaignRecord,
+} from '../../db/repositories/AiAttackCampaignsRepo.js';
+import { ExploredStarsRepo } from '../../db/repositories/ExploredStarsRepo.js';
 import { recordAiAttackCampaign } from '../aiAttackCampaigns.js';
 import { buildSweetenerBundle } from '../treatyNegotiation.js';
 import { resolveStrategy } from '../../ai/strategies.js';
@@ -47,13 +54,17 @@ export interface PlannedAiTurn {
   aiPlayer: Player;
   actions: AiAction[];
   prevBattlesByOwnerId: Map<number, BattleReport[]>;
+  exploredStarIds: number[];
+  intentUpdates: AiDiplomaticIntentRecord[];
+  campaignUpdates: AiAttackCampaignRecord[];
 }
 
-/** Advance and persist persistent AI diplomatic postures before planning actions. */
-async function updateDiplomaticIntents(state: AiGameState, config: AiConfig): Promise<void> {
+/** Advance AI diplomatic postures in memory and return deferred persistence records. */
+function updateDiplomaticIntents(state: AiGameState, config: AiConfig): AiDiplomaticIntentRecord[] {
   const updates = advanceDiplomaticIntents(state, config);
+  const records: AiDiplomaticIntentRecord[] = [];
   for (const update of updates) {
-    await AiDiplomaticIntentsRepo.upsert({
+    records.push({
       playerId: state.player.id,
       opponentId: update.opponentId,
       posture: update.posture,
@@ -69,26 +80,39 @@ async function updateDiplomaticIntents(state: AiGameState, config: AiConfig): Pr
       dip.postureChangedTurn = update.postureChangedTurn;
     }
   }
+  return records;
 }
 
-/** Reconcile and persist AI attack campaign lifecycles before strategy planning. */
-async function updateAttackCampaigns(
+/** Reconcile AI attack campaign lifecycles in memory and return deferred records. */
+function updateAttackCampaigns(
   state: AiGameState,
   config: AiConfig,
   context: AiPlanningContext
-): Promise<void> {
+): AiAttackCampaignRecord[] {
   const updates = reconcileAttackCampaigns(context, config);
+  const records: AiAttackCampaignRecord[] = [];
   for (const update of updates) {
-    await AiAttackCampaignsRepo.upsert({
-      playerId: state.player.id,
-      ...update.campaign,
-    });
+    records.push({ playerId: state.player.id, ...update.campaign });
     if (!state.attackCampaigns) state.attackCampaigns = [];
     const index = state.attackCampaigns.findIndex(
       (campaign) => campaign.opponentId === update.opponentId
     );
     if (index >= 0) state.attackCampaigns[index] = update.campaign;
     else state.attackCampaigns.push(update.campaign);
+  }
+  return records;
+}
+
+/** Persist deferred AI planning writes. Must be called inside the turn transaction. */
+export async function persistPlannedAiTurnState(plans: PlannedAiTurn[]): Promise<void> {
+  for (const plan of plans) {
+    await ExploredStarsRepo.markExplored(plan.aiPlayer.id, plan.exploredStarIds);
+    for (const intent of plan.intentUpdates) {
+      await AiDiplomaticIntentsRepo.upsert(intent);
+    }
+    for (const campaign of plan.campaignUpdates) {
+      await AiAttackCampaignsRepo.upsert(campaign);
+    }
   }
 }
 
@@ -127,7 +151,8 @@ export async function planAiTurns(
         playerTechData,
         prevBattlesByOwnerId,
         allPlanets,
-        players
+        players,
+        { persistExploration: false }
       );
       if (plannedDesignNames.length > 0) {
         aiGameState.galaxyShipDesignNames = [
@@ -135,17 +160,22 @@ export async function planAiTurns(
         ];
       }
       const aiConfig = options.configForPlayer?.(aiPlayer) ?? resolveAiConfigForPlayer(aiPlayer);
-      await updateDiplomaticIntents(aiGameState, aiConfig);
+      const intentUpdates = updateDiplomaticIntents(aiGameState, aiConfig);
       const planningContext = createPlanningContext(aiGameState, aiConfig);
-      await updateAttackCampaigns(aiGameState, aiConfig, planningContext);
+      const campaignUpdates = updateAttackCampaigns(aiGameState, aiConfig, planningContext);
       const strategy = resolveStrategy(aiPlayer, aiConfig);
       const aiActions = await strategy.chooseActions(aiGameState, planningContext);
       for (const action of aiActions) {
         if (action.type === 'createShipDesign') plannedDesignNames.push(action.name);
       }
-      if (aiActions.length > 0) {
-        plans.push({ aiPlayer, actions: aiActions, prevBattlesByOwnerId });
-      }
+      plans.push({
+        aiPlayer,
+        actions: aiActions,
+        prevBattlesByOwnerId,
+        exploredStarIds: aiGameState.exploredStarIds ?? [],
+        intentUpdates,
+        campaignUpdates,
+      });
     } catch {
       // Silently skip AI errors — don't break the turn
     }

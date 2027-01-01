@@ -23,6 +23,8 @@ export interface AiOpponent extends Player {
 export interface AiGameState {
   turn: number;
   player: Player;
+  /** The AI player's own multiply tech bonuses (applied once to derived stats). */
+  techBonuses?: Record<string, number>;
   opponents: Record<string, AiOpponent>;
   stars: Star[];
   planets: Record<string, PlanetWithStats>;

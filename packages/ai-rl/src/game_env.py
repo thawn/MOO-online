@@ -16,7 +16,7 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from .config import MAX_PLANETS, DEFAULT_NUM_STARS, TRUNCATION_TURNS, SLIDER_DIM
+from .config import MAX_PLANETS, DEFAULT_NUM_STARS, TRUNCATION_TURNS, SLIDER_DIM, SLIDER_KEYS
 from .observation import (
     ENEMY_FEAT_DIM,
     PLANET_FEAT_DIM,
@@ -82,7 +82,7 @@ class GameEnv(gym.Env):
             print(f"[{self.server_url}] Game server error: {e}")
             return self._observe(), -10.0, True, False, {'error': str(e)}
 
-        terminated = compute_termination(curr_state)
+        terminated = compute_termination(curr_state, self.player_id)
         curr_turn = int(curr_state.get('turn', 0))
         if not terminated and curr_turn <= prev_turn:
             error = f"Turn did not advance after actions (stayed at turn {curr_turn})"
@@ -171,13 +171,7 @@ def _apply_and_advance_turn(
     for a in actions:
         if a.get('type') == 'setPlanetSliders':
             pid = str(a['planetId'])
-            planet_updates[pid] = {key: a[key] for key in (
-                'shipResources',
-                'defenseResources',
-                'industryResources',
-                'ecoResources',
-                'researchResources',
-            )}
+            planet_updates[pid] = {key: a[key] for key in SLIDER_KEYS}
             if a.get('focus'):
                 planet_updates[pid]['focus'] = a['focus']
 

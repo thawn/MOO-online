@@ -22,7 +22,7 @@ import { ShipBuildQueueRepo } from '../db/repositories/ShipBuildQueueRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { grantTechToPlayer } from './techEffects.js';
-import { cancelAttacksAgainst } from './treatyAttackCancellation.js';
+import { cancelAttacksAgainst, clearStaleStarAttackOrders } from './treatyAttackCancellation.js';
 import { fail, ok } from './types.js';
 import type { ServiceResult } from './types.js';
 import {
@@ -102,6 +102,7 @@ export async function applySweeteners(
         defense: 0,
         troops: 0,
       });
+      await clearStaleStarAttackOrders(planet.star_id, giverId);
       const queueItems = await ShipBuildQueueRepo.getByPlanet(planet.id);
       for (const item of queueItems) {
         await ShipBuildQueueRepo.deleteById(item.id);

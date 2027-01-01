@@ -166,8 +166,8 @@ export function getWeaponComponentNames(
     const compMap = buildComponentMap(componentConfigs);
     return components.filter((name) => {
       const config = compMap.get(name);
-      if (config) return ((config.effects as ComponentEffects)?.attack ?? 0) > 0;
-      return name.includes('weapon');
+      if (!config) return false;
+      return ((config.effects as ComponentEffects)?.attack ?? 0) > 0;
     });
   }
   return components.filter((name) => name.includes('weapon'));

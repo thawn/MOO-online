@@ -4,13 +4,14 @@
  * Parses INSERT statements from schema.sql and generates TypeScript constants
  * for game configuration values and game mechanics data.
  *
- * Run via: tsx scripts/generate-constants.ts
+ * Run via: tsx scripts/generate-constants.ts --schema ../server/db/schema.sql
+ *         (or set MOOO_SCHEMA_PATH)
  */
 
 import { existsSync, writeFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { SLIDER_KEYS } from '../src/game/sliders.js';
+import { SLIDER_KEYS } from '../src/config/sliderKeys.js';
 import { computeDesignProductionCost } from '../src/config/shipCost.js';
 import { resolveSchemaPath, readSchemaFile } from './schemaInput.js';
 
@@ -220,6 +221,7 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
     terraformLevels: [],
     treatyConfig: [],
     colonyShipPpCost: 0,
+    // Documented fallback when the reference Battleship design is absent.
     planetaryDefenseReference: {
       hull: 'huge',
       weaponSlots: 0,
@@ -345,15 +347,21 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
     const shieldComponents = components.filter((name) => name.startsWith('shield_'));
     const fallbackWeapon = weaponComponents[0] ?? 'weapon_laser';
     const fallbackArmor = armorComponents[0] ?? 'armor_plating';
-    const weaponAttack = Number(componentEffects.get(fallbackWeapon)?.attack ?? 0);
-    const armorHp = Number(componentEffects.get(fallbackArmor)?.hp_bonus ?? 0);
+    const weaponAttack = weaponComponents.reduce(
+      (sum, name) => sum + Number(componentEffects.get(name)?.attack ?? 0),
+      0
+    );
+    const armorHp = armorComponents.reduce(
+      (sum, name) => sum + Number(componentEffects.get(name)?.hp_bonus ?? 0),
+      0
+    );
     const shieldSlots =
       result.gameConfig.find((gc) => gc.key === 'planetary_defense_shield_slots')?.value ??
       shieldComponents.length;
-    const shieldValue =
-      shieldComponents.length > 0
-        ? Number(componentEffects.get(shieldComponents[0])?.shield ?? 0)
-        : 0;
+    const shieldValue = shieldComponents.reduce(
+      (sum, name) => sum + Number(componentEffects.get(name)?.shield ?? 0),
+      0
+    );
     result.planetaryDefenseReference = {
       hull,
       weaponSlots: weaponComponents.length,
@@ -361,9 +369,9 @@ export function parseSchemaForConstants(sql: string): ParsedSchema {
       shieldSlots,
       fallbackWeapon,
       fallbackArmor,
-      fallbackHp: parseFloat(unquote(hullRow?.base_hp ?? '0')) + armorComponents.length * armorHp,
-      fallbackAttack: weaponComponents.length * weaponAttack,
-      fallbackShield: shieldSlots * shieldValue,
+      fallbackHp: parseFloat(unquote(hullRow?.base_hp ?? '0')) + armorHp,
+      fallbackAttack: weaponAttack,
+      fallbackShield: shieldValue,
     };
   }
 

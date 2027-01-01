@@ -5,7 +5,12 @@ import type { ShipBuildQueueItem, ShipHullSize, ShipComponent } from '../types/s
 import type { ApiResearchState } from '../types/api.js';
 import type { TechCategory as ResearchCategory } from '../types/tech.js';
 import type { SliderKey } from './sliders.js';
-import { calculatePlanetStats, computeMinEcoPct, effectiveMaxPop } from './planetStats.js';
+import {
+  calculatePlanetStats,
+  computeMinEcoPct,
+  effectiveMaxPop,
+  effectivePlayerStat,
+} from './planetStats.js';
 import { canTerraform } from './terraforming.js';
 import { computePlanetShipOutput } from './credits.js';
 import { computeQueueItemProgress } from './shipProduction.js';
@@ -93,6 +98,7 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
 
   const warnings: WasteWarning[] = [];
   const tfLevel = player.terraform_level;
+  const wasteFactor = effectivePlayerStat(player, 'waste', techBonuses);
 
   for (const planet of planets) {
     // Governors own their planet allocation; allocation waste warnings are for
@@ -121,7 +127,7 @@ export function detectResourceWaste(params: WasteDetectionParams): WasteWarning[
     const surplusEco = ecoAllocation - stats.clean_eco_cost;
     if (surplusEco < -0.001) {
       const minEcoPct = computeMinEcoPct(stats);
-      const pollutionGenerated = Math.abs(surplusEco) * player.waste;
+      const pollutionGenerated = Math.abs(surplusEco) * wasteFactor;
       warnings.push({
         type: 'pollution-accumulation',
         planetId: planet.id,

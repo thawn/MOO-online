@@ -6,7 +6,7 @@ expansion, research, or critical-pollution bonuses are added because those
 events are already reflected in the component deltas.
 """
 
-from typing import Dict, Any
+from typing import Any, Dict, Optional
 
 EMPIRE_COMPONENT_WEIGHTS = {
     'population': 1.0,
@@ -76,6 +76,17 @@ def compute_reward(
     return growth_reward - pollution_penalty
 
 
-def compute_termination(state: Dict[str, Any]) -> bool:
-    """Return the server's gameOver flag."""
-    return bool(state.get('gameOver', False))
+def compute_termination(
+    state: Dict[str, Any], controlled_player_id: Optional[int] = None
+) -> bool:
+    """Return whether the episode has terminated.
+
+    Always terminates on the server's gameOver flag. When a controlled player id
+    is supplied, also terminates if that player has been eliminated (no owned
+    planets) even if the multi-player game continues.
+    """
+    if bool(state.get('gameOver', False)):
+        return True
+    if controlled_player_id is None:
+        return False
+    return not state.get('planets')

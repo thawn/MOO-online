@@ -15,7 +15,7 @@ import type {
   TechCategory,
   WasteWarning,
 } from '@mooo/shared';
-import { currentPlayerId as currentPlayerIdStore } from '../../stores/sessionState.js';
+import { activePlayerId } from '../../stores/sessionState.js';
 import {
   currentPlayerData,
   detectedShips,
@@ -112,7 +112,7 @@ export function createAppSession(
 
   const sessionApi = {
     get currentPlayerId() {
-      return get(currentPlayerIdStore);
+      return get(activePlayerId);
     },
     get currentPlayerData() {
       return get(currentPlayerData);

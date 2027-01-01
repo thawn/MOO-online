@@ -4,6 +4,7 @@ import {
   calculatePlanetStats,
   calculateResearchOutput,
   effectiveMaxPop,
+  effectivePlayerStat,
   rawEffectiveMaxPop,
   type PlanetSpecialBonus,
 } from './planetStats.js';
@@ -17,7 +18,11 @@ import {
   type SliderKey,
 } from './sliders.js';
 import { applyTerraforming, canTerraform } from './terraforming.js';
-import { ENVIRONMENT_TIERS, TERRAFORM_POP_THRESHOLD } from '../config/generatedConstants.js';
+import {
+  ENVIRONMENT_TIERS,
+  MIN_POPULATION,
+  TERRAFORM_POP_THRESHOLD,
+} from '../config/generatedConstants.js';
 
 /** Population factor map: environment name → factor (from planet_environments). */
 export type PopulationFactorMap = Record<string, number>;
@@ -92,6 +97,10 @@ export function applyPlanetTurnCore(
   let advancedToGaia = false;
   let p = { ...planet };
   const stats = calculatePlanetStats(p, player, planetSpecials, techBonuses);
+  const defenseCost = effectivePlayerStat(player, 'defense_cost', techBonuses);
+  const wasteCost = effectivePlayerStat(player, 'waste_cost', techBonuses);
+  const additionalPopCost = effectivePlayerStat(player, 'additional_pop_cost', techBonuses);
+  const wasteFactor = effectivePlayerStat(player, 'waste', techBonuses);
 
   // Effective auto-switch target: system_focus overrides empire_focus when set
   const effectiveFocus = options.effectiveFocus ?? player.empire_focus;
@@ -100,7 +109,7 @@ export function applyPlanetTurnCore(
   const wasPolluted = p.pollution > 0;
 
   // Defense accumulation
-  p.defense += ((p.defenseResources / 100) * stats.current_gdp) / player.defense_cost;
+  p.defense += ((p.defenseResources / 100) * stats.current_gdp) / defenseCost;
 
   // Ecology: surplus or deficit
   const eco_allocation = (p.ecoResources / 100) * stats.current_gdp;
@@ -111,13 +120,13 @@ export function applyPlanetTurnCore(
 
     // 1. Pollution cleanup first — each pollution unit costs waste_cost GDP to remove
     if (p.pollution > 0) {
-      const cleanupGDP = p.pollution * player.waste_cost;
+      const cleanupGDP = p.pollution * wasteCost;
       if (remaining >= cleanupGDP) {
         p.pollution = 0;
         remaining -= cleanupGDP;
       } else {
         // Not enough for full cleanup — use all surplus
-        p.pollution -= remaining / player.waste_cost;
+        p.pollution -= remaining / wasteCost;
         if (p.pollution < 0) p.pollution = 0;
         remaining = 0;
       }
@@ -154,18 +163,18 @@ export function applyPlanetTurnCore(
           }
         }
       } else {
-        p.population += remaining / player.additional_pop_cost;
+        p.population += remaining / additionalPopCost;
       }
     }
   } else {
     if (ENVIRONMENT_TIERS[p.environment] !== 'harsh') {
-      p.pollution += Math.abs(surplus_eco) * player.waste;
+      p.pollution += Math.abs(surplus_eco) * wasteFactor;
     }
   }
 
   // Effective max pop is reduced by pollution
   const effective_max_pop = effectiveMaxPop(p);
-  if (rawEffectiveMaxPop(p) < 0.1) {
+  if (rawEffectiveMaxPop(p) < MIN_POPULATION) {
     // Force eco priority when planet is critically polluted
     p.shipResources = 0;
     p.defenseResources = 0;

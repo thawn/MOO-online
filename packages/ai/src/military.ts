@@ -1,5 +1,4 @@
 import type { Ship, ShipComponent } from '@mooo/shared';
-import { computeFleetStrength } from '@mooo/shared';
 import type { AiGameState } from './types.js';
 import { DEFAULT_AI_CONFIG, type AiConfig } from './config.js';
 import {
@@ -26,9 +25,6 @@ export function countArmedShips(
   ships: Ship[],
   componentConfigs?: readonly ShipComponent[]
 ): number {
-  if (componentConfigs && componentConfigs.length > 0) {
-    return computeFleetStrength(ships, [...componentConfigs]).armedCount;
-  }
   return ships.filter((ship) => isArmedShip(ship, componentConfigs)).length;
 }
 
@@ -52,10 +48,7 @@ export function hasDetectedTroopShips(
 export function estimateOwnOffensiveFleetPower(input: MilitaryInput): number {
   const state = stateOf(input);
   const ownShips = state.ships.filter((ship) => ship.owner_id === state.player.id);
-  if (state.shipComponents.length > 0) {
-    return computeFleetStrength(ownShips, state.shipComponents).armedCount;
-  }
-  return ownShips.filter((ship) => isArmedShip(ship, state.shipComponents)).length;
+  return countArmedShips(ownShips, state.shipComponents);
 }
 
 /** Estimate visible enemy offensive fleet power per opponent (no static defenses). */

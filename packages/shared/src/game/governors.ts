@@ -4,7 +4,12 @@ import {
 } from '../config/generatedConstants.js';
 import type { Planet } from '../types/planet.js';
 import type { Player } from '../types/player.js';
-import { calculatePlanetStats, computeMinEcoPct, type PlanetSpecialBonus } from './planetStats.js';
+import {
+  calculatePlanetStats,
+  computeMinEcoPct,
+  effectivePlayerStat,
+  type PlanetSpecialBonus,
+} from './planetStats.js';
 import { SLIDER_KEYS, type SliderKey, type Sliders } from './sliders.js';
 import { canTerraform } from './terraforming.js';
 import { applyPlanetTurnCore, type TurnTerraformingParams } from './planetTurnCore.js';
@@ -346,14 +351,13 @@ function defensePctToTarget(
   planet: Planet,
   player: Player,
   stats: ReturnType<typeof calculatePlanetStats>,
-  defenseTarget: number
+  defenseTarget: number,
+  techBonuses?: Record<string, number>
 ): number {
   const remainingDefense = defenseTarget - planet.defense;
   if (stats.current_gdp <= 0 || remainingDefense <= 0) return 0;
-  return Math.min(
-    100,
-    Math.max(0, ((remainingDefense * player.defense_cost) / stats.current_gdp) * 100)
-  );
+  const defenseCost = effectivePlayerStat(player, 'defense_cost', techBonuses);
+  return Math.min(100, Math.max(0, ((remainingDefense * defenseCost) / stats.current_gdp) * 100));
 }
 
 function emptySliders(ecoResources: number): Sliders {
@@ -373,14 +377,18 @@ function distributeToProduction(
   stats: ReturnType<typeof calculatePlanetStats>,
   sliders: Sliders,
   remainingPct: number,
-  defenseTarget = 0
+  defenseTarget = 0,
+  techBonuses?: Record<string, number>
 ): SliderKey | null {
   if (remainingPct <= 0) return null;
   if (governor === 'ship') {
     sliders.shipResources += remainingPct;
     return 'shipResources';
   }
-  const defense = Math.min(remainingPct, defensePctToTarget(planet, player, stats, defenseTarget));
+  const defense = Math.min(
+    remainingPct,
+    defensePctToTarget(planet, player, stats, defenseTarget, techBonuses)
+  );
   const ship = remainingPct - defense;
   sliders.defenseResources += defense;
   sliders.shipResources += ship;
@@ -407,7 +415,8 @@ function finalProductionAllocation(
     stats,
     sliders,
     100 - ecoResources,
-    defenseTarget
+    defenseTarget,
+    techBonuses
   );
   return {
     governor,
@@ -443,7 +452,8 @@ function rampUpProductionAllocation(
     stats,
     sliders,
     remaining,
-    defenseTarget
+    defenseTarget,
+    techBonuses
   );
   return {
     governor,

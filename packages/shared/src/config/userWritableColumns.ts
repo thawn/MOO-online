@@ -1,3 +1,11 @@
+/** Star-level fields that only a planet owner at the star may change. */
+export const STAR_SOVEREIGN_COLUMNS = [
+  'name',
+  'system_focus',
+  'governor',
+  'governor_defense_target',
+] as const;
+
 /**
  * Columns the client is permitted to write per table.
  * Replaces the user_writable_columns database table.
@@ -15,7 +23,7 @@ export const USER_WRITABLE_COLUMNS = {
     'ecoResources',
     'researchResources',
   ],
-  stars: ['name', 'system_focus', 'governor', 'governor_defense_target'],
+  stars: STAR_SOVEREIGN_COLUMNS,
   ships: ['name', 'is_retreating'],
   players: ['empire_focus', 'empire_governor', 'empire_governor_defense_target'],
 } as const;

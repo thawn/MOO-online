@@ -83,7 +83,10 @@ export function getMovementActions(
     // 1. Prefer completely uncolonized stars (no AI planets)
     // 2. Among those, pick nearest to minimize transit time
     const reachableUnassigned = targets.filter(
-      (t) => reachableStarIds.has(t.starId) && !assignedPlanetIds.has(t.planetId)
+      (t) =>
+        reachableStarIds.has(t.starId) &&
+        !assignedPlanetIds.has(t.planetId) &&
+        (shipHasFtl(ship) || t.starId === shipStarId)
     );
     // Sort: prefer unowned stars first, then by distance (nearest first)
     reachableUnassigned.sort((a, b) => {

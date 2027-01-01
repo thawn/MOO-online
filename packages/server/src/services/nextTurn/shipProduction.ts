@@ -22,6 +22,7 @@ import {
   COLONY_PRODUCTION_MIN_POP,
   parseAttackTargets,
   serializeAttackTargets,
+  effectivePlayerStat,
 } from '@mooo/shared';
 import type { ShipBuildQueueItem, Player, ShipDesign } from '@mooo/shared';
 import type { SharedConfig, PlayerTechData } from './types.js';
@@ -176,8 +177,7 @@ export async function processShipProduction(
         };
       });
 
-      const effectiveColonyMult =
-        (player.colony_multiplier ?? 1) * (techBonusesProd['colony_multiplier'] ?? 1);
+      const effectiveColonyMult = effectivePlayerStat(player, 'colony_multiplier', techBonusesProd);
       const resourceRules: ResourceRule[] = [
         {
           resource: 'population',

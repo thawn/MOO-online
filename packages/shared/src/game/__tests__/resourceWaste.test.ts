@@ -94,6 +94,7 @@ function makeParams(
     planets?: Parameters<typeof detectResourceWaste>[0]['planets'];
     player?: Parameters<typeof detectResourceWaste>[0]['player'];
     buildQueues?: Parameters<typeof detectResourceWaste>[0]['buildQueues'];
+    techBonuses?: Parameters<typeof detectResourceWaste>[0]['techBonuses'];
   } = {}
 ) {
   return {
@@ -102,6 +103,7 @@ function makeParams(
     planetSpecials: DEFAULT_PLANET_SPECIALS,
     buildQueues: overrides.buildQueues ?? EMPTY_QUEUES,
     research: EMPTY_RESEARCH,
+    techBonuses: overrides.techBonuses,
     hullSizes: EMPTY_HULLS,
     shipComponents: EMPTY_COMPONENTS,
   };
@@ -239,6 +241,22 @@ describe('detectResourceWaste — pollution accumulation', () => {
     const pollutionWarning = warnings.find((w) => w.type === 'pollution-accumulation');
     // clean_eco_cost = 50 * 2 * 0.5 = 50, eco_alloc = 10, surplus = -40, pollution = 40 * 2 = 80
     expect(pollutionWarning!.wastedAmount).toBeCloseTo(80);
+  });
+
+  it('applies Waste Reduction tech bonus to pollution warnings exactly once', () => {
+    const p = planet({
+      ecoResources: 10,
+      industryResources: 90,
+      pollution: 0,
+    });
+    const warnings = detectResourceWaste(
+      makeParams({ planets: [p], techBonuses: { waste: 0.75 } })
+    );
+    const pollutionWarning = warnings.find((w) => w.type === 'pollution-accumulation');
+    // clean_eco_cost = 50 * 0.75 * 0.5 = 18.75; eco = 10 → deficit 8.75
+    // pollution = 8.75 * 0.75 = 6.5625 (not 8.75 * 0.75^2)
+    expect(pollutionWarning!.wastedAmount).toBeCloseTo(6.5625);
+    expect(pollutionWarning!.wastedAmount).not.toBeCloseTo(8.75 * 0.75 * 0.75);
   });
 
   it('warning takes planetName from planet name field', () => {

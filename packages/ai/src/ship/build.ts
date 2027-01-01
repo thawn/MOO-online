@@ -126,6 +126,7 @@ export function getBuildActions(
       d.components.some((c) => c === 'colony_base') && !d.components.some((c) => c === 'ftl_drive')
   );
   const colonyShipDesignIds = new Set(colonyShipDesigns.map((d) => d.id));
+  const transportDesignIds = new Set(transportDesigns.map((d) => d.id));
   const scoutDesignIds = new Set(scoutDesigns.map((d) => d.id));
 
   const maxQueueItems = config.military.maxQueueItems;
@@ -330,15 +331,20 @@ export function getBuildActions(
     }
   };
 
-  const queueExpansion = () => {
-    const attractiveOnly = !offenseUnlocked;
+  const queuePreMilitaryExpansion = () => {
+    queueColonyBases(true);
     queueScouts();
-    queueColonyBases(attractiveOnly);
-    queueColonyShips(attractiveOnly);
+    queueColonyShips(true);
+  };
+
+  const queuePostMilitaryExpansion = () => {
+    queueScouts();
+    queueColonyBases(false);
+    queueColonyShips(false);
   };
 
   if (!expansionComplete) {
-    queueExpansion();
+    queuePreMilitaryExpansion();
   }
 
   if (industryGateBlocksMilitary) {
@@ -387,8 +393,8 @@ export function getBuildActions(
     }
   }
 
-  if (offenseUnlocked && expansionComplete) {
-    queueExpansion();
+  if (offenseUnlocked) {
+    queuePostMilitaryExpansion();
   }
 
   if (!expansionComplete && needsExpansion) {
@@ -402,16 +408,30 @@ export function getBuildActions(
   if (lowPopHomePlanets.length > 0) {
     const transportDesign = transportDesigns[0];
     if (transportDesign && homeworldStarId) {
-      const activeTransports = inventory.countAllShips(
-        (s) => !!s.design?.components.includes('colony_pod') && s.owner_id === state.player.id
+      const activeTransports = inventory.countActive(
+        (ship) =>
+          ship.owner_id === state.player.id &&
+          ship.design?.id != null &&
+          transportDesignIds.has(ship.design.id)
       );
-      const queuedTransports = inventory.countQueued(
-        (item) => item.design_id === transportDesign.id
+      const inboundTransports = inventory.countInbound(
+        (ship, destStarId) =>
+          ship.owner_id === state.player.id &&
+          ship.design?.id != null &&
+          transportDesignIds.has(ship.design.id) &&
+          destStarId === homeworldStarId
       );
-      const emittedTransports = inventory.countEmitted(transportDesign.id);
+      const queuedTransports = inventory.countQueued((item) =>
+        transportDesignIds.has(item.design_id)
+      );
+      const emittedTransports = inventory.countEmitted(transportDesignIds);
       const toBuild = Math.max(
         0,
-        lowPopHomePlanets.length - activeTransports - queuedTransports - emittedTransports
+        lowPopHomePlanets.length -
+          activeTransports -
+          inboundTransports -
+          queuedTransports -
+          emittedTransports
       );
       for (let i = 0; i < toBuild; i++) {
         if (!emitBuild(homeworldStarId, transportDesign.id)) {

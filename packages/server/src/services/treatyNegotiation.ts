@@ -14,6 +14,12 @@ import {
 import { DiplomaticStatesRepo } from '../db/repositories/DiplomaticStatesRepo.js';
 import { TreatiesRepo } from '../db/repositories/TreatiesRepo.js';
 import { PlayersRepo } from '../db/repositories/PlayersRepo.js';
+import { pool } from '../db/connection.js';
+import {
+  rollbackTransaction,
+  withTransaction,
+  type PoolWithTransactions,
+} from '../db/transaction.js';
 import { fail, ok } from './types.js';
 import type { ServiceResult } from './types.js';
 import { buildSweetenerBundle, treatyProposalError } from './treatyAssets.js';
@@ -70,18 +76,22 @@ export async function resolveAiTreatyOffer(
       const validation = await validateAttackCampaignTargets(recipientId, attackTargets);
       if (!validation.ok) return fail(validation.status, validation.message);
     }
-    const result = await applyWarDeclaration(proposerId, recipientId, currentTurn);
-    if (attackTargets.length > 0) {
-      const recorded = await recordAiAttackCampaign({
-        proposerId,
-        opponentId: recipientId,
-        currentTurn,
-        targets: attackTargets,
-        status: 'active',
-      });
-      if (!recorded.ok) return fail(recorded.status, recorded.message);
-    }
-    return ok({ accepted: true, treatyType, standingDelta: result.standingDelta });
+    return withTransaction(pool as unknown as PoolWithTransactions, async () => {
+      const result = await applyWarDeclaration(proposerId, recipientId, currentTurn);
+      if (attackTargets.length > 0) {
+        const recorded = await recordAiAttackCampaign({
+          proposerId,
+          opponentId: recipientId,
+          currentTurn,
+          targets: attackTargets,
+          status: 'active',
+        });
+        if (!recorded.ok) {
+          return rollbackTransaction(fail(recorded.status, recorded.message));
+        }
+      }
+      return ok({ accepted: true, treatyType, standingDelta: result.standingDelta });
+    });
   }
 
   const existingTreaty = await TreatiesRepo.getPlayerTreaty(proposerId, recipientId);

@@ -15,7 +15,11 @@ from src.config import (
 from src.game_env import _to_ai_state
 from src.observation import (
     ENEMY_FEAT_DIM,
+    FOCUS_DIM,
+    PLANET_BASE_FEATURE_NAMES,
+    PLANET_FEAT_BASE,
     PLANET_FEAT_DIM,
+    PLANET_TAIL_FEATURE_NAMES,
     PLAYER_FEATURE_NAMES,
     PLAYER_FEAT_DIM,
     validate_config_ordering,
@@ -88,6 +92,12 @@ def test_feature_dimensions_are_defined_and_consistent():
     assert PLAYER_FEAT_DIM == len(PLAYER_FEATURE_NAMES) == 21
     assert ENEMY_FEAT_DIM == 3
     assert PLANET_FEAT_DIM == 51
+    assert PLANET_FEAT_BASE == len(PLANET_BASE_FEATURE_NAMES) == 17
+    assert PLANET_TAIL_FEATURE_NAMES == ('owned',)
+    assert PLANET_FEAT_BASE + len(PLANET_ENVIRONMENTS) + len(PLANET_SIZES) + len(
+        PLANET_SPECIALS
+    ) + FOCUS_DIM + len(PLANET_TAIL_FEATURE_NAMES) == PLANET_FEAT_DIM
+    assert 'owned' not in PLANET_BASE_FEATURE_NAMES
     assert len(SLIDER_KEYS) == 5
     assert validate_config_ordering(_sample_state()) == (
         list(PLANET_ENVIRONMENTS),
@@ -153,23 +163,62 @@ def test_encode_state_uses_stable_dimensions_and_real_player_values():
     assert not np.array_equal(encode_player_features(state), changed)
 
 
-def test_encode_state_rejects_ordering_that_disagrees_with_generated_config():
+def test_encode_state_maps_shuffled_config_rows_to_canonical_order():
+    from src.state_encoder import _encoding_maps
+
+    canonical_state = _sample_state()
+    canonical_state['planetEnvironments'] = [
+        {'environment': name} for name in PLANET_ENVIRONMENTS
+    ]
+    canonical_state['planetSizes'] = [{'size': name} for name in PLANET_SIZES]
+    canonical_state['planetSpecials'] = [{'special': name} for name in PLANET_SPECIALS]
+    shuffled_state = _sample_state()
+    shuffled_state['planetEnvironments'] = [
+        {'environment': name} for name in reversed(PLANET_ENVIRONMENTS)
+    ]
+    shuffled_state['planetSizes'] = [{'size': name} for name in reversed(PLANET_SIZES)]
+    shuffled_state['planetSpecials'] = [{'special': name} for name in reversed(PLANET_SPECIALS)]
+
+    env_map, size_map, special_order = _encoding_maps(shuffled_state)
+    assert env_map == {name: i for i, name in enumerate(PLANET_ENVIRONMENTS)}
+    assert size_map == {name: i for i, name in enumerate(PLANET_SIZES)}
+    assert special_order == list(PLANET_SPECIALS)
+    assert 'inspiring' in special_order
+    assert 'artifacts' not in special_order
+
+    _, canonical_planets, _, _ = encode_state(canonical_state)
+    _, shuffled_planets, _, _ = encode_state(shuffled_state)
+    assert np.array_equal(canonical_planets, shuffled_planets)
+
+
+def test_encode_state_rejects_config_with_unknown_or_missing_names():
     from src.state_encoder import _encoding_maps
 
     state = _sample_state()
-    state['planetSpecials'] = [{'special': name} for name in reversed(PLANET_SPECIALS)]
+    state['planetSpecials'] = [{'special': 'unknown-special'}]
     try:
         _encoding_maps(state)
     except ValueError as err:
         assert 'generated schema order' in str(err)
     else:
-        raise AssertionError('expected mismatched ordering to raise')
+        raise AssertionError('expected unknown config name to raise')
+
+
+def test_planet_feature_vector_length_and_owned_position_match_names():
+    from src.state_encoder import encode_planet
+    from src.observation import FOCUS_MAP
 
     state = _sample_state()
-    state['planetEnvironments'] = [{'environment': name} for name in PLANET_ENVIRONMENTS]
-    state['planetSizes'] = [{'size': name} for name in PLANET_SIZES]
-    state['planetSpecials'] = [{'special': name} for name in PLANET_SPECIALS]
-    _, _, special_order = _encoding_maps(state)
-    assert special_order == list(PLANET_SPECIALS)
-    assert 'inspiring' in special_order
-    assert 'artifacts' not in special_order
+    planet = state['planets']['1']
+    env_map = {name: i for i, name in enumerate(PLANET_ENVIRONMENTS)}
+    size_map = {name: i for i, name in enumerate(PLANET_SIZES)}
+    owned_vec = encode_planet(planet, True, env_map, size_map, list(PLANET_SPECIALS))
+    unowned_vec = encode_planet(planet, False, env_map, size_map, list(PLANET_SPECIALS))
+    assert owned_vec.shape == (PLANET_FEAT_DIM,)
+    asserted_base = PLANET_FEAT_BASE + len(PLANET_ENVIRONMENTS) + len(PLANET_SIZES) + len(
+        PLANET_SPECIALS
+    ) + FOCUS_DIM
+    assert asserted_base == PLANET_FEAT_DIM - 1
+    assert owned_vec[asserted_base] == 1.0
+    assert unowned_vec[asserted_base] == 0.0
+    assert FOCUS_MAP['industryResources'] == 2

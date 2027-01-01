@@ -17,6 +17,7 @@ import {
   hullRank,
   hullAtLeast,
   validateShipDesign,
+  getWeaponComponentNames,
 } from '../shipComponents.js';
 import type {
   ShipDesign,
@@ -503,5 +504,22 @@ describe('computeDefaultTroopTransportValue', () => {
     expect(value?.shipCostPp).toBe(90);
     expect(value?.troopCapacity).toBe(1);
     expect(value?.perTroopPp).toBe(90);
+  });
+});
+
+describe('getWeaponComponentNames', () => {
+  it('treats unknown components as non-weapons when configs are supplied', () => {
+    expect(getWeaponComponentNames(['weapon_laser', 'unknown_weapon'], componentConfigs)).toEqual([
+      'weapon_laser',
+    ]);
+    expect(getWeaponComponentNames(['unknown_weapon'], componentConfigs)).toEqual([]);
+  });
+
+  it('falls back to name matching only when no configs are supplied', () => {
+    expect(getWeaponComponentNames(['weapon_laser', 'ftl_drive'], [])).toEqual(['weapon_laser']);
+    expect(getWeaponComponentNames(['weapon_laser', 'unknown_weapon'])).toEqual([
+      'weapon_laser',
+      'unknown_weapon',
+    ]);
   });
 });

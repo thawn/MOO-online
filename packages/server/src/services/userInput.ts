@@ -7,6 +7,7 @@ import {
   validateSliderValue,
   normalizeSliderValue,
   ensureSliderSum,
+  STAR_SOVEREIGN_COLUMNS,
   type Sliders,
   type UserWritableTable,
   USER_WRITABLE_COLUMNS,
@@ -26,7 +27,7 @@ import {
   applyGovernorAssignments,
   captureEffectivePlanetAllocations,
 } from './applyGovernorAssignments.js';
-import { playerHasStarPresence } from './starAccess.js';
+import { playerHasStarPresence, playerOwnsPlanetAtStar } from './starAccess.js';
 import type { ServiceResult } from './types.js';
 
 function failTx(status: number, message: string): never {
@@ -164,15 +165,18 @@ export async function storeUserInput(
               'empire_governor_defense_target' in updateRecord));
         if (hasGovernorUpdate) {
           governorAssignmentChanged = true;
-          if (table === 'stars') {
-            const starPlanets = await PlanetsRepo.getByStarId(id);
-            if (!starPlanets.some((planet) => planet.owner_id === currentPlayer)) {
+        }
+        if (table === 'stars') {
+          const editsSovereignField = writableUpdates.some(([col]) =>
+            (STAR_SOVEREIGN_COLUMNS as readonly string[]).includes(col)
+          );
+          if (editsSovereignField) {
+            if (!(await playerOwnsPlanetAtStar(currentPlayer, id))) {
               return failTx(403, `Player ${currentPlayer} does not own a planet in star ${id}`);
             }
+          } else if (!(await playerHasStarPresence(currentPlayer, id))) {
+            return failTx(403, `Player ${currentPlayer} has no presence at star ${id}`);
           }
-        }
-        if (table === 'stars' && !(await playerHasStarPresence(currentPlayer, id))) {
-          return failTx(403, `Player ${currentPlayer} has no presence at star ${id}`);
         }
 
         for (const [col, value] of writableUpdates) {
