@@ -18,7 +18,12 @@ import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { computeOpponentIncome } from '../services/playerStats.js';
 import { applyTreatyAgreement, buildSweetenerBundle } from '../services/treatyNegotiation.js';
-import { creditsForStandingDelta } from '@mooo/shared';
+import { counterOfferAcceptanceProbability, creditsForStandingDelta } from '@mooo/shared';
+import {
+  counterPendingTreatyOffer,
+  listPendingTreatyOffersForPlayer,
+} from '../services/pendingTreatyOffers.js';
+import { computeSweetenerValue } from '../services/treatyNegotiation.js';
 
 function setupApp() {
   return buildApp();
@@ -557,6 +562,41 @@ describe('POST /api/resolve_treaty_offer', () => {
       expect(res.statusCode).toBe(200);
     }
     expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(0.73);
+  });
+
+  it.each([
+    [-0.001, true],
+    [0.001, false],
+  ])('uses the previewed counter chance for a roll offset of %s', async (offset, accepted) => {
+    await seedMinimalGame();
+    await getTestPool().execute(
+      'UPDATE players SET treaty_threshold_factor = ? WHERE id = ?',
+      [0.5, 2]
+    );
+    await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 100000);
+    await PlayersRepo.updateColumnForOwner(2, 2, 'credits', 100000);
+    const original = { credits: 50, techIds: [], planetIds: [] };
+    const requested = { credits: 100, techIds: [], planetIds: [] };
+    const offered = { credits: 50, techIds: [], planetIds: [] };
+    const offerId = await PendingTreatyOffersRepo.create(2, 1, 'non_aggression', 1, original);
+    const [offer] = await listPendingTreatyOffersForPlayer(1);
+    const chance = counterOfferAcceptanceProbability(
+      offer.treatyType,
+      'trade',
+      offer.sweetenerValue,
+      computeSweetenerValue(offer.proposerAssets, requested),
+      computeSweetenerValue(offer.playerAssets, offered),
+      offer.proposerThresholdFactor
+    );
+    expect(offer.proposerThresholdFactor).toBe(0.5);
+    vi.spyOn(Math, 'random').mockReturnValue(chance + offset);
+    const result = await counterPendingTreatyOffer(1, offerId, {
+      treatyType: 'trade',
+      sweeteners: requested,
+      playerSweeteners: offered,
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data.accepted).toBe(accepted);
   });
 
   it('accepts a counter-offer with higher treaty and player compensation in return', async () => {

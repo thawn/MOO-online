@@ -6,6 +6,7 @@ import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { computeOpponentIncome } from '../services/playerStats.js';
 import { computeSweetenerValue, listProposerAssets } from '../services/treatyNegotiation.js';
+import { getTestPool } from './testDb.js';
 import {
   TREATY_COUNTER_TARGET_PROBABILITY,
   creditsForStandingDelta,
@@ -55,6 +56,52 @@ describe('player-initiated treaty negotiation', () => {
       payload: { currentPlayer: 1, opponentId: 1 },
     });
     expect(self.statusCode).toBe(400);
+  });
+
+  it.each([
+    [0.49, true],
+    [0.51, false],
+  ])('uses the previewed chance for the acceptance roll %s', async (roll, accepted) => {
+    await getTestPool().execute(
+      'UPDATE players SET treaty_threshold_factor = ? WHERE id = ?',
+      [0.5, 1]
+    );
+    const sweeteners = { credits: 100, techIds: [], planetIds: [] };
+    const assets = await listProposerAssets(1, 2);
+    const value = computeSweetenerValue(assets, sweeteners);
+    await DiplomaticStatesRepo.modifyStanding(1, 2, -60);
+    await DiplomaticStatesRepo.modifyStanding(2, 1, 5 - value);
+
+    const context = await app.inject({
+      method: 'POST',
+      url: '/api/treaty_negotiation_context',
+      payload: { currentPlayer: 1, opponentId: 2 },
+    });
+    const state = await app.inject({
+      method: 'POST',
+      url: '/api/get_player_game_data',
+      payload: { currentPlayer: 1 },
+    });
+    const standing = state
+      .json()
+      .diplomaticStates.find((s: { opponentId: number }) => s.opponentId === 2).standing;
+    expect(
+      treatyAcceptanceWithSweeteners(
+        standing,
+        'non_aggression',
+        value,
+        context.json().thresholdFactor
+      )
+    ).toBeCloseTo(0.5);
+
+    vi.spyOn(Math, 'random').mockReturnValue(roll);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/offer_treaty',
+      payload: { currentPlayer: 1, opponentId: 2, treatyType: 'non_aggression', sweeteners },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().accepted).toBe(accepted);
   });
 
   it('accepts an offer with sweeteners and transfers the offered assets', async () => {
