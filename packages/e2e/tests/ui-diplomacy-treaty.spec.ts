@@ -459,6 +459,9 @@ test('player can counter an AI offer with a different treaty and sweeteners', as
   await dialog.getByRole('button', { name: 'Counter Offer' }).click();
   await expect(dialog.locator('.counter-summary')).toContainText('AI acceptance chance: 50%');
   await dialog.locator('select').selectOption('mutual_defense');
+  await dialog.getByLabel(/Offered credits/).fill('250');
+  await dialog.locator('.player-section').getByRole('checkbox', { name: /Laser/ }).check();
+  await expect(dialog.locator('.counter-summary')).toContainText('AI acceptance chance: 80%');
   await dialog.getByLabel(/Requested credits/).fill('100');
   await dialog.getByLabel(/Offered credits/).fill('50');
   await dialog
@@ -466,7 +469,6 @@ test('player can counter an AI offer with a different treaty and sweeteners', as
     .getByRole('checkbox', { name: /Fusion/ })
     .check();
   await dialog.locator('.requested-section').getByRole('checkbox', { name: /Mars/ }).check();
-  await dialog.locator('.player-section').getByRole('checkbox', { name: /Laser/ }).check();
   await dialog.locator('.player-section').getByRole('checkbox', { name: /Venus/ }).check();
   await expect(dialog).toContainText('Requested compensation:');
   await expect(dialog).toContainText('Offered compensation:');

@@ -17,13 +17,16 @@ import { ExploredStarsRepo } from '../db/repositories/ExploredStarsRepo.js';
 import { PlayerTechsRepo } from '../db/repositories/PlayerTechsRepo.js';
 import { TechRepo } from '../db/repositories/TechRepo.js';
 import { computeOpponentIncome } from '../services/playerStats.js';
-import { applyTreatyAgreement, buildSweetenerBundle } from '../services/treatyNegotiation.js';
+import {
+  applyTreatyAgreement,
+  buildSweetenerBundle,
+  computeSweetenerValue,
+} from '../services/treatyNegotiation.js';
 import { counterOfferAcceptanceProbability, creditsForStandingDelta } from '@mooo/shared';
 import {
   counterPendingTreatyOffer,
   listPendingTreatyOffersForPlayer,
 } from '../services/pendingTreatyOffers.js';
-import { computeSweetenerValue } from '../services/treatyNegotiation.js';
 
 function setupApp() {
   return buildApp();
@@ -575,9 +578,15 @@ describe('POST /api/resolve_treaty_offer', () => {
     );
     await PlayersRepo.updateColumnForOwner(1, 1, 'credits', 100000);
     await PlayersRepo.updateColumnForOwner(2, 2, 'credits', 100000);
-    const original = { credits: 50, techIds: [], planetIds: [] };
-    const requested = { credits: 100, techIds: [], planetIds: [] };
-    const offered = { credits: 50, techIds: [], planetIds: [] };
+    const playerIncome = await computeOpponentIncome(1, (await PlayersRepo.getById(1))!);
+    const aiIncome = await computeOpponentIncome(2, (await PlayersRepo.getById(2))!);
+    const original = {
+      credits: creditsForStandingDelta(10, playerIncome)!,
+      techIds: [],
+      planetIds: [],
+    };
+    const requested = original;
+    const offered = { credits: creditsForStandingDelta(9, aiIncome)!, techIds: [], planetIds: [] };
     const offerId = await PendingTreatyOffersRepo.create(2, 1, 'non_aggression', 1, original);
     const [offer] = await listPendingTreatyOffersForPlayer(1);
     const chance = counterOfferAcceptanceProbability(
@@ -589,6 +598,8 @@ describe('POST /api/resolve_treaty_offer', () => {
       offer.proposerThresholdFactor
     );
     expect(offer.proposerThresholdFactor).toBe(0.5);
+    expect(chance).toBeGreaterThan(0.01);
+    expect(chance).toBeLessThan(0.99);
     vi.spyOn(Math, 'random').mockReturnValue(chance + offset);
     const result = await counterPendingTreatyOffer(1, offerId, {
       treatyType: 'trade',
