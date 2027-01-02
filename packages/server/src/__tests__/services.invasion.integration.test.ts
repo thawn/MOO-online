@@ -71,6 +71,8 @@ describe('resolveInvasion — stale star attack orders', () => {
     const battles = await runInvasion();
     expect(battles).toHaveLength(1);
     expect(battles[0].attackerWon).toBe(true);
+    expect(battles[0].planetPopulation).toBe(enemyPlanet.population);
+    expect(battles[0].planetMaxPopulation).toBe(enemyPlanet.max_pop);
     expect((await PlanetsRepo.getById(enemyPlanet.id))?.owner_id).toBe(1);
 
     const starAfter = (await StarsRepo.getAll()).find((s) => s.id === star.id)!;

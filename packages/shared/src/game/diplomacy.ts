@@ -36,6 +36,7 @@ import {
   DIPLOMACY_TRIBUTE_IMMEDIATE_SHARE,
   DIPLOMACY_TRIBUTE_BREAK_MULTIPLIER,
   DIPLOMACY_PLANET_POP_VALUE,
+  DIPLOMACY_PLANET_UNUSED_POP_FACTOR,
   DIPLOMACY_PROBABILITY_MIN,
   DIPLOMACY_PROBABILITY_MAX,
   DIPLOMACY_JOINT_ATTACK_BONUS,
@@ -635,16 +636,18 @@ export function counterOfferAccepted(
 
 /**
  * Standing value of a planet asset: the standing equivalent of a colony-ship
- * credit donation plus 10 per population, multiplied by planet specials.
+ * credit donation plus population value including unused capacity, multiplied by planet specials.
  */
 export function planetCompensationValue(
   population: number,
+  maxPopulation: number,
   recipientIncome: number,
   special: string | null = 'none'
 ): number {
   const base =
     standingDeltaFromCredits(colonyShipCreditValue(), recipientIncome) +
-    DIPLOMACY_PLANET_POP_VALUE * population;
+    DIPLOMACY_PLANET_POP_VALUE *
+      (population + DIPLOMACY_PLANET_UNUSED_POP_FACTOR * Math.max(0, maxPopulation - population));
   return round2(base * getPlanetSpecialMultiplier(special));
 }
 

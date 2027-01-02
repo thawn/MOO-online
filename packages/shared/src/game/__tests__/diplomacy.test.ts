@@ -849,13 +849,21 @@ describe('treaty compensation valuation', () => {
     expect(colonyShipCreditValue()).toBe(3600);
     expect(ppToCredits(1800)).toBe(3600);
     // income 100: 3600-credit donation caps at +10 standing; pop 2 -> +20
-    expect(planetCompensationValue(2, 100)).toBe(30);
-    expect(planetCompensationValue(5.5, 100)).toBe(65);
-    expect(planetCompensationValue(0, 100)).toBe(10);
+    expect(planetCompensationValue(2, 2, 100)).toBe(30);
+    expect(planetCompensationValue(5.5, 5.5, 100)).toBe(65);
+    expect(planetCompensationValue(0, 0, 100)).toBe(10);
     // income 1000: 3600/1000*2 = 7.2; pop 2 -> +20
-    expect(planetCompensationValue(2, 1000)).toBe(27.2);
+    expect(planetCompensationValue(2, 2, 1000)).toBe(27.2);
     // zero income: donation standing 0; pop 2 -> 20
-    expect(planetCompensationValue(2, 0)).toBe(20);
+    expect(planetCompensationValue(2, 2, 0)).toBe(20);
+  });
+
+  it('includes 20% of unused population capacity in planet value', () => {
+    expect(planetCompensationValue(2, 6, 100)).toBe(38);
+    expect(planetCompensationValue(2, 2, 100)).toBe(30);
+    expect(planetCompensationValue(0, 5, 0)).toBe(10);
+    expect(planetCompensationValue(5, 2, 100)).toBe(60);
+    expect(planetCompensationValue(2, 6, 100, 'rich')).toBe(76);
   });
 
   it('multiplies planet value by all planet specials', () => {
@@ -865,10 +873,10 @@ describe('treaty compensation valuation', () => {
     expect(getPlanetSpecialMultiplier('rich, inspiring')).toBe(4);
     expect(getPlanetSpecialMultiplier('unknown')).toBe(1);
     expect(getPlanetSpecialMultiplier(undefined)).toBe(1);
-    expect(planetCompensationValue(2, 100, 'rich')).toBe(60);
-    expect(planetCompensationValue(2, 100, 'rich,inspiring')).toBe(120);
-    expect(planetCompensationValue(2, 100, 'poor')).toBe(19.8);
-    expect(planetCompensationValue(2, 100, 'unknown')).toBe(30);
+    expect(planetCompensationValue(2, 2, 100, 'rich')).toBe(60);
+    expect(planetCompensationValue(2, 2, 100, 'rich,inspiring')).toBe(120);
+    expect(planetCompensationValue(2, 2, 100, 'poor')).toBe(19.8);
+    expect(planetCompensationValue(2, 2, 100, 'unknown')).toBe(30);
   });
 
   it('computes counter-offer budgets and acceptance probability', () => {

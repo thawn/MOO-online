@@ -178,6 +178,7 @@ describe('applyCombatPenalties', () => {
       defenderOwnerId: 2,
       attackerWon: true,
       planetPopulation: 2,
+      planetMaxPopulation: 6,
       planetSpecial: 'rich',
       rounds: [{ round: 1, attackerDamageDealt: 0, defenderDamageDealt: 0 }],
     });
@@ -193,8 +194,8 @@ describe('applyCombatPenalties', () => {
       1
     );
 
-    // Defender income 100: colony ship donation = 10, pop 2 = 20, rich x2 = 60
-    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(-60);
+    // Defender income 100: (colony ship 10 + 10 * (2 + 0.2 * 4)) * 2 = 76
+    expect(await DiplomaticStatesRepo.getStanding(2, 1)).toBe(-76);
   });
 
   it('applies joint-attack bonus for real combat against a common enemy', async () => {

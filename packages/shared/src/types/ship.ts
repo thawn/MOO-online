@@ -252,6 +252,7 @@ export interface GroundBattleResult extends DbRowIdExtension {
   attackerWon: boolean;
   rounds: GroundBattleRoundLog[];
   planetPopulation: number;
+  planetMaxPopulation?: number;
   /** Planet specials string at the time of the battle. */
   planetSpecial?: string;
 }

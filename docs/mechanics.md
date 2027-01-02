@@ -888,19 +888,19 @@ counter-offer budgets.
 
 ### Actions that affect standing
 
-| Action                     | Effect                                                                                       |
-| -------------------------- | -------------------------------------------------------------------------------------------- |
-| Gift: credits              | Positive: `min(10, round2(amount / opponent_income * 2))`                                    |
-| Gift: technology           | Positive: based on tech cost and opponent research level                                     |
-| Gift: planet               | Positive: `planetCompensationValue(population, recipient_income, special)`                   |
-| Trade technology           | Positive or zero: based on offer vs required cost                                            |
-| Trade agreement            | +2.5 on formation; ongoing trade income improves standing like a credit gift                 |
-| Joint research agreement   | +3.5 on formation; ongoing bonus research improves standing at the tech-gift rate per RP     |
-| Combat (own losses)        | Negative: `-standingDeltaFromCredits(pp_lost / 0.5, own_income)` (destroyed ships only)      |
-| Unarmed ship surrenders    | Positive gift to capturer: credit-gift formula using ship credit equivalent (`ppCost / 0.5`) |
-| Planet loss                | Additional negative for defender: `planetValue(population, defender_income, planet_special)` |
-| Joint attack (third party) | Positive: +3 per real combat battle against common enemy (not surrender encounters)          |
-| Passive decay              | Standing drifts toward 0 by 1% per turn                                                      |
+| Action                     | Effect                                                                                                            |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Gift: credits              | Positive: `min(10, round2(amount / opponent_income * 2))`                                                         |
+| Gift: technology           | Positive: based on tech cost and opponent research level                                                          |
+| Gift: planet               | Positive: `planetCompensationValue(population, max_pop, recipient_income, special)`                               |
+| Trade technology           | Positive or zero: based on offer vs required cost                                                                 |
+| Trade agreement            | +2.5 on formation; ongoing trade income improves standing like a credit gift                                      |
+| Joint research agreement   | +3.5 on formation; ongoing bonus research improves standing at the tech-gift rate per RP                          |
+| Combat (own losses)        | Negative: `-standingDeltaFromCredits(pp_lost / 0.5, own_income)` (destroyed ships only)                           |
+| Unarmed ship surrenders    | Positive gift to capturer: credit-gift formula using ship credit equivalent (`ppCost / 0.5`)                      |
+| Planet loss                | Additional negative for defender: `planetCompensationValue(population, max_pop, defender_income, planet_special)` |
+| Joint attack (third party) | Positive: +3 per real combat battle against common enemy (not surrender encounters)                               |
+| Passive decay              | Standing drifts toward 0 by 1% per turn                                                                           |
 
 Combat outcomes never grant a positive attacker-loss bonus: losing an attack
 does not increase the defender's standing. Unarmed ships never count as
@@ -1035,7 +1035,7 @@ compensation toward neutral standing:
 - credits are valued with the normal credit-gift formula (single-gift cap +10);
 - technologies are valued with the technology-share standing formula;
 - a planet is worth
-  `(standingDeltaFromCredits(colonyShipCreditValue(), recipient_income) + 10 × population) × planet_special_multiplier`
+  `(standingDeltaFromCredits(colonyShipCreditValue(), recipient_income) + 10 × (population + 0.2 × max(0, max_pop - population))) × planet_special_multiplier`
   standing (the same planet-loss standing penalty as a successful invasion).
   `colonyShipCreditValue()` is `3600` credits (the credit equivalent of the
   default Colony Ship design). `planet_special_multiplier` is the product of

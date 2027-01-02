@@ -131,8 +131,8 @@ function findExpansionCandidates(
   );
   candidates.sort(
     (a, b) =>
-      planetCompensationValue(b.population ?? 0, income, b.special ?? 'none') -
-      planetCompensationValue(a.population ?? 0, income, a.special ?? 'none')
+      planetCompensationValue(b.population ?? 0, b.max_pop, income, b.special ?? 'none') -
+      planetCompensationValue(a.population ?? 0, a.max_pop, income, a.special ?? 'none')
   );
 
   let accepted = cloneTargets(currentTargets);
