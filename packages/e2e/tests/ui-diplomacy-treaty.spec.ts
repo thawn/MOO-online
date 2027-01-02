@@ -7,6 +7,7 @@ import {
   viteBaseUrl,
   waitForReady,
 } from './fixtures/api.js';
+import { counterOfferAcceptanceProbability } from '@mooo/shared';
 
 test('a declined treaty upgrade leaves the existing pact visible', async ({ request, page }) => {
   await seedTestGalaxy(request);
@@ -422,6 +423,7 @@ test('player can counter an AI offer with a different treaty and sweeteners', as
         sweetenerValue: 1,
         recipientStanding: 8,
         proposerStanding: 8,
+        proposerThresholdFactor: 0.5,
         standingGap: 2,
         proposerAssets: {
           credits: 500,
@@ -455,7 +457,11 @@ test('player can counter an AI offer with a different treaty and sweeteners', as
   await waitForReady(page);
   const dialog = page.getByRole('alertdialog', { name: 'Diplomatic proposal' });
   await dialog.getByRole('button', { name: 'Counter Offer' }).click();
+  await expect(dialog.locator('.counter-summary')).toContainText('AI acceptance chance: 50%');
   await dialog.locator('select').selectOption('mutual_defense');
+  await dialog.getByLabel(/Offered credits/).fill('250');
+  await dialog.locator('.player-section').getByRole('checkbox', { name: /Laser/ }).check();
+  await expect(dialog.locator('.counter-summary')).toContainText('AI acceptance chance: 80%');
   await dialog.getByLabel(/Requested credits/).fill('100');
   await dialog.getByLabel(/Offered credits/).fill('50');
   await dialog
@@ -463,11 +469,20 @@ test('player can counter an AI offer with a different treaty and sweeteners', as
     .getByRole('checkbox', { name: /Fusion/ })
     .check();
   await dialog.locator('.requested-section').getByRole('checkbox', { name: /Mars/ }).check();
-  await dialog.locator('.player-section').getByRole('checkbox', { name: /Laser/ }).check();
   await dialog.locator('.player-section').getByRole('checkbox', { name: /Venus/ }).check();
   await expect(dialog).toContainText('Requested compensation:');
   await expect(dialog).toContainText('Offered compensation:');
-  await expect(dialog).toContainText('AI acceptance chance:');
+  const chance = counterOfferAcceptanceProbability(
+    'non_aggression',
+    'mutual_defense',
+    1,
+    17,
+    11,
+    0.5
+  );
+  await expect(dialog.locator('.counter-summary')).toContainText(
+    `AI acceptance chance: ${Math.round(chance * 100)}%`
+  );
   await dialog.getByRole('button', { name: 'Send Counter-Offer' }).click();
   await expect(dialog).toBeHidden();
   expect(resolvePayload).toEqual({
@@ -487,6 +502,12 @@ test('player-initiated offer shows AI counter-offer and accepts it at 100%', asy
   page,
 }) => {
   await seedTestGalaxy(request);
+  await page.route('**/api/get_player_game_data', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.diplomaticStates[0].standing = -2;
+    await route.fulfill({ response, json: body });
+  });
   await page.route('**/api/treaty_negotiation_context', async (route) => {
     await route.fulfill({
       json: {
@@ -496,7 +517,7 @@ test('player-initiated offer shows AI counter-offer and accepts it at 100%', asy
           planets: [{ id: 9, name: 'Mars', population: 2, standingValue: 30 }],
           recipientIncome: 100,
         },
-        thresholdFactor: 1,
+        thresholdFactor: 0.5,
       },
     });
   });
@@ -544,10 +565,11 @@ test('player-initiated offer shows AI counter-offer and accepts it at 100%', asy
   await expect(modal.getByText('Your offer')).toBeVisible();
   const offerCard = modal.locator('.offer-card.player');
   await offerCard.locator('select').selectOption('non_aggression');
+  await expect(offerCard).toContainText('Acceptance chance: 1%');
   await offerCard.getByLabel(/Your credits/).fill('100');
   await offerCard.locator('.editor-check').filter({ hasText: 'Fusion' }).locator('input').check();
-  await expect(offerCard).toContainText('Acceptance chance:');
-  await expect(offerCard).toContainText('Offer value:');
+  await expect(offerCard).toContainText('Offer value: 7 standing');
+  await expect(offerCard).toContainText('Acceptance chance: 50%');
   await offerCard.getByRole('button', { name: 'Propose Treaty' }).click();
 
   expect(offerPayload).toEqual({
